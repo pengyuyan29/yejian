@@ -22,6 +22,8 @@ python scripts/publish.py resources yejian
 
 ## 更新 Android 应用
 
+> **发布约束：不要构建 Debug APK（`:app:assembleDebug`）。** 本地验证、交付与发布一律直接构建已签名的 Release 包（`:app:assembleRelease`），更新完成后直接完成签名校验与上传发布，避免产生或误分发 Debug 包。
+
 在 `app/build.gradle.kts` 递增 versionCode 并修改 versionName。应用发布签名已固化为独立永久密钥库，不再依赖构建环境的默认 `debug.keystore`：
 
 - 密钥库位置：`~/.yejian/signing/yejian-release.jks`（PKCS12，别名 `yejian`，有效期至 `2056-11-28`）

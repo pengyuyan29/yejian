@@ -68,7 +68,11 @@ with sync_playwright() as pw:
     click('markdown')
     p.locator('#markdownFile').set_input_files({'name':'春日.md','mimeType':'text/markdown','buffer':source.encode()})
     p.wait_for_selector('#mdPreview h2')
-    p.select_option('#mdStyle','bloom')
+    assert p.locator('select').count() == 0
+    click('openMdStyle')
+    p.wait_for_selector('.popoverMenu')
+    click('mdStyle:bloom')
+    assert p.locator('#mdStyleBtn').get_attribute('data-value') == 'bloom'
     p.screenshot(path=work/'markdown.png')
     assert ev("!$('mdPreview').innerHTML.includes('https://example.org')")
     click('mdNew')

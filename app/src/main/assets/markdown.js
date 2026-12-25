@@ -228,15 +228,71 @@ function parseMarkdown(source, scheme = 'clean') {
 }
 
 let mdSession = null,
-  mdTimer
+  mdTimer,
+  mdStyleValue = 'clean'
+function mdStyleOptions() {
+  return [
+    { group: '基础排版', items: [['clean', '清爽阅读', ''], ['journal', '杂志序号', '']] },
+    { group: '插画套系', items: editions.map((t) => [t.motif, t.name, t.ink]) },
+  ]
+}
+function mdStyleLabel(val) {
+  for (const g of mdStyleOptions()) {
+    const found = g.items.find(([id]) => id === val)
+    if (found) return found[1]
+  }
+  return '清爽阅读'
+}
+function openMdStyleMenu(anchor) {
+  const html = mdStyleOptions()
+    .map(
+      (g) =>
+        '<div class="menuGroup">' +
+        g.group +
+        '</div>' +
+        g.items
+          .map(([id, name, dot]) => {
+            const on = id === mdStyleValue
+            return (
+              '<button type="button" role="option" aria-selected="' +
+              on +
+              '" class="menuItem ' +
+              (on ? 'active' : '') +
+              '" data-do="mdStyle:' +
+              esc(id) +
+              '">' +
+              (dot ? '<i class="menuDot" style="background:' + dot + '"></i>' : '') +
+              '<span>' +
+              esc(name) +
+              '</span>' +
+              (on ? icon('check') : '') +
+              '</button>'
+            )
+          })
+          .join(''),
+    )
+    .join('')
+  openMenu(anchor, { body: html, minWidth: 210 })
+}
+function setMdStyle(val) {
+  mdStyleValue = val
+  const trigger = $('mdStyleBtn')
+  if (trigger) {
+    const label = trigger.querySelector('.pickerLabel')
+    if (label) label.textContent = mdStyleLabel(val)
+    trigger.dataset.value = val
+  }
+  closeMenu()
+  previewMarkdown()
+}
 function showMarkdown(paste = null) {
   const b = current(),
     reuse = !paste && b.kind === 'text' && looksLikeMarkdown(b.text)
   mdSession = { paste, reuse, anchor: b.id, docId: doc.id, filename: '' }
-  const styles = [['clean', '清爽阅读'], ['journal', '杂志序号'], ...editions.map((t) => [t.motif, t.name])]
+  mdStyleValue = 'clean'
   showDialog(
     'Markdown 自动排版',
-    `<div class="mdRow">${btn('mdFile', 'folder', '打开文件', 'bubble')}<select aria-label="排版风格" id="mdStyle">${styles.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select><small id="mdInfo"></small></div>
+    `<div class="mdRow">${btn('mdFile', 'folder', '打开文件', 'bubble')}<button type="button" id="mdStyleBtn" class="pickerBtn compact" data-do="openMdStyle" data-value="clean" aria-label="排版风格" aria-haspopup="listbox" aria-expanded="false"><span class="pickerLabel">${esc(mdStyleLabel(mdStyleValue))}</span>${icon('down')}</button><small id="mdInfo"></small></div>
  <div class="mdPages"><textarea id="mdInput" spellcheck="false" aria-label="Markdown 原文" placeholder="粘贴 Markdown，或打开 .md / .txt 文件"></textarea><div id="mdPreview"></div></div>
  <div class="mdRow mdBottom">${paste ? btn('mdPlain', '', '按原文粘贴', 'bubble') : btn('mdExample', '', '试用示例', 'bubble')}<div class="spacer"></div>${btn('mdNew', '', '新建文章', 'bubble')}${btn('mdInsert', 'add', reuse ? '排版本段' : '插入本文', 'primary')}</div>`,
     'markdown',
@@ -247,7 +303,6 @@ function showMarkdown(paste = null) {
     clearTimeout(mdTimer)
     mdTimer = setTimeout(previewMarkdown, 160)
   }
-  $('mdStyle').onchange = previewMarkdown
   previewMarkdown()
 }
 function previewMarkdown() {
@@ -255,7 +310,7 @@ function previewMarkdown() {
   if (!view) return
   let result
   try {
-    result = parseMarkdown($('mdInput').value, $('mdStyle').value)
+    result = parseMarkdown($('mdInput').value, mdStyleValue)
     $('mdInfo').textContent =
       `${result.blocks.length} 个组件` +
       (result.imagesPending ? ` · ${result.imagesPending} 张图片以文字占位` : '')

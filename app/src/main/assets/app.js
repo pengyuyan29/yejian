@@ -9,7 +9,8 @@ let db,
   typing = '',
   timer,
   photoTarget,
-  toastId
+  toastId,
+  menuAnchor = null
 const current = () => doc.blocks[index]
 const range = (key, l, v, min, max, step = 1, unit = '') =>
   '<label class="row"><span>' +
@@ -119,17 +120,18 @@ function drawHeader() {
     mini('undo', 'undo', '撤销') +
     mini('redo', 'redo', '重做') +
     '</div><em></em>' +
-    mini('appearance', 'glass', '玻璃外观') +
-    mini('update', 'update', '检查更新', 'updateBtn') +
+    mini('appearance', 'glass', '外观与设置') +
     btn('preview', 'eye', '预览', 'bubble') +
     btn('sync', 'send', '同步公众号', 'primary')
   for (const id of ['undo', 'redo']) document.querySelector('[data-do=' + id + ']').id = id
 }
 function drawLibrary() {
   let html =
-    '<div class="tabs">' +
+    '<div class="tabBar"><div class="tabs">' +
     btn('tab:parts', 'layers', '组件', tab === 'parts' ? 'on' : '') +
     btn('tab:themes', 'book', '模板', tab === 'themes' ? 'on' : '') +
+    '</div>' +
+    mini('refresh', 'refresh', '刷新模板与组件', 'tabRefresh') +
     '</div>'
   if (tab === 'parts') {
     html +=
@@ -143,8 +145,7 @@ function drawLibrary() {
       categories[category] +
       '样式 · ' +
       (variants[category].length + (skins[category]?.length || 0) + artList(category).length) +
-      '<button data-do="refresh" class="refresh" aria-label="刷新模板与组件">刷新</button></div><div class="list">'
-    if (category === 'text') html += btn('paragraph', 'add', '插入普通正文', 'bubble wide quickText')
+      '</div><div class="list">'
     html += btn('market', 'grid', '插画组件馆 · ' + artCount() + ' 款', 'browse') + artShelf()
     variants[category].forEach((label, v) => {
       const b = block(
@@ -196,7 +197,7 @@ function drawPaper() {
     '</div>' +
     '<div class="end">' +
     btn('appendText', 'add', '添加正文', 'appendText') +
-    btn('more', 'layers', '添加组件') +
+    btn('more', 'layers', '添加组件', 'mobileOnly') +
     '</div>'
 }
 function palette(c, act) {
@@ -226,15 +227,42 @@ function palette(c, act) {
     '</div>'
   )
 }
+function currentStyleSummary(b) {
+  if (b.art) {
+    return {
+      badge: '插画',
+      name: b.art.name + ' · ' + (artLabels[b.art.type] || '插画'),
+      dot: b.ownAccent ? b.art.ink : doc.theme,
+    }
+  }
+  if (b.skin && bySkin.has(b.skin)) {
+    const t = bySkin.get(b.skin)
+    return { badge: '皮肤', name: t.name, dot: b.ownAccent ? t.primary : doc.theme }
+  }
+  return { badge: '基础', name: variants[b.kind]?.[b.variant] || '默认样式', dot: '' }
+}
 function drawPanel() {
   const b = current(),
-    isText = !['image', 'line'].includes(b.kind) && !(b.kind === 'grid' && b.variant === 3)
+    isText = !['image', 'line'].includes(b.kind) && !(b.kind === 'grid' && b.variant === 3),
+    styleInfo = currentStyleSummary(b),
+    styleTotal = (variants[b.kind]?.length || 0) + (skins[b.kind]?.length || 0)
   let h =
     '<div class="heading">' + icon('style') + '样式调整<small>' + categories[b.kind] + '</small></div>'
+  h +=
+    '<div class="group"><b>当前样式</b>' +
+    '<button type="button" id="stylePickerBtn" class="pickerBtn" data-do="openStyleMenu" aria-haspopup="listbox" aria-expanded="false">' +
+    '<span class="pickerMain">' +
+    (styleInfo.dot ? '<i class="menuDot" style="background:' + styleInfo.dot + '"></i>' : '') +
+    '<span class="pickerBadge">' +
+    styleInfo.badge +
+    '</span><span class="pickerLabel">' +
+    esc(styleInfo.name) +
+    '</span></span><span class="pickerMeta"><small>' +
+    styleTotal +
+    ' 款</small>' +
+    icon('down') +
+    '</span></button></div>'
   h += '<div class="group"><b>全文配色</b>' + palette(doc.theme, 'themeColor') + '</div>'
-  if (b.art)
-    h +=
-      '<div class="group">' + btn('market', 'layers', b.art.name + ' · 更换样式', 'wide bubble') + '</div>'
   if (isText) {
     h +=
       '<div class="group"><b>文字样式</b><div class="tools">' +
@@ -269,20 +297,117 @@ function drawPanel() {
       .map((k, i) => btn(k, k, ['上移', '下移', '复制', '删除'][i], k === 'del' ? 'danger' : ''))
       .join('') +
     '</div></div>'
-  h +=
-    '<div class="group"><b>当前样式' +
-    (b.skin ? ' · ' + bySkin.get(b.skin).name : '') +
-    '</b><div class="styles">' +
-    variants[b.kind]
-      .map((l, v) => btn('variant:' + v, '', l, !b.art && !b.skin && v === b.variant ? 'active' : ''))
-      .join('') +
-    '</div></div>'
-  if (skins[b.kind])
-    h +=
-      '<div class="styles">' +
-      skins[b.kind].map((t) => btn('skin:' + t.id, '', t.name, b.skin === t.id ? 'active' : '')).join('') +
-      '</div>'
   $('panel').innerHTML = h
+}
+function openStyleMenu(anchor) {
+  const b = current()
+  let body = '<div class="menuGroup">基础样式</div>'
+  body += variants[b.kind]
+    .map((l, v) => {
+      const on = !b.art && !b.skin && v === b.variant
+      return (
+        '<button type="button" role="option" aria-selected="' +
+        on +
+        '" class="menuItem ' +
+        (on ? 'active' : '') +
+        '" data-do="variant:' +
+        v +
+        '"><span>' +
+        esc(l) +
+        '</span>' +
+        (on ? icon('check') : '') +
+        '</button>'
+      )
+    })
+    .join('')
+  if (skins[b.kind]?.length) {
+    body += '<div class="menuGroup">主题皮肤 · ' + skins[b.kind].length + '</div>'
+    body += skins[b.kind]
+      .map((t) => {
+        const on = b.skin === t.id
+        return (
+          '<button type="button" role="option" aria-selected="' +
+          on +
+          '" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="skin:' +
+          esc(t.id) +
+          '"><i class="menuDot" style="background:' +
+          t.primary +
+          '"></i><span>' +
+          esc(t.name) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+  const canArt = !(b.kind === 'grid' && [2, 3].includes(b.variant))
+  const footer = canArt
+    ? '<button type="button" class="menuAction" data-do="market">' +
+      icon('grid') +
+      '<span>' +
+      (b.art ? '更换插画样式（' + esc(b.art.name) + '）' : '前往插画组件馆挑选…') +
+      '</span>' +
+      icon('arrowRight') +
+      '</button>'
+    : ''
+  openMenu(anchor, { body, footer, minWidth: Math.max(248, Math.round(anchor.getBoundingClientRect().width)) })
+}
+function openMenu(anchor, { body, footer = '', minWidth = 220 }) {
+  const layer = $('menuLayer')
+  if (menuAnchor === anchor && !layer.hidden) {
+    closeMenu()
+    return
+  }
+  closeMenu()
+  menuAnchor = anchor
+  anchor.classList.add('open')
+  anchor.setAttribute('aria-expanded', 'true')
+  layer.hidden = false
+  layer.innerHTML =
+    '<div class="popoverMenu" role="listbox"><div class="menuBody">' +
+    body +
+    '</div>' +
+    (footer ? '<div class="menuFooter">' + footer + '</div>' : '') +
+    '</div>'
+  const menu = layer.firstElementChild
+  const rect = anchor.getBoundingClientRect()
+  const pad = 10
+  const maxW = Math.min(340, innerWidth - pad * 2)
+  const w = Math.min(maxW, Math.max(minWidth, Math.round(rect.width)))
+  menu.style.width = w + 'px'
+  const left = Math.max(pad, Math.min(rect.left, innerWidth - w - pad))
+  menu.style.left = Math.round(left) + 'px'
+  const spaceBelow = innerHeight - rect.bottom - 14
+  const spaceAbove = rect.top - 14
+  const naturalH = menu.scrollHeight
+  const openUp = spaceBelow < Math.min(naturalH, 320) && spaceAbove > spaceBelow
+  const avail = Math.max(150, Math.min(390, openUp ? spaceAbove : spaceBelow))
+  menu.style.maxHeight = Math.round(avail) + 'px'
+  if (openUp) {
+    menu.style.bottom = Math.round(innerHeight - rect.top + 8) + 'px'
+    menu.style.top = 'auto'
+    menu.classList.add('open-up')
+    anchor.classList.add('opened-up')
+  } else {
+    menu.style.top = Math.round(rect.bottom + 8) + 'px'
+    menu.style.bottom = 'auto'
+    menu.classList.add('open-down')
+  }
+  menu.querySelector('.menuItem.active')?.scrollIntoView({ block: 'nearest' })
+}
+function closeMenu() {
+  const layer = $('menuLayer')
+  if (!layer || layer.hidden) return
+  layer.hidden = true
+  layer.innerHTML = ''
+  if (menuAnchor) {
+    menuAnchor.classList.remove('open', 'opened-up')
+    menuAnchor.setAttribute('aria-expanded', 'false')
+    menuAnchor = null
+  }
 }
 function renderAll() {
   drawLibrary()
@@ -317,28 +442,35 @@ function change(fn, follow = false) {
   if (follow) requestAnimationFrame(reveal)
 }
 function showDialog(title, body, cls = '') {
+  closeMenu()
   $('overlay').hidden = false
   $('dialog').className = 'glass ' + cls
   $('dialog').innerHTML =
     '<div class="heading">' +
     title +
     '<div class="spacer"></div>' +
-    mini('close', 'close', '关闭') +
+    mini('close', 'close', '关闭', 'dialogClose') +
     '</div><div class="inside">' +
     body +
     '</div>'
 }
 function closeDialog() {
   if (sending) return
+  closeMenu()
   mdSession = null
   clearTimeout(mdTimer)
   $('overlay').hidden = true
   $('dialog').innerHTML = ''
 }
 function hideTools() {
+  closeMenu()
   document.body.classList.remove('left', 'right')
 }
 function goBack() {
+  if (!$('menuLayer').hidden) {
+    closeMenu()
+    return true
+  }
   if (!$('overlay').hidden) {
     closeDialog()
     return true
@@ -351,16 +483,56 @@ function goBack() {
 }
 function appearance() {
   showDialog(
-    '玻璃外观',
-    '<p>调节工具栏与侧栏的透光效果。</p>' +
-      range('opacity', '不透明度', Number(localStorage.opacity || 25), 5, 90) +
-      range('blur', '模糊强度', Number(localStorage.blur || 22), 0, 40) +
-      btn('reset', '', '恢复默认', 'bubble wide') +
-      btn('update', 'update', '检查更新', 'wide') +
-      btn('credits', 'book', '主题来源与许可', 'wide'),
+    '外观与设置',
+    '<div class="settingsCard">' +
+      '<div class="cardTop"><div><strong>液态玻璃调节</strong><small>拖动滑块实时调节顶栏与侧栏的通透度</small></div>' +
+      '<button type="button" class="linkBtn" data-do="reset">恢复默认</button></div>' +
+      '<div class="glassPreview"><div class="previewTags"><span>标题</span><span>正文</span><span>插画</span><span>配色</span></div>' +
+      '<div class="previewPill glass">实时玻璃预览</div></div>' +
+      range('opacity', '不透明度', Number(localStorage.opacity || 25), 5, 90, 1, '%') +
+      range('blur', '模糊强度', Number(localStorage.blur || 22), 0, 40, 1, 'px') +
+      '</div>' +
+      '<div class="settingsCard actionList">' +
+      btn('update', 'update', '检查应用更新', 'settingRow') +
+      '<div class="divider"></div>' +
+      btn('credits', 'book', '主题来源与许可', 'settingRow') +
+      '</div>' +
+      btn('close', '', '完成', 'primary wide'),
     'appearance',
   )
 }
+function showUpdateDialog(info) {
+  if (!info || !info.version) return
+  const lines = String(info.notes || '')
+    .split(/\r?\n/)
+    .map((s) => s.replace(/^[•·\-*\s]+/, '').trim())
+    .filter(Boolean)
+  const list = lines.length ? lines : ['包含界面体验优化与稳定性提升，建议升级至最新版本。']
+  const currentVer = info.current ? 'v' + esc(info.current) : ''
+  showDialog(
+    '发现新版本',
+    '<div class="updateHero">' +
+      '<div class="iconTile">' +
+      icon('update') +
+      '</div><div class="updateMeta"><strong>页间 v' +
+      esc(info.version) +
+      '</strong><div class="versionFlow">' +
+      (currentVer ? '<span>' + currentVer + '</span>' + icon('arrowRight') : '') +
+      '<span class="accentVer">v' +
+      esc(info.version) +
+      '</span></div></div></div>' +
+      '<div class="updateNotes"><b>更新内容</b><ul>' +
+      list.map((line) => '<li>' + esc(line) + '</li>').join('') +
+      '</ul><small>安装后保留本机文章和连接设置。</small></div>' +
+      '<div class="dialogActions">' +
+      btn('close', '', '稍后', 'bubble') +
+      btn('installUpdate', 'update', '下载并安装', 'primary') +
+      '</div>',
+    'updateSheet',
+  )
+}
+window.notify = notify
+window.showUpdateDialog = showUpdateDialog
 function applyGlass() {
   document.documentElement.style.setProperty('--alpha', Number(localStorage.opacity || 25) / 100)
   document.documentElement.style.setProperty('--blur', (localStorage.blur || 22) + 'px')

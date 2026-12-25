@@ -2,9 +2,10 @@ package studio.yejian.pad
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.*
@@ -23,7 +24,8 @@ class MainActivity : Activity() {
     private lateinit var drafts: DraftClient
     private lateinit var updates: Updates
     private var picker: ValueCallback<Array<Uri>>? = null
-    private var portal: LinearLayout? = null
+    private var portal: FrameLayout? = null
+    private var portalDialog: FrameLayout? = null
     private var remote: WebView? = null
     private var payload = ""
     private var running = false
@@ -77,10 +79,26 @@ class MainActivity : Activity() {
         if (runCatching { startActivityForResult(intent,11) }.isFailure) {
             picker = null
             callback.onReceiveValue(null)
-            Toast.makeText(this@MainActivity,"找不到文件选择器",Toast.LENGTH_LONG).show()
+            notifyWeb("找不到文件选择器")
         }
         return true
     }
+
+    private fun notifyWeb(message: String) {
+        runOnUiThread {
+            if (!isDestroyed && !isFinishing) {
+                editor.evaluateJavascript("window.notify && notify(" + JSONObject.quote(message) + ")", null)
+            }
+        }
+    }
+
+    private fun roundedBg(fill: Int, stroke: Int = Color.TRANSPARENT, radiusDp: Int = 14, strokeDp: Int = 1) =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(fill)
+            if (stroke != Color.TRANSPARENT) setStroke(dp(strokeDp).coerceAtLeast(1), stroke)
+        }
 
     private fun setupLocal() {
         drafts = DraftClient(applicationContext)
@@ -101,6 +119,7 @@ class MainActivity : Activity() {
             }
             @JavascriptInterface fun refreshPack(local: Int) = updates.library(local,true)
             @JavascriptInterface fun updates() = updates.check(true)
+            @JavascriptInterface fun installUpdate() = updates.installPending()
             @JavascriptInterface fun paired() = drafts.paired()
             @JavascriptInterface fun draft(action: String, input: String) {
                 drafts.execute(action, input) { result ->
@@ -142,18 +161,27 @@ class MainActivity : Activity() {
 
     private fun openPortal(json: String) {
         payload = json
+        val host = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(245, 245, 247))
+        }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
         }
-        portal = container
-        root.addView(container)
-        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        host.addView(container, FrameLayout.LayoutParams(-1, -1))
+        portal = host
+        root.addView(host, FrameLayout.LayoutParams(-1, -1))
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.rgb(245, 245, 247))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
         val info = TextView(this).apply {
             text = "登录微信公众平台，打开一篇空白图文，再点「写入图文」。"
-            setTextColor(Color.rgb(45,91,148))
-            textSize = 14f
-            setPadding(dp(14),dp(6),dp(14),dp(6))
+            setTextColor(Color.rgb(45, 91, 148))
+            setBackgroundColor(Color.rgb(240, 244, 250))
+            textSize = 13f
+            setPadding(dp(14), dp(8), dp(14), dp(8))
         }
         val web = browser()
         remote = web
@@ -165,35 +193,59 @@ class MainActivity : Activity() {
             javaScriptCanOpenWindowsAutomatically = true
             userAgentString = userAgentString.replace(Regex("[(]Linux[^)]*[)]"),"(X11; Linux x86_64)").replace(" Mobile","")
         }
-        fun action(label: String, task: () -> Unit) {
-            bar.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+        fun action(label: String, style: String = "normal", task: () -> Unit) {
+            val (fill, stroke, textColor) = when (style) {
+                "primary" -> Triple(Color.rgb(45, 91, 148), Color.TRANSPARENT, Color.WHITE)
+                "danger" -> Triple(Color.rgb(251, 236, 237), Color.argb(60, 201, 59, 71), Color.rgb(184, 45, 58))
+                else -> Triple(Color.WHITE, Color.rgb(226, 226, 231), Color.rgb(28, 28, 30))
+            }
+            bar.addView(TextView(this).apply {
                 text = label
-                setTextColor(Color.rgb(45,91,148))
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(textColor)
+                background = roundedBg(fill, stroke, 18)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                minHeight = dp(38)
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { task() }
-            })
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
         action("返回排版") { leavePortal() }
         action("公众号首页") { web.loadUrl(MP) }
         action("刷新") { web.reload() }
-        bar.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
-        action("写入图文") {
+        bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        action("写入图文", "primary") {
             if (!running) {
                 if (!isArticle(web.url)) info.text = "请在公众号后台新建空白图文。"
-                else AlertDialog.Builder(this).setTitle("写入当前公众号？")
-                    .setMessage("将《" + JSONObject(payload).getString("title") + "》的标题、正文和图片传入当前空白图文。请核对账号，写入后在微信页面选择封面并保存草稿。")
-                    .setPositiveButton("写入") { _,_ -> if (isArticle(web.url) && !running) transfer(web,info) }
-                    .setNegativeButton("取消",null).show()
+                else showPortalDialog(
+                    title = "写入当前公众号？",
+                    message = "将《" + JSONObject(payload).getString("title") + "》的标题、正文和图片传入当前空白图文。请核对账号，写入后在微信页面选择封面并保存草稿。",
+                    confirmText = "写入",
+                ) { if (isArticle(web.url) && !running) transfer(web, info) }
             }
         }
-        action("清除登录") {
-            AlertDialog.Builder(this).setMessage("清除本应用中的网页登录 Cookie？本地文章会保留。")
-                .setPositiveButton("清除") { _,_ -> closePortal(); CookieManager.getInstance().removeAllCookies(null) }
-                .setNegativeButton("取消",null).show()
+        action("清除登录", "danger") {
+            showPortalDialog(
+                title = "清除网页登录？",
+                message = "将清除本应用中的微信网页登录 Cookie，本地文章与排版设置会完整保留。",
+                confirmText = "清除登录",
+                danger = true,
+            ) { closePortal(); CookieManager.getInstance().removeAllCookies(null) }
         }
-        val scroll = HorizontalScrollView(this).apply { isFillViewport = true; addView(bar) }
+        val scroll = HorizontalScrollView(this).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(Color.rgb(245, 245, 247))
+            addView(bar)
+        }
+        val divider = View(this).apply { setBackgroundColor(Color.rgb(226, 226, 231)) }
         container.addView(scroll)
+        container.addView(divider, LinearLayout.LayoutParams(-1, dp(1).coerceAtLeast(1)))
         container.addView(info)
-        container.addView(web,LinearLayout.LayoutParams(-1,0,1f))
+        container.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 return request.isForMainFrame && !request.url.toString().startsWith(MP)
@@ -261,15 +313,104 @@ class MainActivity : Activity() {
         send(0)
     }
 
+    private fun dismissPortalDialog() {
+        val dialog = portalDialog ?: return
+        portal?.removeView(dialog)
+        portalDialog = null
+    }
+
+    private fun showPortalDialog(
+        title: String,
+        message: String,
+        confirmText: String,
+        cancelText: String = "取消",
+        danger: Boolean = false,
+        onConfirm: () -> Unit,
+    ) {
+        val host = portal ?: return
+        dismissPortalDialog()
+        val scrim = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(92, 16, 22, 34))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { dismissPortalDialog() }
+        }
+        val cardWidth = minOf(dp(420), resources.displayMetrics.widthPixels - dp(40))
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBg(Color.rgb(252, 252, 254), Color.rgb(226, 226, 231), 28)
+            elevation = dp(20).toFloat()
+            setPadding(dp(24), dp(22), dp(24), dp(20))
+            isClickable = true
+            alpha = 0f
+            scaleX = 0.96f
+            scaleY = 0.96f
+        }
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(28, 28, 30))
+        })
+        card.addView(TextView(this).apply {
+            text = message
+            textSize = 14f
+            setTextColor(Color.rgb(87, 102, 122))
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(0, dp(10), 0, dp(20))
+        })
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val cancelBtn = TextView(this).apply {
+            text = cancelText
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(28, 28, 30))
+            background = roundedBg(Color.rgb(236, 236, 240), Color.TRANSPARENT, 14)
+            minHeight = dp(44)
+            setOnClickListener { dismissPortalDialog() }
+        }
+        val confirmBtn = TextView(this).apply {
+            text = confirmText
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = roundedBg(
+                if (danger) Color.rgb(201, 59, 71) else Color.rgb(45, 91, 148),
+                Color.TRANSPARENT,
+                14,
+            )
+            minHeight = dp(44)
+            setOnClickListener {
+                dismissPortalDialog()
+                onConfirm()
+            }
+        }
+        actions.addView(cancelBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+        actions.addView(confirmBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        scrim.addView(card, FrameLayout.LayoutParams(cardWidth, -2, Gravity.CENTER))
+        host.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+        portalDialog = scrim
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
+    }
+
     private fun leavePortal() {
         if (!isArticle(remote?.url) && !running) { closePortal(); return }
-        AlertDialog.Builder(this).setTitle("返回本地排版？")
-            .setMessage("离开前请确认图文已在微信页面保存。")
-            .setNegativeButton("留在此页",null)
-            .setPositiveButton("离开") { _,_ -> closePortal() }.show()
+        showPortalDialog(
+            title = "返回本地排版？",
+            message = "离开前请确认图文已在微信页面保存。",
+            confirmText = "离开",
+            cancelText = "留在此页",
+        ) { closePortal() }
     }
 
     private fun closePortal() {
+        dismissPortalDialog()
         generation++
         running = false
         payload = ""
@@ -287,7 +428,8 @@ class MainActivity : Activity() {
 
     @Deprecated("Android back")
     override fun onBackPressed() {
-        if (portal != null) leavePortal()
+        if (portalDialog != null) dismissPortalDialog()
+        else if (portal != null) leavePortal()
         else editor.evaluateJavascript("window.goBack && goBack()") { if (it != "true") moveTaskToBack(true) }
     }
 

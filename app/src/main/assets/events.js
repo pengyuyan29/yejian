@@ -67,8 +67,22 @@ async function act(action, eventCover) {
       }, true)
       hideTools()
       break
+    case 'openStyleMenu':
+      openStyleMenu(eventCover)
+      break
+    case 'openMdStyle':
+      openMdStyleMenu(eventCover)
+      break
+    case 'mdStyle':
+      setMdStyle(val)
+      break
+    case 'installUpdate':
+      closeDialog()
+      window.Yejian?.installUpdate?.()
+      break
     case 'market':
-      shopKind = b.art && eventCover.closest('#panel') ? b.kind : category
+      closeMenu()
+      shopKind = b.art && (eventCover.closest('#panel') || eventCover.closest('#menuLayer')) ? b.kind : category
       shopSeries = 'all'
       market()
       break
@@ -85,11 +99,14 @@ async function act(action, eventCover) {
       usePiece(val, key === 'swapPiece')
       break
     case 'variant':
+      closeMenu()
       if (b.kind === 'grid' && b.variant !== v && (b.variant === 2 || b.variant === 3 || v >= 2)) {
         return showDialog(
           '更换布局',
-          '<p>切换布局会隐藏当前样式不显示的图片或文字，切回原样式可以恢复。</p>' +
-            btn('layout:' + v, '', '切换布局', 'primary wide'),
+          '<p>切换布局会隐藏当前样式不显示的图片或文字，切回原样式可以恢复。</p><div class="dialogActions">' +
+            btn('close', '', '取消', 'bubble') +
+            btn('layout:' + v, '', '切换布局', 'primary') +
+            '</div>',
         )
       }
       change(() => {
@@ -153,6 +170,7 @@ async function act(action, eventCover) {
       window.Yejian.updates()
       break
     case 'skin':
+      closeMenu()
       change(() => {
         skinBlock(b, bySkin.get(val))
         b.ownAccent = true
@@ -204,8 +222,10 @@ async function act(action, eventCover) {
     case 'remove':
       showDialog(
         '删除这篇本地文章？',
-        '<p>文章和其中的图片将从本机移除。</p>' +
-          btn('erase:' + val, 'del', '确认删除', 'wide danger bubble'),
+        '<p>文章和其中的图片将从本机移除，此操作无法撤销。</p><div class="dialogActions">' +
+          btn('close', '', '取消', 'bubble') +
+          btn('erase:' + val, 'del', '确认删除', 'dangerBtn') +
+          '</div>',
       )
       break
     case 'erase':
@@ -257,12 +277,18 @@ async function act(action, eventCover) {
   }
 }
 document.addEventListener('click', (e) => {
+  if (e.target === $('menuLayer')) {
+    closeMenu()
+    return
+  }
   const el = e.target.closest('[data-do]')
   if (el) act(el.dataset.do, el).catch(() => notify('操作失败，请检查本地存储'))
   if (e.target === $('overlay')) closeDialog()
   if (e.target === $('veil')) hideTools()
   handlePaperTap(e)
 })
+window.addEventListener('resize', closeMenu)
+$('panel').addEventListener('scroll', closeMenu, { passive: true })
 $('paper').addEventListener('focusin', (e) => {
   const item = e.target.closest('.block')
   if (item) select(Number(item.dataset.index))
@@ -311,7 +337,7 @@ document.addEventListener('input', (e) => {
     k = el.dataset.range
   if (!k) return
   const val = Number(el.value)
-  el.nextElementSibling.textContent = val
+  el.nextElementSibling.textContent = k === 'opacity' ? val + '%' : k === 'blur' ? val + 'px' : val
   if (k === 'opacity' || k === 'blur') {
     localStorage[k] = val
     applyGlass()

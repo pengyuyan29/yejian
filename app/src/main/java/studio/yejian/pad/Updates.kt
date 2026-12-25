@@ -1,7 +1,6 @@
 package studio.yejian.pad
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.*
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -11,7 +10,6 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.WebView
-import android.widget.Toast
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
@@ -53,6 +51,7 @@ class UpdateProvider : ContentProvider() {
 class Updates(private val activity: Activity, private val editor: WebView) {
     private val executor = Executors.newFixedThreadPool(2)
     private val installing = AtomicBoolean(false)
+    @Volatile private var pendingUpdate: JSONObject? = null
     private var afterPermission: JSONObject? = null
     private val pm = activity.packageManager
     private val current = pm.getPackageInfo(activity.packageName, PackageManager.GET_SIGNATURES)
@@ -60,7 +59,9 @@ class Updates(private val activity: Activity, private val editor: WebView) {
     private fun ui(work: () -> Unit) = activity.runOnUiThread {
         if (!activity.isDestroyed && !activity.isFinishing) work()
     }
-    private fun note(s: String) = ui { Toast.makeText(activity,s,Toast.LENGTH_LONG).show() }
+    private fun note(s: String) = ui {
+        editor.evaluateJavascript("window.notify && notify(" + JSONObject.quote(s) + ")", null)
+    }
 
     private fun get(path: String, limit: Int, hash: String? = null): ByteArray {
         val connection = URL(HOST + path).openConnection() as HttpsURLConnection
@@ -116,16 +117,23 @@ class Updates(private val activity: Activity, private val editor: WebView) {
                     if (manual) note("已是最新版本 v" + current.versionName)
                     return@execute
                 }
+                pendingUpdate = meta
+                val info = JSONObject()
+                    .put("version", meta.optString("version"))
+                    .put("current", current.versionName.orEmpty())
+                    .put("notes", meta.optString("notes"))
                 ui {
-                    AlertDialog.Builder(activity).setTitle("页间 v" + meta.optString("version"))
-                        .setMessage(meta.optString("notes") + "\n\n安装后保留本机文章和连接设置。")
-                        .setNegativeButton("稍后", null)
-                        .setPositiveButton("下载并安装") { _,_ -> download(meta) }.show()
+                    editor.evaluateJavascript("window.showUpdateDialog && showUpdateDialog($info)", null)
                 }
             } catch (_: Exception) {
                 if (manual) note("检查更新失败，请检查网络后重试")
             }
         }
+    }
+
+    fun installPending() {
+        val meta = pendingUpdate ?: return
+        ui { download(meta) }
     }
 
     private fun download(meta: JSONObject) {

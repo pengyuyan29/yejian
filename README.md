@@ -40,7 +40,7 @@
 首次从 0.2.0 升级时，直接覆盖安装同签名 APK，保留本机文章。此后启动时自动检查两类更新。
 
 - 模板与组件共用一个素材包。打开「模板」或「组件」点「刷新」也能立即检查。应用校验并缓存新包，断网时沿用本地版本。旧稿保留原样式，需要换版时手动套用。
-- 应用有新版时点「下载并安装」，按系统提示授权并确认更新。也可从顶部下载图标或水滴菜单「检查更新」进入。
+- 应用有新版时点「下载并安装」，按系统提示授权并确认更新。也可从顶部水滴图标打开「外观与设置 → 检查应用更新」进入。
 - 维护者可按[发布说明](docs/releases.md)增加模板和组件样式，单独发布素材包。
 
 ![模板库](docs/templates.png)
@@ -62,10 +62,10 @@
 Android Studio 打开项目根目录，使用 JDK 17 或 21、Android SDK 36 和 Build Tools 36.0.0。应用最低系统为 Android 8.0，建议更新 Android System WebView。构建机的 SDK 路径可通过 Android Studio 生成的 local.properties 配置。
 
 ```powershell
-.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleRelease
 ```
 
-测试包生成在 `app/build/outputs/apk/debug/app-debug.apk`。发布版构建请执行 `.\gradlew.bat :app:assembleRelease`，永久签名与发布流程见 [docs/releases.md](docs/releases.md)。
+不要构建 Debug 包；已签名的发布版生成在 `app/build/outputs/apk/release/app-release.apk`，永久签名校验与上传发布流程见 [docs/releases.md](docs/releases.md)。
 
 安装 Node.js 20+、Python、Playwright 和 Chrome 后，在项目根目录运行下列测试。测试使用本地页面模拟微信编辑器，不登录公众号。
 

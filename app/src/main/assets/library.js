@@ -322,7 +322,7 @@ function gallery() {
   let h =
     '<div class="sub">全文模板 · ' +
     (catalog.length + themes.length + editions.length) +
-    '<button data-do="refresh" class="refresh" aria-label="刷新模板与组件">刷新</button></div><div class="filters">' +
+    '</div><div class="filters">' +
     filters.map((g) => btn('filter:' + g, '', g, g === group ? 'active' : '')).join('') +
     '</div><div class="list">'
   if (group === '全部' || group === '插画') h += collectionGallery()
