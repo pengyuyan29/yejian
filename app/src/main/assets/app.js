@@ -102,6 +102,7 @@ function openDoc(d, create = false) {
   if (doc && dirty) flushDraft()
   doc = d
   for (const skin of d.savedSkins || []) bySkin.set(skin.id, skin)
+  for (const item of d.savedArt || []) if (item?.motif && item?.art) registerCustomArt(item.motif, item.art)
   index = doc.blocks.findIndex((b) => b.kind === 'title')
   if (index < 0) index = 0
   historyStack = []

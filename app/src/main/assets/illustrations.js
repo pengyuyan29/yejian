@@ -1,8 +1,32 @@
 'use strict'
 const artCache = new Map()
+const customArt = new Map()
+function registerCustomArt(motif, spec) {
+  if (!motif || !spec) return
+  customArt.set(motif, spec)
+  artCache.clear()
+}
+function svgToDataUri(svg) {
+  return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)))
+}
 function artwork(motif, c, g, wide) {
   const key = [motif, c, g, wide].join()
   if (artCache.has(key)) return artCache.get(key)
+  const custom = customArt.get(motif)
+  if (custom) {
+    const cover = wide === 'cover'
+    const width = wide ? 360 : 80,
+      height = cover ? 164 : 76
+    const body = (cover ? custom.cover : wide ? custom.scene : custom.emblem)
+      .replaceAll('{{c}}', c)
+      .replaceAll('{{g}}', g)
+    const uri = svgToDataUri(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width * 3}" height="${height * 3}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${body}</svg>`,
+    )
+    if (artCache.size >= 160) artCache.clear()
+    artCache.set(key, uri)
+    return uri
+  }
   const w = '#fff',
     p = (d, f = c, o = 1) => '<path d="' + d + '" fill="' + f + '" opacity="' + o + '"/>',
     l = (d, f = c, b = 1.4) =>
@@ -14,11 +38,57 @@ function artwork(motif, c, g, wide) {
       b +
       '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     dot = (x, y, r, f = c) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '"/>',
+    rect = (x, y, width, height, fill, rx = 0) =>
+      `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" fill="${fill}"/>`,
     at = (x, y, r, s, a) =>
       '<g transform="translate(' + x + ' ' + y + ') rotate(' + r + ') scale(' + s + ')">' + a + '</g>',
     rep = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('')
   const spark = (x, y, r, f = g) =>
     at(x, y, 0, r / 10, p('M0 -10Q1 0 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10', f))
+  const star5 = (x, y, s = 1, f = g, rot = 0) =>
+    at(
+      x,
+      y,
+      rot,
+      s,
+      p('M0 -10L2.9 -3.2L10 -2.5L4.5 2.1L6.2 9.2L0 5.4L-6.2 9.2L-4.5 2.1L-10 -2.5L-2.9 -3.2Z', f),
+    )
+  const cloud = (x, y, s = 1, f = g) =>
+    at(
+      x,
+      y,
+      0,
+      s,
+      p('M0 6Q6 6 9 2Q12 -3 18 -3Q24 -3 26 2Q30 0 34 2Q38 4 36 8Q34 11 28 10H4Q-2 10 0 6Z', f, 0.92) +
+        l('M6 10Q16 14 28 10M12 4Q17 -1 23 3', w, 1.1),
+    )
+  const huabiao = (x, y, s = 1) =>
+    at(
+      x,
+      y,
+      0,
+      s,
+      p('M-13 30H13V34H-13ZM-10 25H10V30H-10Z', '#e7d2a8') +
+        l('M-11 27.5H11', g, 1) +
+        p('M-4.5 -18H4.5V25H-4.5Z', '#f5e6c8') +
+        p('M1.5 -18H4.5V25H1.5Z', '#dfc28d') +
+        l('M-3.5 18Q4 13 -3.5 7Q4 1 -3.5 -5Q3 -10 -3 -14', g, 1.4) +
+        p('M-16 -12Q-12 -18 -5 -13H5Q12 -18 16 -12Q13 -7 5 -9H-5Q-13 -7 -16 -12Z', g) +
+        l('M-13 -12Q-9 -14 -6 -11M13 -12Q9 -14 6 -11', '#fff3cc', 0.9) +
+        p('M-7.5 -20H7.5V-17H-7.5Z', g) +
+        p('M-3.5 -20Q-4 -27 0 -29Q4 -27 3.5 -20Z', '#f3d48d') +
+        dot(0, -29.5, 2.1, g),
+    )
+  const dove = (x, y, s = 1, f = w) =>
+    at(
+      x,
+      y,
+      0,
+      s,
+      p('M-12 2Q-4 -8 6 -6Q11 -5 14 -8Q11 -2 13 2Q7 5 0 6Q-6 7 -14 10Q-9 5 -12 2Z', f) +
+        p('M-2 -4Q-8 -16 -16 -14Q-12 -6 -4 -2Z', f, 0.92) +
+        p('M13 -7L17 -5.5L13 -4.5Z', g),
+    )
   const bird = (x, y, s = 1) => at(x, y, -12, s, l('M-9 -3Q-2 -3 0 2Q2 -4 8 -4', c, 1.6))
   const leaf = (x, y, r, s, f) =>
     at(x, y, r, s, p('M0 0Q-16 -4 -25 -25Q-2 -25 0 0', f) + l('M-2 -2L-17 -16', w, 0.85))
@@ -245,13 +315,281 @@ function artwork(motif, c, g, wide) {
       ) +
       p('M0 63Q70 55 180 66T360 63V76H0Z', w)
   }
+  let partyFlag = ''
+  if (motif === 'party') {
+    partyFlag =
+      l('M15 10V66', g, 2.4) +
+      dot(15, 9, 3, g) +
+      p('M16 13Q34 8 49 16Q62 22 72 15V43Q60 50 47 44Q33 37 16 42Z', c) +
+      p('M16 37Q33 32 47 39Q60 45 72 38V43Q60 50 47 44Q33 37 16 42Z', '#9e1313') +
+      star5(28, 25, 0.56, '#ffd84d') +
+      star5(38, 19, 0.22, '#ffd84d', 15) +
+      star5(41, 24, 0.22, '#ffd84d', 30) +
+      star5(40, 30, 0.22, '#ffd84d', 10) +
+      star5(36, 34, 0.22, '#ffd84d', -10)
+    emblem =
+      p('M4 60Q26 48 48 58T77 52V66Q52 72 30 64T4 68Z', g, 0.28) +
+      huabiao(57, 36, 0.88) +
+      at(-4, 0, 0, 0.92, partyFlag) +
+      cloud(6, 56, 0.72, g) +
+      spark(68, 14, 5.5, g)
+    scene =
+      p('M0 54Q90 30 180 54T360 44V64Q270 76 180 62T0 66Z', c, 0.16) +
+      p('M0 60Q95 44 180 60T360 54V68Q270 74 180 66T0 70Z', c) +
+      l('M0 58Q95 42 180 58T360 52', g, 2.2) +
+      dot(180, 46, 26, '#fde6b0') +
+      huabiao(52, 39, 0.92) +
+      huabiao(308, 39, 0.92) +
+      at(146, -2, 0, 0.95, partyFlag) +
+      cloud(88, 50, 0.85, g) +
+      cloud(236, 48, 0.85, g) +
+      star5(118, 22, 0.55, g) +
+      star5(244, 22, 0.55, g) +
+      dove(106, 36, 0.7, w) +
+      dove(254, 34, 0.7, w)
+  }
+  let natGate = null,
+    natFirework = null
+  if (motif === 'national') {
+    natFirework = (x, y, s = 1, col = g) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        rep(8, (i) => at(0, 0, i * 45, 1, l('M0 -4V-13', col, 1.5) + dot(0, -15, 1.3, col))) +
+          dot(0, 0, 2.5, c),
+      )
+    natGate = (x, y, s = 1) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        p('M-30 12H30V30H-30Z', c) +
+          p('M-6 30V21Q0 16 6 21V30ZM-22 30V23Q-17 19 -12 23V30ZM12 30V23Q17 19 22 23V30Z', '#fff4d6') +
+          p('M-34 12L-27 3H27L34 12Z', g) +
+          p('M-24 3H24V12H-24Z', '#b11714') +
+          p('M-28 3L-20 -7H20L28 3Z', g) +
+          l('M-24 3H24M-30 12H30', '#ffe8a3', 1.2) +
+          dot(-14, 10, 2.2, '#ffda59') +
+          dot(0, 10, 2.5, '#ffda59') +
+          dot(14, 10, 2.2, '#ffda59'),
+      )
+    emblem =
+      natFirework(17, 19, 0.75, g) +
+      natFirework(65, 17, 0.65, '#ff7d47') +
+      natGate(40, 36, 0.96) +
+      star5(40, 14, 0.58, g) +
+      p('M6 66Q40 58 74 66L70 70Q40 64 10 70Z', g)
+    scene =
+      dot(180, 42, 30, '#ffe8b5') +
+      natFirework(48, 22, 0.9, g) +
+      natFirework(96, 17, 0.62, c) +
+      natFirework(264, 17, 0.62, c) +
+      natFirework(312, 22, 0.9, g) +
+      huabiao(108, 41, 0.82) +
+      huabiao(252, 41, 0.82) +
+      natGate(180, 38, 1.15) +
+      p('M0 64Q90 52 180 64T360 60V75H0Z', c) +
+      l('M0 63Q90 51 180 63T360 59', g, 2) +
+      dove(135, 22, 0.75, w) +
+      dove(224, 24, 0.72, w)
+  }
+  let maRabbit = null,
+    maOsmanthus = null
+  if (motif === 'midautumn') {
+    maRabbit = (x, y, s = 1, f = w) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        p('M-10 8Q-11 -4 -1 -6Q6 -7 9 0Q12 6 8 11H-9Q-12 11 -10 8Z', f) +
+          p('M4 -4Q9 -11 14 -6Q16 -1 11 2Q6 3 4 -4Z', f) +
+          p('M6 -9Q3 -20 8 -20Q11 -19 10 -8Z', f) +
+          p('M10 -8Q11 -18 15 -16Q17 -14 13 -6Z', f) +
+          dot(-11, 7, 3, f) +
+          dot(11, -5, 1.1, c),
+      )
+    maOsmanthus = (x, y, s = 1) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        l('M0 16Q10 6 24 0', '#5a4a3a', 1.6) +
+          dot(8, 9, 2.3, g) +
+          dot(13, 5, 2.5, '#ffce54') +
+          dot(18, 2, 2.2, g) +
+          dot(22, -2, 2.4, '#ffce54') +
+          dot(11, 12, 1.8, '#ffce54') +
+          p('M16 4Q22 10 28 6Q23 2 16 4Z', '#4d7c63'),
+      )
+    emblem =
+      dot(41, 35, 25, '#fce39c') +
+      dot(41, 35, 21, g) +
+      maRabbit(39, 41, 0.85, '#fffdf4') +
+      cloud(6, 52, 0.75, c) +
+      maOsmanthus(44, 16, 0.9) +
+      spark(14, 18, 5, g)
+    scene =
+      p('M0 54Q80 42 180 54T360 48V75H0Z', c, 0.16) +
+      dot(180, 36, 28, '#fde8a8') +
+      dot(180, 36, 23, g) +
+      maRabbit(177, 42, 0.9, '#fffdf4') +
+      cloud(34, 42, 0.95, c) +
+      cloud(108, 52, 0.82, '#5a7ca0') +
+      cloud(214, 50, 0.85, '#5a7ca0') +
+      cloud(286, 40, 0.95, c) +
+      maOsmanthus(8, 24, 1.1) +
+      at(352, 24, 0, -1, maOsmanthus(0, 0, 1.1)) +
+      spark(132, 16, 6, g) +
+      spark(228, 18, 6, g) +
+      l('M146 66H214M160 70H200', g, 1.3)
+  }
+  let dbZongzi = null,
+    dbBoat = null
+  if (motif === 'dragonboat') {
+    dbZongzi = (x, y, s = 1) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        p('M0 -24L22 14Q23 20 16 20H-16Q-23 20 -22 14Z', c) +
+          p('M0 -24L8 20H-16Q-23 20 -22 14Z', '#2e8b6a') +
+          l('M-16 6L16 6M-9 -6L9 -6M0 -24L0 20', '#9ee0c2', 1.1) +
+          l('M-14 2L14 10M-14 10L14 2', g, 2.2) +
+          dot(0, 6, 3.2, g),
+      )
+    dbBoat = (x, y, s = 1) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        p('M-46 6Q-20 15 44 8L54 -4Q42 2 28 2H-36Q-44 0 -52 -8Z', c) +
+          p('M48 -3Q56 -12 62 -8Q58 -1 52 2Z', g) +
+          p('M-48 -6Q-58 -14 -56 -2Q-52 4 -44 4Z', g) +
+          l('M-34 6H36', g, 2) +
+          rep(4, (i) => l(`M${-24 + i * 16} 7L${-30 + i * 16} 18`, '#16523d', 2)),
+      )
+    emblem =
+      p('M10 56Q24 44 40 56T70 56V68H10Z', '#a8dfd0') +
+      dbZongzi(40, 34, 0.96) +
+      l('M16 42Q10 26 16 14M64 42Q70 26 64 14', '#4ea882', 1.8) +
+      spark(64, 16, 5, g)
+    scene =
+      dot(68, 26, 16, '#ffe29c') +
+      dbBoat(180, 42, 1.05) +
+      dbZongzi(58, 38, 0.72) +
+      dbZongzi(304, 38, 0.72) +
+      rep(3, (j) =>
+        p(
+          'M-12 ' + (52 + j * 8) + 'q12 -7 24 0' + 't24 0'.repeat(16) + 'V78H-12Z',
+          ['#bce8db', '#5fb89c', c][j],
+        ),
+      ) +
+      spark(124, 16, 5.5, g) +
+      spark(238, 18, 5.5, g)
+  }
+  let tdBook = null,
+    tdBoard = null,
+    tdBlossom = null
+  if (motif === 'teacher') {
+    tdBook = (x, y, s = 1) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        p('M-26 6Q-13 0 0 6Q13 0 26 6V22Q13 16 0 22Q-13 16 -26 22Z', '#f6efe2') +
+          l('M-26 6Q-13 0 0 6Q13 0 26 6M0 6V22M-20 12Q-10 9 -4 12M4 12Q10 9 20 12', c, 1.5) +
+          p('M-28 21Q-14 16 0 22Q14 16 28 21V25Q14 20 0 26Q-14 20 -28 25Z', c),
+      )
+    tdBoard = (x, y, s = 1) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        rect(-28, -22, 56, 36, g, 4) +
+          rect(-24, -18, 48, 28, c, 2) +
+          l('M-16 -9H14M-16 -2H6M-16 5H12', '#d7f0e6', 1.6) +
+          rect(6, 7, 12, 3, '#ffdf9e', 1),
+      )
+    tdBlossom = (x, y, s = 1) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        rep(5, (i) => at(0, 0, i * 72, 1, dot(0, -6, 4.2, '#f7a1b0'))) + dot(0, 0, 3.2, g),
+      )
+    emblem =
+      tdBoard(40, 31, 0.96) +
+      tdBook(40, 44, 0.78) +
+      tdBlossom(15, 16, 0.72) +
+      tdBlossom(66, 48, 0.62) +
+      spark(66, 15, 5, g)
+    scene =
+      l('M22 54Q98 20 180 50T338 30', g, 1.6).replace('<path', '<path stroke-dasharray="4 4"') +
+      tdBoard(180, 35, 0.92) +
+      tdBook(76, 38, 0.85) +
+      tdBook(284, 38, 0.85) +
+      tdBlossom(32, 24, 0.88) +
+      tdBlossom(126, 22, 0.65) +
+      tdBlossom(236, 24, 0.68) +
+      tdBlossom(328, 26, 0.88) +
+      spark(138, 52, 6, g) +
+      spark(222, 50, 6, g)
+  }
+  let mdCarnation = null,
+    mdHeart = null
+  if (motif === 'mother') {
+    mdCarnation = (x, y, s = 1, col = c) =>
+      at(
+        x,
+        y,
+        0,
+        s,
+        l('M0 0V28', '#528b67', 2.2) +
+          p('M0 16Q-11 10 -14 16Q-7 20 0 18Z', '#528b67') +
+          p('M0 12Q11 6 14 12Q7 16 0 14Z', '#6ba67e') +
+          p('M-6 2Q0 7 6 2L4 -4H-4Z', '#528b67') +
+          rep(7, (i) =>
+            at(0, -8, -54 + i * 18, 1, p('M0 6C-5 -2 -4 -12 0 -14C4 -12 5 -2 0 6Z', i % 2 ? col : '#ea7b98')),
+          ) +
+          p('M-9 -6Q0 -15 9 -6Q0 -2 -9 -6Z', '#ffd3de', 0.5),
+      )
+    mdHeart = (x, y, s = 1, col = c) =>
+      at(x, y, 0, s, p('M0 6C-12 -2 -12 -12 -5 -12C-1 -12 0 -8 0 -8C0 -8 1 -12 5 -12C12 -12 12 -2 0 6Z', col))
+    emblem =
+      dot(40, 38, 26, '#fff0f3') +
+      at(30, 36, -16, 0.86, mdCarnation(0, 0, 1, '#e66c8e')) +
+      at(50, 38, 16, 0.84, mdCarnation(0, 0, 1, c)) +
+      mdCarnation(40, 32, 0.96, c) +
+      p('M26 56Q40 50 54 56L50 63Q40 58 30 63Z', g) +
+      mdHeart(16, 20, 0.65, '#f29cb3') +
+      spark(64, 18, 5.5, g)
+    scene =
+      l('M16 54Q96 28 180 54T344 46', g, 1.8) +
+      at(52, 34, -12, 0.92, mdCarnation(0, 0, 1, '#e66c8e')) +
+      at(180, 32, 0, 1.05, mdCarnation(0, 0, 1, c)) +
+      at(308, 34, 12, 0.92, mdCarnation(0, 0, 1, '#e66c8e')) +
+      mdHeart(116, 30, 0.8, '#f5a5ba') +
+      mdHeart(244, 30, 0.8, '#f5a5ba') +
+      mdHeart(146, 48, 0.55, c) +
+      mdHeart(214, 48, 0.55, c) +
+      spark(86, 20, 6, g) +
+      spark(274, 20, 6, g)
+  }
 
   const cover = wide === 'cover'
   const width = wide ? 360 : 80,
     height = cover ? 164 : 76
   if (cover) {
-    const rect = (x, y, width, height, fill, rx = 0) =>
-      `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" fill="${fill}"/>`
     const bg = (a, b) =>
       `<defs><linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="${a}"/><stop offset="100%" stop-color="${b}"/></linearGradient></defs>` +
       rect(0, 0, 360, 164, 'url(#sky)')
@@ -354,11 +692,107 @@ function artwork(motif, c, g, wide) {
         pine(321, 154, 2.3, c) +
         pine(291, 158, 1.41, '#659c98') +
         spark(152, 25, 7, w)
+    if (motif === 'party')
+      scene =
+        bg('#981111', '#d92b24') +
+        dot(180, 94, 62, '#f5b93a') +
+        dot(180, 94, 48, '#ffde82') +
+        p('M0 116Q90 80 180 112T360 98V164H0Z', '#b81716') +
+        l('M0 112Q90 76 180 108T360 94', '#ffd86b', 3.5) +
+        huabiao(62, 92, 1.65) +
+        huabiao(298, 92, 1.65) +
+        at(126, 24, 0, 1.6, partyFlag) +
+        cloud(14, 128, 1.25, '#ffd56e') +
+        cloud(286, 126, 1.25, '#ffd56e') +
+        star5(112, 34, 0.88, '#ffe27a') +
+        star5(250, 34, 0.88, '#ffe27a') +
+        dove(106, 68, 1.0, w) +
+        dove(254, 62, 1.0, w)
+    if (motif === 'national')
+      scene =
+        bg('#8c1010', '#d62822') +
+        dots +
+        dot(180, 82, 56, '#ffd97a') +
+        natFirework(52, 36, 1.15, '#ffe27a') +
+        natFirework(112, 24, 0.78, '#ff9c6e') +
+        natFirework(248, 24, 0.78, '#ff9c6e') +
+        natFirework(308, 36, 1.15, '#ffe27a') +
+        huabiao(74, 96, 1.48) +
+        huabiao(286, 96, 1.48) +
+        natGate(180, 76, 1.88) +
+        p('M0 132Q90 110 180 132T360 124V164H0Z', '#ad1412') +
+        l('M0 130Q90 108 180 130T360 122', '#ffe07d', 3) +
+        dove(126, 48, 0.92, w) +
+        dove(234, 46, 0.92, w) +
+        star5(180, 22, 0.88, '#ffe27a')
+    if (motif === 'midautumn')
+      scene =
+        bg('#102342', '#2b5582') +
+        dots +
+        dot(180, 74, 52, '#fde8a8') +
+        dot(180, 74, 43, g) +
+        maRabbit(175, 86, 1.55, '#fffdf4') +
+        p('M0 132Q90 118 180 132T360 126V164H0Z', '#17345a') +
+        l('M124 144H236M146 151H214M164 157H196', '#e8b44c', 1.4) +
+        cloud(32, 114, 1.2, '#4a6e94') +
+        cloud(274, 112, 1.2, '#4a6e94') +
+        cloud(98, 128, 0.95, '#6a8db3') +
+        cloud(222, 126, 0.95, '#6a8db3') +
+        maOsmanthus(10, 44, 1.65) +
+        at(350, 44, 0, -1, maOsmanthus(0, 0, 1.65)) +
+        spark(96, 36, 8, '#ffe79e') +
+        spark(264, 38, 8, '#ffe79e')
+    if (motif === 'dragonboat')
+      scene =
+        bg('#d8f3e8', '#7ac7ad') +
+        dot(282, 42, 24, '#ffe29c') +
+        p('M0 98Q78 44 166 86T360 66V164H0Z', c, 0.22) +
+        p('M0 114Q104 72 204 106T360 88V164H0Z', c, 0.34) +
+        dbBoat(180, 108, 1.52) +
+        dbZongzi(58, 104, 1.05) +
+        dbZongzi(304, 104, 1.05) +
+        rep(3, (j) =>
+          p(
+            'M-12 ' + (126 + j * 13) + 'q14 -9 28 0' + 't28 0'.repeat(14) + 'V168H-12Z',
+            ['#bce8db', '#5fb89c', c][j],
+          ),
+        ) +
+        spark(114, 40, 7, g) +
+        spark(228, 34, 6, g)
+    if (motif === 'teacher')
+      scene =
+        bg('#1b453b', '#2e6e5e') +
+        rep(20, (i) => l(`M${i * 20} 0V164`, '#ffffff', 0.2)) +
+        l('M16 134Q100 94 180 128T344 114', g, 1.8).replace('<path', '<path stroke-dasharray="5 5"') +
+        tdBoard(180, 62, 1.72) +
+        tdBook(180, 114, 1.32) +
+        tdBlossom(64, 48, 1.25) +
+        tdBlossom(296, 46, 1.25) +
+        tdBlossom(94, 126, 0.95) +
+        tdBlossom(266, 126, 0.95) +
+        spark(42, 92, 8, '#ffd97a') +
+        spark(318, 92, 8, '#ffd97a')
+    if (motif === 'mother')
+      scene =
+        bg('#fff0f4', '#f9cdd8') +
+        dots +
+        dot(180, 80, 62, '#fff9fb') +
+        l('M16 134Q100 108 180 134T344 128', g, 2.2) +
+        at(154, 76, -18, 1.4, mdCarnation(0, 0, 1, '#e66c8e')) +
+        at(206, 78, 18, 1.38, mdCarnation(0, 0, 1, c)) +
+        mdCarnation(180, 68, 1.62, c) +
+        p('M152 114Q180 104 208 114L200 126Q180 118 160 126Z', g) +
+        mdHeart(74, 58, 1.15, '#f29cb3') +
+        mdHeart(286, 58, 1.15, '#f29cb3') +
+        mdHeart(96, 112, 0.85, c) +
+        mdHeart(264, 112, 0.85, c) +
+        spark(54, 34, 8, g) +
+        spark(306, 34, 8, g)
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width * 3}" height="${height * 3}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${wide ? scene : emblem}</svg>`
 
-  const uri = 'data:image/svg+xml;base64,' + btoa(svg)
-  if (artCache.size >= 100) artCache.clear()
+  const uri = svgToDataUri(svg)
+  if (artCache.size >= 160) artCache.clear()
   artCache.set(key, uri)
   return uri
 }

@@ -17,10 +17,22 @@ const themes = catalog
     photo: ['hill.svg', 'coast.svg', 'dusk.svg'][i % 3],
   }))
   .concat(additions)
-const editions = JSON.parse(
+const allEditions = JSON.parse(
   readFileSync('app/src/main/assets/editions.js', 'utf8').split('const builtInEditions = ')[1],
 )
-const data = JSON.stringify({ version, themes, editions })
+const legacyMotifs = new Set(['bloom', 'ink', 'tide', 'school', 'lantern', 'winter', 'space', 'orange'])
+const editions = allEditions.filter((e) => legacyMotifs.has(e.motif))
+const extraBuiltIn = allEditions.filter((e) => !legacyMotifs.has(e.motif))
+const customEditions = existsSync('resources/editions.json')
+  ? JSON.parse(readFileSync('resources/editions.json', 'utf8'))
+  : []
+const extraEditions = extraBuiltIn.concat(customEditions)
+const data = JSON.stringify({
+  version,
+  themes,
+  editions,
+  ...(extraEditions.length ? { extraEditions } : {}),
+})
 const hot = readFileSync('app/src/main/assets/hot.js', 'utf8').split('function loadPack')[0]
 const validate = new Function(hot + '\nreturn checkPack')
 validate()(JSON.parse(data))

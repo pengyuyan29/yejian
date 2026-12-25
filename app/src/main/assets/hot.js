@@ -1,9 +1,74 @@
 'use strict'
 // 资源包只包含声明式数据。每次发布的样式 ID 独立，旧文章保存所用定义。
 let packVersion = 0
+const builtInMotifs = [
+  'bloom',
+  'ink',
+  'tide',
+  'school',
+  'lantern',
+  'winter',
+  'space',
+  'orange',
+  'party',
+  'national',
+  'midautumn',
+  'dragonboat',
+  'teacher',
+  'mother',
+]
+const safeSvgTags = new Set([
+  'path',
+  'circle',
+  'ellipse',
+  'rect',
+  'line',
+  'polyline',
+  'polygon',
+  'g',
+  'defs',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+])
+function checkSvgFragment(s) {
+  if (typeof s !== 'string' || !s.length || s.length > 16384) throw Error()
+  if (/(?:\bon[a-z]+\s*=|javascript:|data:|https?:|xlink:|href\s*=|expression\s*\(|<!|<\?)/i.test(s)) throw Error()
+  const urls = s.match(/url\s*\([^)]*\)/gi) || []
+  for (const u of urls) if (!/^url\(\s*#[a-z0-9_-]+\s*\)$/i.test(u)) throw Error()
+  const tags = s.match(/<\/?[a-zA-Z][a-zA-Z0-9:-]*\b/g)
+  if (!tags || !tags.length) throw Error()
+  for (const rawTag of tags) {
+    const name = rawTag.replace(/^<\/?/, '')
+    if (!safeSvgTags.has(name)) throw Error()
+  }
+}
+function checkEditionItem(t, unique) {
+  if (typeof t?.motif !== 'string' || !/^[a-z0-9-]{2,32}$/.test(t.motif) || unique.has(t.motif)) throw Error()
+  unique.add(t.motif)
+  if (!['hill.svg', 'coast.svg', 'dusk.svg'].includes(t.photo)) throw Error()
+  if (![t.ink, t.accent].every((v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))) throw Error()
+  if (
+    ![t.name, t.title, t.label, t.subject, t.body, t.quote].every(
+      (v) => typeof v === 'string' && v.length > 0 && v.length < 300 && !/[<>&"']/.test(v),
+    )
+  )
+    throw Error()
+  if (t.art !== undefined) {
+    if (!t.art || typeof t.art !== 'object') throw Error()
+    for (const part of ['emblem', 'scene', 'cover']) checkSvgFragment(t.art[part])
+    if (t.art.style !== undefined && !['ceremony', 'classic', 'festive', 'gentle', 'card', 'modern'].includes(t.art.style))
+      throw Error()
+    if (t.art.heroWide !== undefined && typeof t.art.heroWide !== 'boolean') throw Error()
+  } else if (!builtInMotifs.includes(t.motif)) {
+    throw Error()
+  }
+}
 function rememberSkins(d) {
   const refs = new Set([d.skin, ...d.blocks.map((b) => b.skin)].filter(Boolean))
   d.savedSkins = [...refs].map((id) => bySkin.get(id)).filter(Boolean)
+  const artRefs = new Set(d.blocks.map((b) => b.art?.motif).filter((m) => m && customArt.has(m)))
+  d.savedArt = [...artRefs].map((motif) => ({ motif, art: customArt.get(motif) }))
 }
 function checkPack(pack) {
   if (
@@ -14,26 +79,15 @@ function checkPack(pack) {
     pack.themes.length > 180
   )
     throw Error()
-  if (pack.editions !== undefined) {
-    if (!Array.isArray(pack.editions) || !pack.editions.length || pack.editions.length > 32) throw Error()
-    const unique = new Set()
-    for (const t of pack.editions) {
-      if (
-        !['bloom', 'ink', 'tide', 'school', 'lantern', 'winter', 'space', 'orange'].includes(t.motif) ||
-        unique.has(t.motif)
-      )
-        throw Error()
-      unique.add(t.motif)
-      if (!['hill.svg', 'coast.svg', 'dusk.svg'].includes(t.photo)) throw Error()
-      if (![t.ink, t.accent].every((v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))) throw Error()
-      if (
-        ![t.name, t.title, t.label, t.subject, t.body, t.quote].every(
-          (v) => typeof v === 'string' && v.length > 0 && v.length < 300 && !/[<>&"']/.test(v),
-        )
-      )
-        throw Error()
-    }
+  const uniqueEditions = new Set()
+  for (const field of ['editions', 'extraEditions']) {
+    const list = pack[field]
+    if (list === undefined) continue
+    if (!Array.isArray(list) || list.length > 48) throw Error()
+    if (field === 'editions' && !list.length) throw Error()
+    for (const t of list) checkEditionItem(t, uniqueEditions)
   }
+  if (uniqueEditions.size > 48) throw Error()
   const seen = new Set()
   return pack.themes.map((t) => {
     if (
@@ -101,7 +155,17 @@ function loadPack(raw, manual = false) {
     catalog.splice(0, catalog.length, ...next)
     samples.splice(0, samples.length, ...next.map((t) => t.sample))
     for (const t of catalog) bySkin.set(t.id, t)
-    editions = pack.editions || builtInEditions
+    const incoming = [...(pack.editions || []), ...(pack.extraEditions || [])]
+    if (incoming.length) {
+      const merged = new Map(builtInEditions.map((e) => [e.motif, e]))
+      for (const e of incoming) {
+        if (e.art) registerCustomArt(e.motif, e.art)
+        merged.set(e.motif, e)
+      }
+      editions = [...merged.values()]
+    } else {
+      editions = builtInEditions
+    }
     rebuildSkins()
     if (doc && $('dialog').classList.contains('market') && !$('overlay').hidden) {
       shopSeries = 'all'

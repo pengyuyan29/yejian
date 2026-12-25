@@ -94,5 +94,77 @@ const builtInEditions = [
     "body": "路灯亮的时候，屋顶已经积了薄薄一层雪。邮差按响了门铃。",
     "quote": "世界慢了下来，刚好写一封长信。",
     "photo": "dusk.svg"
+  },
+  {
+    "motif": "party",
+    "name": "红心向党",
+    "title": "初心如磐 使命在肩",
+    "label": "PARTY BUILDING",
+    "ink": "#c61d1c",
+    "accent": "#dfa22b",
+    "subject": "主题党日学习纪实",
+    "body": "全体党员重温入党誓词，围绕基层服务与实干担当开展专题研讨，把学习成果转化为为民办实事的具体行动。",
+    "quote": "不忘初心，牢记使命，以实干书写时代答卷。",
+    "photo": "dusk.svg"
+  },
+  {
+    "motif": "national",
+    "name": "盛世华诞",
+    "title": "山河锦绣 家国同庆",
+    "label": "NATIONAL DAY",
+    "ink": "#c91f1a",
+    "accent": "#e6a825",
+    "subject": "欢度国庆专题特刊",
+    "body": "金秋十月，红旗漫卷。大街小巷洋溢着热烈喜庆的节日气息，我们在光影与故事里共同祝福祖国繁荣昌盛。",
+    "quote": "目光所至皆为华夏，五星闪耀皆为信仰。",
+    "photo": "dusk.svg"
+  },
+  {
+    "motif": "midautumn",
+    "name": "中秋雅韵",
+    "title": "花好月圆 岁岁安澜",
+    "label": "MID-AUTUMN",
+    "ink": "#24476e",
+    "accent": "#e8b44c",
+    "subject": "中秋团圆夜",
+    "body": "晚风送来满院桂香，一轮明月缓缓升上屋檐。切开莲蓉月饼，沏一壶清茶，与家人共话这一年的温暖时刻。",
+    "quote": "但愿人长久，千里共婵娟。",
+    "photo": "dusk.svg"
+  },
+  {
+    "motif": "dragonboat",
+    "name": "端午安康",
+    "title": "粽叶飘香 龙舟竞渡",
+    "label": "DRAGON BOAT",
+    "ink": "#1f6f54",
+    "accent": "#e2a43b",
+    "subject": "五月五 · 话端午",
+    "body": "门前挂起青翠艾草，锅里飘出糯米与箬叶的清香。江面鼓声阵阵，龙舟破浪向前，载着夏日的热烈与祈愿。",
+    "quote": "仲夏端阳，愿岁岁平安，粽有好事发生。",
+    "photo": "hill.svg"
+  },
+  {
+    "motif": "teacher",
+    "name": "桃李春风",
+    "title": "师恩如光 微以致远",
+    "label": "TEACHERS DAY",
+    "ink": "#275a4e",
+    "accent": "#e69b3a",
+    "subject": "致敬最美的引路人",
+    "body": "三尺讲台写满春秋，一支粉笔点亮前路。感谢那些在课堂与课后耐心倾听、温柔托举我们成长的老师。",
+    "quote": "师泽如光，虽微致远；桃李不言，下自成蹊。",
+    "photo": "hill.svg"
+  },
+  {
+    "motif": "mother",
+    "name": "感恩母爱",
+    "title": "岁月温柔 感恩有您",
+    "label": "MOTHERS DAY",
+    "ink": "#c44d6e",
+    "accent": "#e8a87c",
+    "subject": "写给妈妈的一封信",
+    "body": "她把最细碎的牵挂藏在每一顿热饭与叮嘱里。趁阳光正好，送上一束康乃馨，认真说一句：妈妈，您辛苦了。",
+    "quote": "时光请慢些走，把世间所有温柔都留给您。",
+    "photo": "coast.svg"
   }
 ]

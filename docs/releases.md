@@ -18,7 +18,7 @@ python scripts/publish.py resources yejian
 
 ## 插画系列
 
-从 0.4.1 起，素材包包含 [editions.js](../app/src/main/assets/editions.js) 中的系列清单。保留变量声明，后面的数组使用 JSON 格式。可热更新系列的颜色、标题、文案和顺序。各系列使用唯一的 motif 标识。使用已有图形时，按上方命令生成递增版本的资源包即可。新增插画图形和组件结构要同步修改 illustrations.js 和 art.js，重新发布应用。
+从 0.4.1 起，素材包包含 [editions.js](../app/src/main/assets/editions.js) 中的系列清单。0.7.0 起共内置 14 套原创矢量插画系列（含红心向党、盛世华诞、中秋雅韵、端午安康、桃李春风、感恩母爱 6 套党建与节日专题），并支持在 [editions.json](../resources/editions.json) 中通过声明式安全 SVG 片段（`emblem`、`scene`、`cover`）新增自定义专题插画系列，通过 `extraEditions` 直接随素材包热更新而无需重装 APK（同时保持旧版客户端兼容）。
 
 ## 更新 Android 应用
 

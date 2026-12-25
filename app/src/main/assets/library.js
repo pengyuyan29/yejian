@@ -450,6 +450,7 @@ function extraSamples(k) {
 }
 function articleCard(d) {
   for (const skin of d.savedSkins || []) bySkin.set(skin.id, skin)
+  for (const item of d.savedArt || []) if (item?.motif && item?.art) registerCustomArt(item.motif, item.art)
   const photo = d.blocks.find(hasPhoto)
   const snippet = d.blocks
     .filter((b) => b.kind === 'text' || b.kind === 'quote')

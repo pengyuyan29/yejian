@@ -22,12 +22,12 @@ with sync_playwright() as pw:
     page.wait_for_selector('.selected')
     pack=check_output(['node','scripts/resources.mjs','2','--stdout'],encoding='utf8')
     page.evaluate('pack=>loadPack(pack)',pack)
-    assert page.evaluate('packVersion===2 && artCount()===64')
+    assert page.evaluate('packVersion===2 && artCount()===112')
     print(page.evaluate('[catalog.length+themes.length+editions.length,componentTotal]'))
     click('market')
     snap('art-shop')
     click('artKind:all')
-    assert page.locator('.item').count()==64
+    assert page.locator('.item').count()==112
     page.evaluate('Promise.all(Array.from(document.querySelectorAll(".item img"),im=>im.decode()))')
     for w,h in [(390,800),(960,600),(1280,800)]:
         page.set_viewport_size({'width':w,'height':h})
@@ -68,6 +68,35 @@ with sync_playwright() as pw:
     assert len(payload['images'])==3 and payload['html'].count('src="yj:')==7
     assert 'data:' not in payload['html'] and 'contenteditable' not in payload['html']
     run(['node','tests/packet.mjs'],input=json.dumps(payload).encode(),check=True)
+    # Verify custom hot-updatable SVG edition + XSS sanitizer
+    hot_svg = json.loads(pack)
+    hot_svg['version'] = 3
+    hot_svg['extraEditions'] = list(hot_svg.get('extraEditions') or []) + [{
+        'motif': 'youth-star',
+        'name': '五四青年',
+        'title': '青春正当燃',
+        'label': 'YOUTH DAY',
+        'ink': '#d9362b',
+        'accent': '#f2b705',
+        'subject': '青年风采特辑',
+        'body': '以青春之名奔赴山海。',
+        'quote': '心中有火，眼里有光。',
+        'photo': 'coast.svg',
+        'art': {
+            'style': 'ceremony',
+            'heroWide': True,
+            'emblem': '<circle cx="40" cy="38" r="24" fill="{{c}}"/><path d="M40 20L45 34H58L47 42L51 55L40 47L29 55L33 42L22 34H35Z" fill="{{g}}"/>',
+            'scene': '<path d="M0 54Q180 30 360 54V76H0Z" fill="{{c}}"/><circle cx="180" cy="34" r="18" fill="{{g}}"/>',
+            'cover': '<defs><linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="{{c}}"/><stop offset="100%" stop-color="{{g}}"/></linearGradient></defs><rect width="360" height="164" fill="url(#g1)"/>'
+        }
+    }]
+    page.evaluate('p=>loadPack(p)', json.dumps(hot_svg, ensure_ascii=False))
+    assert page.evaluate('packVersion===3 && artCount()===120 && customArt.has("youth-star")')
+    bad_svg = json.loads(json.dumps(hot_svg))
+    bad_svg['version'] = 4
+    bad_svg['extraEditions'][-1]['art']['emblem'] = '<script>alert(1)</script><circle cx="40" cy="38" r="10"/>'
+    page.evaluate('p=>loadPack(p)', json.dumps(bad_svg, ensure_ascii=False))
+    assert page.evaluate('packVersion===3')
     assert not errors,errors
-    print('PASS artwork, responsive picker, swap, undo, double tap, persistence, JPEG deduplication')
+    print('PASS artwork, 14 themed suites, hot-updatable custom SVG, sanitizer, responsive picker, swap, undo, double tap, persistence, JPEG deduplication')
     browser.close()
