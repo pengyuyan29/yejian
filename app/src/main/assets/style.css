@@ -3587,7 +3587,7 @@ body:has(.appearance) #overlay {
   }
 }
 
-/* ===== 全局鼠标悬停与按压交互反馈 ===== */
+/* ===== 全局鼠标 / 触控板悬停阴影与正文实线框反馈 ===== */
 button,
 [data-do] {
   cursor: pointer;
@@ -3604,94 +3604,185 @@ button:active:not(:disabled) {
 button:disabled {
   cursor: not-allowed;
 }
+.menuBtn:hover:not(:disabled),
+.menuBtn.is-hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--blue);
+  box-shadow:
+    0 3px 10px -2px rgba(24, 52, 92, 0.2),
+    0 1px 2px rgba(24, 52, 92, 0.1),
+    inset 0 1px 0 #fff;
+}
+.menuBtn.quickFmtBtn:hover,
+.menuBtn.quickFmtBtn.is-hover {
+  background: rgba(45, 91, 148, 0.16);
+  box-shadow:
+    0 4px 12px -2px rgba(45, 91, 148, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.menuBtn.syncIcon:hover,
+.menuBtn.syncIcon.is-hover {
+  background: linear-gradient(155deg, #5588c2, #2c5e9c);
+  color: #fff;
+  box-shadow:
+    0 6px 16px -3px rgba(33, 68, 111, 0.45),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5);
+}
 .bubble:hover:not(:disabled),
-.end button:hover:not(:disabled) {
+.bubble.is-hover:not(:disabled),
+.end button:hover:not(:disabled),
+.end button.is-hover:not(:disabled) {
   background: #ffffff;
-  border-color: rgba(45, 91, 148, 0.28);
+  border-color: rgba(45, 91, 148, 0.34);
   color: var(--blue);
   box-shadow:
     inset 0 1px 1px #fff,
-    0 5px 14px -6px rgba(33, 68, 111, 0.22);
+    0 6px 16px -4px rgba(24, 52, 92, 0.24),
+    0 2px 4px rgba(24, 52, 92, 0.1);
 }
-.primary:hover:not(:disabled) {
-  background: linear-gradient(155deg, #5184bd, #295996);
+.primary:hover:not(:disabled),
+.primary.is-hover:not(:disabled) {
+  background: linear-gradient(155deg, #5386c0, #2b5c99);
   box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.45),
-    0 6px 16px -4px rgba(33, 68, 111, 0.42);
+    inset 0 1px 2px rgba(255, 255, 255, 0.48),
+    0 8px 18px -4px rgba(33, 68, 111, 0.46),
+    0 2px 5px rgba(33, 68, 111, 0.2);
 }
-.dangerBtn:hover:not(:disabled) {
+.dangerBtn:hover:not(:disabled),
+.dangerBtn.is-hover:not(:disabled) {
   background: linear-gradient(155deg, #e15561, #c43341);
-  box-shadow: 0 6px 14px -3px rgba(184, 45, 58, 0.4);
+  box-shadow: 0 7px 16px -3px rgba(184, 45, 58, 0.44);
 }
 .sample:hover,
+.sample.is-hover,
 .theme:hover,
+.theme.is-hover,
 .cardGrid .doc:hover,
-.item:hover {
-  border-color: rgba(45, 91, 148, 0.34);
+.cardGrid .doc.is-hover,
+.item:hover,
+.item.is-hover,
+.finderTile:hover,
+.finderTile.is-hover {
+  background: #ffffff;
+  border-color: rgba(45, 91, 148, 0.42);
   box-shadow:
     inset 0 1px 1px #fff,
-    0 8px 20px -8px rgba(33, 68, 111, 0.24);
-  transform: translateY(-1.5px);
-}
-.sample.illustrated:hover {
-  background: #fff;
+    0 10px 24px -6px rgba(24, 52, 92, 0.26),
+    0 2px 6px rgba(24, 52, 92, 0.11);
+  transform: translateY(-2px);
 }
 .cats button:hover:not(.active),
+.cats button.is-hover:not(.active),
 .tabs button:hover:not(.on),
+.tabs button.is-hover:not(.on),
 .filters button:hover:not(.active),
+.filters button.is-hover:not(.active),
 .actions button:hover:not(.active),
+.actions button.is-hover:not(.active),
 .tools .square:hover:not(.active),
+.tools .square.is-hover:not(.active),
 .toneChip:hover:not(.active),
+.toneChip.is-hover:not(.active),
 .artFilters button:hover:not(.active),
+.artFilters button.is-hover:not(.active),
+.menuCatBtn:hover:not(.active),
+.menuCatBtn.is-hover:not(.active),
+.menuFilterChip:hover:not(.active),
+.menuFilterChip.is-hover:not(.active),
 .settingRow:hover,
+.settingRow.is-hover,
 .outlineItem:hover:not(.active),
-.schemePick:hover {
-  background: rgba(45, 91, 148, 0.085);
+.outlineItem.is-hover:not(.active),
+.schemePick:hover,
+.schemePick.is-hover,
+.finderSideItem:hover:not(.active),
+.finderSideItem.is-hover:not(.active),
+.finderRow:hover:not(.selected),
+.finderRow.is-hover:not(.selected),
+.qfToggle:hover,
+.qfToggle.is-hover {
+  background: #ffffff;
   color: var(--blue);
+  box-shadow:
+    0 4px 12px -3px rgba(24, 52, 92, 0.2),
+    0 1px 3px rgba(24, 52, 92, 0.09);
 }
-.actions .danger:hover {
-  background: rgba(201, 59, 71, 0.1);
+.actions .danger:hover,
+.actions .danger.is-hover {
+  background: #fff5f6;
   color: #b82d3a;
+  box-shadow: 0 4px 12px -3px rgba(184, 45, 58, 0.24);
 }
 .pickerBtn:hover,
-.qfDropBtn:hover {
+.pickerBtn.is-hover,
+.qfDropBtn:hover,
+.qfDropBtn.is-hover,
+.qfSchemeBtn:hover,
+.qfSchemeBtn.is-hover {
   background: #ffffff;
-  border-color: rgba(45, 91, 148, 0.36);
-  box-shadow: 0 4px 12px -6px rgba(33, 68, 111, 0.2);
+  border-color: rgba(45, 91, 148, 0.4);
+  box-shadow:
+    0 6px 16px -4px rgba(24, 52, 92, 0.22),
+    0 1px 4px rgba(24, 52, 92, 0.09);
 }
 .swatches button:hover,
+.swatches button.is-hover,
 .quickDot:hover,
-.schemeDot:hover {
-  transform: scale(1.16);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);
+.quickDot.is-hover,
+.schemeDot:hover,
+.schemeDot.is-hover {
+  transform: scale(1.18);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
 }
-.menuItem:hover:not(:disabled) {
-  background: rgba(45, 91, 148, 0.11);
+.menuItem:hover:not(:disabled),
+.menuItem.is-hover:not(:disabled),
+.menuAction:hover:not(:disabled),
+.menuAction.is-hover:not(:disabled) {
+  background: #ffffff;
   color: var(--blue);
+  box-shadow:
+    0 4px 12px -2px rgba(24, 52, 92, 0.2),
+    0 1px 3px rgba(24, 52, 92, 0.1),
+    inset 0 0 0 1px rgba(45, 91, 148, 0.14);
 }
-.menuItem.danger:hover:not(:disabled) {
-  background: rgba(201, 59, 71, 0.11);
+.menuItem.danger:hover:not(:disabled),
+.menuItem.danger.is-hover:not(:disabled) {
+  background: #fff5f6;
   color: #b82d3a;
+  box-shadow:
+    0 4px 12px -2px rgba(184, 45, 58, 0.22),
+    inset 0 0 0 1px rgba(184, 45, 58, 0.18);
 }
-.tbCell:hover {
+.tbCell:hover,
+.tbCell.is-hover {
   border-color: var(--blue);
-  background: rgba(45, 91, 148, 0.16);
+  background: rgba(45, 91, 148, 0.22);
+  box-shadow: 0 2px 6px rgba(45, 91, 148, 0.22);
 }
 .linkBtn:hover,
+.linkBtn.is-hover,
 .schemeLink:hover,
-.refresh:hover {
-  background: rgba(45, 91, 148, 0.16);
+.schemeLink.is-hover,
+.refresh:hover,
+.refresh.is-hover {
+  background: #ffffff;
+  box-shadow: 0 3px 10px -2px rgba(24, 52, 92, 0.18);
 }
-#paper .block:hover:not(.selected):not(:has([contenteditable='true'])):after {
+#paper .block:hover:not(.selected):after,
+#paper .block.is-hover:not(.selected):after {
   position: absolute;
   content: '';
   pointer-events: none;
-  border: 1px dashed rgba(45, 91, 148, 0.34);
-  inset: -6px;
+  border: 1.5px solid rgba(71, 119, 173, 0.72);
+  inset: -7px;
   border-radius: 9px;
+  background: rgba(71, 119, 173, 0.025);
+  box-shadow: 0 4px 14px -4px rgba(45, 91, 148, 0.2);
 }
-#paper .articleTitle:hover:not(.selected):not([contenteditable='true']) {
-  outline: 1px dashed rgba(45, 91, 148, 0.34);
+#paper .articleTitle:hover:not(.selected),
+#paper .articleTitle.is-hover:not(.selected) {
+  outline: 1.5px solid rgba(71, 119, 173, 0.72);
   outline-offset: 6px;
   border-radius: 6px;
+  background: rgba(71, 119, 173, 0.025);
 }

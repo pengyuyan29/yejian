@@ -469,3 +469,75 @@ document.addEventListener('pointercancel', cancelLongPress, { passive: true })
 window.addEventListener('resize', closeContextMenu)
 $('stage')?.addEventListener('scroll', closeContextMenuOnScroll, { passive: true })
 $('library')?.addEventListener('scroll', closeContextMenuOnScroll, { passive: true })
+
+// =========================================================================
+// 鼠标 / 触控板 / 手写笔悬停追踪（确保安卓平板 WebView 与桌面端均实时响应悬停阴影与正文实线框）
+// =========================================================================
+const HOVER_CTRL_SEL =
+  'button:not(:disabled),.sample,.theme,.item,.cardGrid .doc,.menuBtn,.menuItem:not(:disabled),.pickerBtn,.qfDropBtn,.qfSchemeBtn,.qfToggle,.finderTile,.finderRow,.finderSideItem,.outlineItem,.settingRow,.toneChip,.tbCell'
+let hoverCtrlEl = null
+let hoverBlockEl = null
+let lastTouchHoverAt = 0
+
+function setHoverPair(ctrl, blk) {
+  if (hoverCtrlEl !== ctrl) {
+    hoverCtrlEl?.classList.remove('is-hover')
+    hoverCtrlEl = ctrl || null
+    hoverCtrlEl?.classList.add('is-hover')
+  }
+  if (hoverBlockEl !== blk) {
+    hoverBlockEl?.classList.remove('is-hover')
+    hoverBlockEl = blk || null
+    hoverBlockEl?.classList.add('is-hover')
+  }
+}
+
+function clearAllHover() {
+  setHoverPair(null, null)
+}
+
+function updateHoverFromTarget(target) {
+  if (!target || !(target instanceof Element)) return clearAllHover()
+  const ctrl = target.closest(HOVER_CTRL_SEL)
+  const blk = target.closest('#paper .block, #paper .articleTitle')
+  setHoverPair(ctrl, blk)
+}
+
+document.addEventListener(
+  'touchstart',
+  () => {
+    lastTouchHoverAt = Date.now()
+    clearAllHover()
+  },
+  { passive: true },
+)
+
+document.addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.pointerType === 'touch') {
+      lastTouchHoverAt = Date.now()
+      return
+    }
+    updateHoverFromTarget(e.target)
+  },
+  { passive: true },
+)
+
+document.addEventListener(
+  'mousemove',
+  (e) => {
+    if (Date.now() - lastTouchHoverAt < 650) return
+    updateHoverFromTarget(e.target)
+  },
+  { passive: true },
+)
+
+document.addEventListener('mouseleave', clearAllHover)
+window.addEventListener('blur', clearAllHover)
+window.onNativeHover = (x, y) => {
+  const el = document.elementFromPoint(x, y)
+  updateHoverFromTarget(el)
+}
+window.clearAllHover = clearAllHover
+

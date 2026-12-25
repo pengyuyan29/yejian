@@ -236,6 +236,15 @@ def run(p):
     assert p.locator("#paper .block.flow-last").count() == 1
     assert p.evaluate("document.querySelector('#paper .block.flow-first').style.marginBottom === '0px'")
     assert p.evaluate("document.querySelector('#paper .block.flow-last img') === null")
+    # Verify real mouse hover tracking (.is-hover on canvas block & menu item)
+    blk_box = p.locator("#paper .block").nth(2).bounding_box()
+    p.mouse.move(blk_box["x"] + 30, blk_box["y"] + 15)
+    assert p.locator("#paper .block.is-hover").count() == 1
+    click("macMenu:edit")
+    item_box = p.locator("#menuLayer .menuItem").first.bounding_box()
+    p.mouse.move(item_box["x"] + 30, item_box["y"] + 15)
+    assert p.locator("#menuLayer .menuItem.is-hover").count() == 1
+    p.keyboard.press("Escape")
     click("undo")
     click("tab:parts")
     for w,h in [(960,600),(820,1180),(390,810),(1280,752)]:

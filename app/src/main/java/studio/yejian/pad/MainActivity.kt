@@ -61,6 +61,24 @@ class MainActivity : Activity() {
             i
         }
         editor = browser()
+        var lastHoverMs = 0L
+        editor.setOnHoverListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_ENTER -> {
+                    val now = System.currentTimeMillis()
+                    if (now - lastHoverMs >= 24L) {
+                        lastHoverMs = now
+                        val x = ev.x / density
+                        val y = ev.y / density
+                        editor.evaluateJavascript("window.onNativeHover && onNativeHover($x,$y)", null)
+                    }
+                }
+                MotionEvent.ACTION_HOVER_EXIT -> {
+                    editor.evaluateJavascript("window.clearAllHover && clearAllHover()", null)
+                }
+            }
+            false
+        }
         root.addView(editor)
         editor.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
