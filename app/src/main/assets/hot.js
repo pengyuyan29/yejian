@@ -43,7 +43,8 @@ function checkSvgFragment(s) {
     if (!safeSvgTags.has(name)) throw Error()
   }
 }
-function checkEditionItem(t, unique) {
+const assetNamePattern = /^[a-z0-9_-]{3,80}\.(svg|webp|png)$/
+function checkEditionItem(t, unique, assetFiles) {
   if (typeof t?.motif !== 'string' || !/^[a-z0-9-]{2,32}$/.test(t.motif) || unique.has(t.motif)) throw Error()
   unique.add(t.motif)
   if (!['hill.svg', 'coast.svg', 'dusk.svg'].includes(t.photo)) throw Error()
@@ -56,7 +57,16 @@ function checkEditionItem(t, unique) {
     throw Error()
   if (t.art !== undefined) {
     if (!t.art || typeof t.art !== 'object') throw Error()
-    for (const part of ['emblem', 'scene', 'cover']) checkSvgFragment(t.art[part])
+    const hasFiles =
+      t.art.emblemFile !== undefined || t.art.sceneFile !== undefined || t.art.coverFile !== undefined
+    if (hasFiles) {
+      for (const part of ['emblemFile', 'sceneFile', 'coverFile']) {
+        const f = t.art[part]
+        if (typeof f !== 'string' || !assetNamePattern.test(f) || !assetFiles.has(f)) throw Error()
+      }
+    } else {
+      for (const part of ['emblem', 'scene', 'cover']) checkSvgFragment(t.art[part])
+    }
     if (t.art.style !== undefined && !['ceremony', 'classic', 'festive', 'gentle', 'card', 'modern'].includes(t.art.style))
       throw Error()
     if (t.art.heroWide !== undefined && typeof t.art.heroWide !== 'boolean') throw Error()
@@ -79,13 +89,29 @@ function checkPack(pack) {
     pack.themes.length > 180
   )
     throw Error()
+  const assetFiles = new Set()
+  if (pack.assets !== undefined) {
+    if (!Array.isArray(pack.assets) || pack.assets.length > 256) throw Error()
+    for (const item of pack.assets) {
+      if (
+        !item ||
+        typeof item.file !== 'string' ||
+        !assetNamePattern.test(item.file) ||
+        assetFiles.has(item.file) ||
+        typeof item.sha256 !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(item.sha256)
+      )
+        throw Error()
+      assetFiles.add(item.file)
+    }
+  }
   const uniqueEditions = new Set()
   for (const field of ['editions', 'extraEditions']) {
     const list = pack[field]
     if (list === undefined) continue
     if (!Array.isArray(list) || list.length > 48) throw Error()
     if (field === 'editions' && !list.length) throw Error()
-    for (const t of list) checkEditionItem(t, uniqueEditions)
+    for (const t of list) checkEditionItem(t, uniqueEditions, assetFiles)
   }
   if (uniqueEditions.size > 48) throw Error()
   const seen = new Set()

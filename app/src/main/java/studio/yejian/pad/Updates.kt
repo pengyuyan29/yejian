@@ -99,6 +99,32 @@ class Updates(private val activity: Activity, private val editor: WebView) {
         } finally { connection.disconnect() }
     }
 
+    private fun sha256Hex(data: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
+    private fun syncArtAssets(pack: JSONObject) {
+        val list = pack.optJSONArray("assets") ?: return
+        val artDir = File(activity.filesDir, "art")
+        if (!artDir.exists()) artDir.mkdirs()
+        val validName = Regex("[a-z0-9_-]{3,80}[.](svg|webp|png)")
+        val validHash = Regex("[0-9a-f]{64}")
+        for (i in 0 until list.length()) {
+            val item = list.getJSONObject(i)
+            val name = item.getString("file")
+            val expected = item.getString("sha256")
+            require(validName.matches(name) && validHash.matches(expected))
+            val dest = File(artDir, name)
+            if (dest.isFile && sha256Hex(dest.readBytes()) == expected) continue
+            val bytes = get("art/" + name, 524288, expected)
+            val tmp = File(artDir, name + ".tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(dest)) {
+                dest.writeBytes(bytes)
+                tmp.delete()
+            }
+        }
+    }
+
     fun library(local: Int, manual: Boolean) {
         executor.execute {
             try {
@@ -108,8 +134,10 @@ class Updates(private val activity: Activity, private val editor: WebView) {
                     if (manual) note("模板和组件已是最新版本")
                     return@execute
                 }
-                val raw = String(get("library-" + version + ".json", 1000000, meta.getString("sha256")))
-                require(JSONObject(raw).getInt("version") == version)
+                val raw = String(get("library-" + version + ".json", 2000000, meta.getString("sha256")))
+                val pack = JSONObject(raw)
+                require(pack.getInt("version") == version)
+                syncArtAssets(pack)
                 ui { editor.evaluateJavascript("loadPack(" + JSONObject.quote(raw) + "," + manual + ")",null) }
             } catch (_: Exception) {
                 if (manual) note("暂时无法更新，已保留本地模板和组件")

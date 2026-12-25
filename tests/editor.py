@@ -11,7 +11,15 @@ def run(p):
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.set_default_timeout(5000)
-    p.route("https://editor.test/**", lambda r: r.fulfill(path=ASSETS / r.request.url.split("/")[-1]))
+    art_dir = ASSETS.parents[3] / "dist/releases/art"
+    p.route(
+        "https://editor.test/**",
+        lambda r: r.fulfill(
+            path=(art_dir / r.request.url.split("/art/")[-1])
+            if "/art/" in r.request.url
+            else (ASSETS / r.request.url.split("/")[-1])
+        ),
+    )
     p.goto("https://editor.test/index.html")
     p.wait_for_selector(".selected")
     click = lambda key: p.locator('[data-do="' + key + '"]').first.click()

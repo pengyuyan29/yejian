@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered inside 66dp Adaptive Icon safe zone (scale 0.275 around 128,128 -> 54,54) -->
+    <group
+        android:translateX="18.8"
+        android:translateY="18.8"
+        android:scaleX="0.275"
+        android:scaleY="0.275">
+
+        <!-- Soft Layered Ambient Elevation Shadow -->
+        <path
+            android:pathData="M 128,89 C 105,76 70,72 39,80 C 34,81.5 31,86 31,91.5 L 31,191.5 C 31,197.5 35.8,202 41.8,200.5 C 72,193 103,196 124,208.5 C 126.5,210 129.5,210 132,208.5 C 153,196 184,193 214.2,200.5 C 220.2,202 225,197.5 225,191.5 L 225,91.5 C 225,86 222,81.5 217,80 C 186,72 151,76 128,89 Z"
+            android:fillColor="#14141C2B" />
+        <path
+            android:pathData="M 128,84.5 C 105,71.5 70,67.5 39,75.5 C 34,77 31,81.5 31,87 L 31,187 C 31,193 35.8,197.5 41.8,196 C 72,188.5 103,191.5 124,204 C 126.5,205.5 129.5,205.5 132,204 C 153,191.5 184,188.5 214.2,196 C 220.2,197.5 225,193 225,187 L 225,87 C 225,81.5 222,77 217,75.5 C 186,67.5 151,71.5 128,84.5 Z"
+            android:fillColor="#1C141C2B" />
+
+        <!-- Satin Obsidian Ink Hardcover Binding -->
+        <path android:pathData="M 128,80 C 105,67 70,63 39,71 C 34,72.5 31,77 31,82.5 L 31,182.5 C 31,188.5 35.8,193 41.8,191.5 C 72,184 103,187 124,199.5 C 126.5,201 129.5,201 132,199.5 C 153,187 184,184 214.2,191.5 C 220.2,193 225,188.5 225,182.5 L 225,82.5 C 225,77 222,72.5 217,71 C 186,63 151,67 128,80 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="50"
+                    android:startY="64"
+                    android:endX="208"
+                    android:endY="202">
+                    <item android:offset="0" android:color="#FF2D3442" />
+                    <item android:offset="0.52" android:color="#FF191E28" />
+                    <item android:offset="1" android:color="#FF0E1118" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Subtle Paper Stack Under-Edge -->
+        <path
+            android:pathData="M 41,179 C 72,171 103,174 128,188 C 153,174 184,171 215,179 L 215,185 C 184,177 153,181 128,194 C 103,181 72,177 41,185 Z"
+            android:fillColor="#FFDCE3EE" />
+
+        <!-- Left Sculpted Paper Page -->
+        <path
+            android:pathData="M 128,73 C 106,60 74,56.5 46,64.5 C 41.5,65.8 39,69.8 39,74.5 L 39,173.5 C 39,178.5 43.2,182.2 48,180.8 C 76,173 106,176 128,189.5 Z"
+            android:strokeWidth="1.2"
+            android:strokeColor="#A6D4DCE8">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="39"
+                    android:startY="120"
+                    android:endX="128"
+                    android:endY="128">
+                    <item android:offset="0" android:color="#FFFFFFFF" />
+                    <item android:offset="0.76" android:color="#FFF1F4F9" />
+                    <item android:offset="1" android:color="#FFD7DFE9" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Right Sunlit Paper Page -->
+        <path
+            android:pathData="M 128,73 C 150,60 182,56.5 210,64.5 C 214.5,65.8 217,69.8 217,74.5 L 217,173.5 C 217,178.5 212.8,182.2 208,180.8 C 180,173 150,176 128,189.5 Z"
+            android:strokeWidth="1.2"
+            android:strokeColor="#A6D4DCE8">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="128"
+                    android:startY="120"
+                    android:endX="217"
+                    android:endY="128">
+                    <item android:offset="0" android:color="#FFDDE4EE" />
+                    <item android:offset="0.14" android:color="#FFFFFFFF" />
+                    <item android:offset="1" android:color="#FFF6F8FC" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Tactile Gutter Crease & Catch-Light -->
+        <path
+            android:pathData="M 128,73 L 128,189.5"
+            android:strokeWidth="1.6"
+            android:strokeColor="#FFC6D0DF" />
+        <path
+            android:pathData="M 129.6,73.8 L 129.6,188.5"
+            android:strokeWidth="1.4"
+            android:strokeColor="#E0FFFFFF" />
+
+        <!-- Vermilion Seal Silk Bookmark Shadow & Ribbon -->
+        <path
+            android:pathData="M 67,63.3 C 74.5,62 82,62 88.5,62.8 L 88.5,118.5 C 88.5,121 85.7,122.3 83.7,120.7 L 77.75,115.6 L 71.8,120.7 C 69.8,122.3 67,121 67,118.5 Z"
+            android:fillColor="#2E7A1A0B" />
+        <path android:pathData="M 67,60.3 C 74.5,59 82,59 88.5,59.8 L 88.5,115.5 C 88.5,118 85.7,119.3 83.7,117.7 L 77.75,112.6 L 71.8,117.7 C 69.8,119.3 67,118 67,115.5 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="70"
+                    android:startY="59"
+                    android:endX="86"
+                    android:endY="118">
+                    <item android:offset="0" android:color="#FFFF6F47" />
+                    <item android:offset="0.52" android:color="#FFEE4424" />
+                    <item android:offset="1" android:color="#FFC92A14" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M 68.5,61.6 C 75,60.5 81.5,60.5 87,61.2"
+            android:strokeWidth="1.5"
+            android:strokeColor="#A6FFD0BE"
+            android:strokeLineCap="round" />
+
+        <!-- Obsidian Ink Editorial Typography on Right Page -->
+        <path
+            android:pathData="M 146,101 C 161,97 176,97 190,99.5"
+            android:strokeWidth="9.5"
+            android:strokeColor="#FF1D2330"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M 146,124.5 C 163,120 182,120 197,123"
+            android:strokeWidth="6.8"
+            android:strokeColor="#FF8F9BAD"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M 146,144.5 C 160,140.5 174,140.5 185,142.5"
+            android:strokeWidth="6.8"
+            android:strokeColor="#FFBCC5D4"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

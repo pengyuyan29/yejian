@@ -16,9 +16,11 @@ python scripts/publish.py resources yejian
 
 脚本校验格式和容量，将全量包和摘要写入 `dist/releases`。上传时先核对摘要并保存完整资源，再原子替换版本清单。上传中断后可重试第二条命令。修订已经发布的内容时，递增版本号再发。平板点「模板 → 刷新」即可加载，不用重新安装。
 
-## 插画系列
+## 插画系列与独立写实素材热加载
 
-从 0.4.1 起，素材包包含 [editions.js](../app/src/main/assets/editions.js) 中的系列清单。0.7.0 起共内置 14 套原创矢量插画系列（含红心向党、盛世华诞、中秋雅韵、端午安康、桃李春风、感恩母爱 6 套党建与节日专题），并支持在 [editions.json](../resources/editions.json) 中通过声明式安全 SVG 片段（`emblem`、`scene`、`cover`）新增自定义专题插画系列，通过 `extraEditions` 直接随素材包热更新而无需重装 APK（同时保持旧版客户端兼容）。
+从 0.4.1 起，素材包包含 [editions.js](../app/src/main/assets/editions.js) 中的系列清单。0.7.0 起共内置 14 套原创矢量插画系列（含红心向党、盛世华诞、中秋雅韵、端午安康、桃李春风、感恩母爱 6 套党建与节日专题）。
+
+从 0.8.0 起，新增**独立高精度矢量（`.svg`）与高清图（`.webp`/`.png`）热加载通道**：把写实级专题素材放入 `resources/art/`，在 [editions.json](../resources/editions.json) 中通过 `emblemFile`、`sceneFile`、`coverFile` 引用后，执行 `node scripts/resources.mjs <版本>` 会自动按内容哈希输出至 `dist/releases/art/` 并写入 `assets` 清单；运行 `python scripts/publish.py resources ...` 时会自动差量校验上传到 `/var/www/yejian/releases/art/`。客户端自动差量下载、校验 SHA-256 并永久离线缓存至本地 `filesDir/art/`，后续新增任意写实专题均无需重装 APK。
 
 ## 更新 Android 应用
 

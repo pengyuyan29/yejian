@@ -11,7 +11,14 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={'width':1280,'height':800})
     errors = []
     page.on('pageerror',lambda e: errors.append(str(e)))
-    page.route('https://editor.test/**', lambda r:r.fulfill(path=assets/r.request.url.split('/')[-1]))
+    art_dir = Path('dist/releases/art').resolve()
+    def route_asset(r):
+        if '/art/' in r.request.url:
+            fname = r.request.url.split('/art/')[-1]
+            r.fulfill(path=art_dir / fname)
+        else:
+            r.fulfill(path=assets / r.request.url.split('/')[-1])
+    page.route('https://editor.test/**', route_asset)
     page.goto('https://editor.test/index.html')
     page.set_default_timeout(4000)
     def click(action):
@@ -68,7 +75,21 @@ with sync_playwright() as pw:
     assert len(payload['images'])==3 and payload['html'].count('src="yj:')==7
     assert 'data:' not in payload['html'] and 'contenteditable' not in payload['html']
     run(['node','tests/packet.mjs'],input=json.dumps(payload).encode(),check=True)
-    # Verify custom hot-updatable SVG edition + XSS sanitizer
+    # Verify realistic file-backed hot-loaded art assets decoded cleanly (including WebP & architectural SVG)
+    click('close')
+    click('tab:themes')
+    click('inspect:art8')
+    click('create:art8')
+    page.wait_for_timeout(200)
+    assert page.evaluate('Array.from(document.querySelectorAll("#paper img")).every(im=>im.complete && im.naturalWidth>0)')
+    assert page.evaluate('Array.from(document.querySelectorAll("#paper img")).some(im=>im.getAttribute("src").startsWith("art/party-"))')
+    click('tab:themes')
+    click('inspect:art10')
+    click('create:art10')
+    page.wait_for_timeout(200)
+    assert page.evaluate('Array.from(document.querySelectorAll("#paper img")).every(im=>im.complete && im.naturalWidth>0)')
+    assert page.evaluate('Array.from(document.querySelectorAll("#paper img")).some(im=>im.getAttribute("src").includes(".webp"))')
+    # Verify custom inline hot-updatable SVG edition + XSS sanitizer
     hot_svg = json.loads(pack)
     hot_svg['version'] = 3
     hot_svg['extraEditions'] = list(hot_svg.get('extraEditions') or []) + [{

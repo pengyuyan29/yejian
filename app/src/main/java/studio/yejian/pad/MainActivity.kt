@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.view.*
 import android.webkit.*
 import android.widget.*
+import java.io.File
+import java.io.FileInputStream
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -48,14 +50,26 @@ class MainActivity : Activity() {
         editor.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                val url = request.url.toString()
                 val name = request.url.lastPathSegment.orEmpty()
-                val mime = when (name.substringAfterLast('.')) {
+                val ext = name.substringAfterLast('.')
+                if (url == LOCAL + "art/" + name && name.matches(Regex("[a-z0-9_-]+[.](svg|webp|png)"))) {
+                    val mime = when (ext) {
+                        "svg" -> "image/svg+xml"
+                        "webp" -> "image/webp"
+                        else -> "image/png"
+                    }
+                    val file = File(File(filesDir, "art"), name)
+                    val stream = if (file.isFile) runCatching { FileInputStream(file) }.getOrNull() else null
+                    return WebResourceResponse(mime, if (ext == "svg") "utf-8" else null, stream)
+                }
+                val mime = when (ext) {
                     "js" -> "application/javascript"
                     "css" -> "text/css"
                     "svg" -> "image/svg+xml"
                     else -> "text/html"
                 }
-                val stream = if (request.url.toString() == LOCAL + name && name.matches(Regex("[a-z]+[.](html|js|css|svg)")))
+                val stream = if (url == LOCAL + name && name.matches(Regex("[a-z]+[.](html|js|css|svg)")))
                     runCatching { assets.open(name) }.getOrNull() else null
                 return WebResourceResponse(mime, "utf-8", stream)
             }

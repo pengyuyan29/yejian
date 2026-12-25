@@ -15,6 +15,10 @@ function artwork(motif, c, g, wide) {
   const custom = customArt.get(motif)
   if (custom) {
     const cover = wide === 'cover'
+    if (custom.emblemFile && custom.sceneFile && custom.coverFile) {
+      const file = cover ? custom.coverFile : wide ? custom.sceneFile : custom.emblemFile
+      return 'art/' + file
+    }
     const width = wide ? 360 : 80,
       height = cover ? 164 : 76
     const body = (cover ? custom.cover : wide ? custom.scene : custom.emblem)
