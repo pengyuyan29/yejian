@@ -70,92 +70,485 @@ function openToolsMenu(anchor) {
   openMenu(anchor, { body, minWidth: 236 })
 }
 
+let quickFmt = null
+
+function defaultQuickFmt() {
+  return {
+    scheme: '',
+    titleStyle: 'keep',
+    titleAlign: 'keep',
+    imageStyle: 'keep',
+    imageWidth: 'keep',
+    imageRadius: 'keep',
+    textStyle: 'keep',
+    textPreset: 'standard',
+    textAlign: 'keep',
+    quoteStyle: 'keep',
+    lineStyle: 'keep',
+    tableStyle: 'keep',
+    pangu: true,
+    clean: true,
+    renumber: true,
+    unifyColor: false,
+  }
+}
+
+const quickFmtSchemes = {
+  minimal: {
+    name: '简约公众号',
+    desc: '左侧色条标题 · 圆角图片 · 标准阅读',
+    patch: {
+      scheme: 'minimal',
+      titleStyle: '1',
+      titleAlign: 'left',
+      imageStyle: '1',
+      imageWidth: '100',
+      imageRadius: '16',
+      textStyle: '0',
+      textPreset: 'standard',
+      textAlign: 'left',
+      quoteStyle: '1',
+      lineStyle: '1',
+      tableStyle: '0',
+      pangu: true,
+      clean: true,
+      renumber: true,
+    },
+  },
+  editorial: {
+    name: '书卷首行缩进',
+    desc: '居中短线标题 · 相框图片 · 舒朗缩进正文',
+    patch: {
+      scheme: 'editorial',
+      titleStyle: '3',
+      titleAlign: 'center',
+      imageStyle: '2',
+      imageWidth: '92',
+      imageRadius: '0',
+      textStyle: '1',
+      textPreset: 'magazine',
+      textAlign: 'left',
+      quoteStyle: '2',
+      lineStyle: '0',
+      tableStyle: '3',
+      pangu: true,
+      clean: true,
+      renumber: true,
+    },
+  },
+  compact: {
+    name: '干货清单风',
+    desc: '序号标题 · 圆角图片 · 紧凑正文',
+    patch: {
+      scheme: 'compact',
+      titleStyle: '0',
+      titleAlign: 'left',
+      imageStyle: '1',
+      imageWidth: '100',
+      imageRadius: '10',
+      textStyle: '0',
+      textPreset: 'compact',
+      textAlign: 'left',
+      quoteStyle: '0',
+      lineStyle: '2',
+      tableStyle: '1',
+      pangu: true,
+      clean: true,
+      renumber: true,
+    },
+  },
+  keepAll: {
+    name: '全部保持不变',
+    desc: '仅按需单项勾选',
+    patch: {
+      scheme: 'keepAll',
+      titleStyle: 'keep',
+      titleAlign: 'keep',
+      imageStyle: 'keep',
+      imageWidth: 'keep',
+      imageRadius: 'keep',
+      textStyle: 'keep',
+      textPreset: 'keep',
+      textAlign: 'keep',
+      quoteStyle: 'keep',
+      lineStyle: 'keep',
+      tableStyle: 'keep',
+      pangu: false,
+      clean: false,
+      renumber: false,
+      unifyColor: false,
+    },
+  },
+}
+
+function setQuickFmtScheme(id) {
+  if (!quickFmt) quickFmt = defaultQuickFmt()
+  const s = quickFmtSchemes[id]
+  if (!s) return
+  Object.assign(quickFmt, s.patch)
+  renderFormatTool()
+}
+
+function setQuickFmtField(field, value) {
+  if (!quickFmt) quickFmt = defaultQuickFmt()
+  quickFmt[field] = value
+  quickFmt.scheme = ''
+  renderFormatTool()
+}
+
+function toggleQuickFmtFlag(field) {
+  if (!quickFmt) quickFmt = defaultQuickFmt()
+  quickFmt[field] = !quickFmt[field]
+  quickFmt.scheme = ''
+  renderFormatTool()
+}
+
+function qfChips(field, options, currentVal) {
+  return (
+    '<div class="qfChipRow">' +
+    options
+      .map(
+        ([val, label]) =>
+          '<button type="button" class="qfChip ' +
+          (String(currentVal) === String(val) ? 'active' : '') +
+          '" data-do="qfSet:' +
+          field +
+          ':' +
+          esc(val) +
+          '">' +
+          esc(label) +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+
 function showFormatTool() {
   closeMenu()
-  const presets = [
-    ['standard', '标准阅读', '15px · 行距 1.85 · 字距 1px · 段距 18px'],
-    ['magazine', '舒朗杂志', '16px · 行距 2.0 · 字距 1.5px · 段距 22px'],
-    ['compact', '紧凑干货', '14px · 行距 1.7 · 字距 0.5px · 段距 14px'],
-  ]
+  quickFmt = defaultQuickFmt()
+  renderFormatTool()
+}
+
+function renderFormatTool() {
+  const st = quickFmt || (quickFmt = defaultQuickFmt())
+  const cnt = {
+    title: doc.blocks.filter((b) => b.kind === 'title').length,
+    image: doc.blocks.filter((b) => b.kind === 'image').length,
+    text: doc.blocks.filter((b) => b.kind === 'text').length,
+    quote: doc.blocks.filter((b) => b.kind === 'quote').length,
+    line: doc.blocks.filter((b) => b.kind === 'line').length,
+    table: doc.blocks.filter((b) => b.kind === 'table').length,
+  }
+  const schemeBtns = Object.entries(quickFmtSchemes)
+    .map(
+      ([id, s]) =>
+        '<button type="button" class="qfSchemeBtn ' +
+        (st.scheme === id ? 'active' : '') +
+        '" data-do="qfPreset:' +
+        id +
+        '"><strong>' +
+        esc(s.name) +
+        '</strong><small>' +
+        esc(s.desc) +
+        '</small></button>',
+    )
+    .join('')
+
+  const summaryParts = []
+  if (st.titleStyle !== 'keep' || st.titleAlign !== 'keep') summaryParts.push('标题样式')
+  if (st.imageStyle !== 'keep' || st.imageWidth !== 'keep' || st.imageRadius !== 'keep') summaryParts.push('图片样式')
+  if (st.textStyle !== 'keep' || st.textPreset !== 'keep' || st.textAlign !== 'keep') summaryParts.push('正文与缩进')
+  if (st.quoteStyle !== 'keep') summaryParts.push('引用样式')
+  if (st.lineStyle !== 'keep') summaryParts.push('分隔线')
+  if (st.tableStyle !== 'keep') summaryParts.push('表格样式')
+  if (st.pangu || st.clean || st.renumber || st.unifyColor) summaryParts.push('文本洗版')
+  const summaryText = summaryParts.length
+    ? '即将刷入：' + summaryParts.join(' · ')
+    : '尚未选择要调整的项，请先点选上方样式或方案'
+
   showDialog(
-    '一键排版与洗版',
-    '<div class="settingsCard">' +
-      '<div class="cardTop"><div><strong>正文版式预设</strong><small>统一全文普通正文的字号、行距与间距</small></div></div>' +
-      '<div class="presetList">' +
-      presets
+    '快速排版 <small>一键刷全文格式</small>',
+    '<div class="qfSchemeGrid">' +
+      schemeBtns +
+      '</div>' +
+      '<div class="qfGrid">' +
+      // 1. 标题样式
+      '<div class="qfCard">' +
+      '<div class="qfCardHead"><strong>标题样式</strong><small>全文 ' +
+      cnt.title +
+      ' 处</small></div>' +
+      qfChips(
+        'titleStyle',
+        [['keep', '保持不变'], ...variants.title.map((n, i) => [String(i), n])],
+        st.titleStyle,
+      ) +
+      '<div class="qfSubRow"><span>对齐</span>' +
+      qfChips(
+        'titleAlign',
+        [
+          ['keep', '保持'],
+          ['left', '左对齐'],
+          ['center', '居中'],
+        ],
+        st.titleAlign,
+      ) +
+      '</div></div>' +
+      // 2. 图片样式
+      '<div class="qfCard">' +
+      '<div class="qfCardHead"><strong>图片样式</strong><small>全文 ' +
+      cnt.image +
+      ' 张</small></div>' +
+      qfChips(
+        'imageStyle',
+        [['keep', '保持不变'], ...variants.image.map((n, i) => [String(i), n])],
+        st.imageStyle,
+      ) +
+      '<div class="qfSubRow"><span>宽度</span>' +
+      qfChips(
+        'imageWidth',
+        [
+          ['keep', '保持'],
+          ['100', '100%'],
+          ['92', '92%'],
+          ['85', '85%'],
+        ],
+        st.imageWidth,
+      ) +
+      '</div>' +
+      '<div class="qfSubRow"><span>圆角</span>' +
+      qfChips(
+        'imageRadius',
+        [
+          ['keep', '保持'],
+          ['0', '直角'],
+          ['10', '10px'],
+          ['16', '16px'],
+        ],
+        st.imageRadius,
+      ) +
+      '</div></div>' +
+      // 3. 正文版式与缩进
+      '<div class="qfCard qfSpan2">' +
+      '<div class="qfCardHead"><strong>正文版式与首行缩进</strong><small>全文 ' +
+      cnt.text +
+      ' 段</small></div>' +
+      '<div class="qfSubRow"><span>段落样式</span>' +
+      qfChips(
+        'textStyle',
+        [
+          ['keep', '保持不变'],
+          ['0', '普通正文（不缩进）'],
+          ['1', '首行缩进两字'],
+          ['2', '柔色底纹'],
+          ['3', '边框正文'],
+        ],
+        st.textStyle,
+      ) +
+      '</div>' +
+      '<div class="qfSubRow"><span>字号行距</span>' +
+      qfChips(
+        'textPreset',
+        [
+          ['keep', '保持不变'],
+          ['standard', '标准阅读 15px'],
+          ['magazine', '舒朗杂志 16px'],
+          ['compact', '紧凑干货 14px'],
+        ],
+        st.textPreset,
+      ) +
+      '</div>' +
+      '<div class="qfSubRow"><span>对齐</span>' +
+      qfChips(
+        'textAlign',
+        [
+          ['keep', '保持'],
+          ['left', '左对齐'],
+          ['center', '居中'],
+        ],
+        st.textAlign,
+      ) +
+      '</div></div>' +
+      // 4. 引用、分隔线与表格
+      '<div class="qfCard qfSpan2">' +
+      '<div class="qfCardHead"><strong>引用 · 分隔线' +
+      (cnt.table ? ' · 表格' : '') +
+      '</strong><small>全文 ' +
+      (cnt.quote + cnt.line + cnt.table) +
+      ' 处</small></div>' +
+      '<div class="qfSubRow"><span>引用</span>' +
+      qfChips(
+        'quoteStyle',
+        [['keep', '保持不变'], ...variants.quote.map((n, i) => [String(i), n])],
+        st.quoteStyle,
+      ) +
+      '</div>' +
+      '<div class="qfSubRow"><span>分隔</span>' +
+      qfChips(
+        'lineStyle',
+        [['keep', '保持不变'], ...variants.line.map((n, i) => [String(i), n])],
+        st.lineStyle,
+      ) +
+      '</div>' +
+      (cnt.table
+        ? '<div class="qfSubRow"><span>表格</span>' +
+          qfChips(
+            'tableStyle',
+            [['keep', '保持不变'], ...variants.table.map((n, i) => [String(i), n])],
+            st.tableStyle,
+          ) +
+          '</div>'
+        : '') +
+      '</div>' +
+      // 5. 洗版选项
+      '<div class="qfCard qfSpan2">' +
+      '<div class="qfCardHead"><strong>智能洗版与统一</strong><small>可叠加勾选</small></div>' +
+      '<div class="qfToggleGrid">' +
+      [
+        ['pangu', '中英文自动加空格'],
+        ['clean', '清理多余空行与首尾空格'],
+        ['renumber', '自动重排小节序号 (01, 02…)'],
+        ['unifyColor', '清除单块文字色，统一跟随全文配色'],
+      ]
         .map(
-          ([id, name, desc], i) =>
-            '<label class="presetOpt"><input type="radio" name="fmtPreset" value="' +
-            id +
-            '"' +
-            (i === 0 ? ' checked' : '') +
-            '><span><strong>' +
-            name +
-            '</strong><small>' +
-            desc +
-            '</small></span></label>',
+          ([k, label]) =>
+            '<button type="button" class="qfToggle ' +
+            (st[k] ? 'on' : '') +
+            '" data-do="qfToggle:' +
+            k +
+            '"><i>' +
+            (st[k] ? icon('check') : '') +
+            '</i><span>' +
+            label +
+            '</span></button>',
         )
         .join('') +
       '</div></div>' +
-      '<div class="settingsCard checkList">' +
-      '<label class="checkRow"><input type="checkbox" id="fmtPangu" checked><span><strong>中英文自动加空格</strong><small>在汉字与英文/数字之间补标准间距</small></span></label>' +
-      '<label class="checkRow"><input type="checkbox" id="fmtClean" checked><span><strong>清理多余空行与首尾空格</strong><small>移除空白段落并规整换行</small></span></label>' +
-      '<label class="checkRow"><input type="checkbox" id="fmtRenumber" checked><span><strong>自动重排小节序号</strong><small>按顺序重编 01、02、03…</small></span></label>' +
-      '<label class="checkRow"><input type="checkbox" id="fmtIndent"><span><strong>正文统一首行缩进</strong><small>将普通正文切换为首行缩进两字</small></span></label>' +
-      '</div>' +
-      '<div class="dialogActions">' +
-      btn('close', '', '取消', 'bubble') +
-      btn('runFormat', 'wand', '一键执行排版', 'primary') +
       '</div>',
-    'toolSheet',
+    'quickFmtSheet',
+  )
+  $('dialog').insertAdjacentHTML(
+    'beforeend',
+    '<div class="qfFooter">' +
+      '<div class="qfSummary">' +
+      esc(summaryText) +
+      '</div><div class="qfFooterBtns">' +
+      btn('close', '', '取消', 'bubble') +
+      btn('runFormat', 'wand', '一键应用到全文', 'primary') +
+      '</div></div>',
   )
 }
 
 function runAutoFormat() {
-  const preset = $('dialog').querySelector('input[name="fmtPreset"]:checked')?.value || 'standard'
-  const usePangu = !!$('fmtPangu')?.checked
-  const useClean = !!$('fmtClean')?.checked
-  const useRenumber = !!$('fmtRenumber')?.checked
-  const useIndent = !!$('fmtIndent')?.checked
-  const cfg = {
+  const st = quickFmt || defaultQuickFmt()
+  const presetMap = {
     standard: { size: 15, leading: 1.85, spacing: 1, space: 18 },
     magazine: { size: 16, leading: 2, spacing: 1.5, space: 22 },
     compact: { size: 14, leading: 1.7, spacing: 0.5, space: 14 },
-  }[preset]
+  }
+  const cfg = presetMap[st.textPreset] || null
   closeDialog()
+  let touched = { title: 0, image: 0, text: 0, other: 0 }
   change(() => {
-    if (usePangu) doc.title = panguText(doc.title)
-    if (useClean) doc.title = doc.title.replace(/\s+/g, ' ').trim()
+    if (st.pangu) doc.title = panguText(doc.title)
+    if (st.clean) doc.title = doc.title.replace(/\s+/g, ' ').trim()
     let seq = 0
     const nextBlocks = []
     for (const b of doc.blocks) {
-      if (useClean) {
+      if (st.clean) {
         if (b.text) reviseText(b, cleanText(b.text))
         if (b.other) b.other = cleanText(b.other)
         if (b.kind === 'text' && !b.text && !b.art && !b.skin) continue
       }
-      if (usePangu) {
+      if (st.pangu) {
         if (b.text) reviseText(b, panguText(b.text))
         if (b.other) b.other = panguText(b.other)
+        if (b.rows) b.rows = b.rows.map((r) => r.map((cell) => panguText(cell)))
       }
-      if (b.kind === 'title' && useRenumber) {
-        b.number = String(++seq).padStart(2, '0')
+      if (st.unifyColor) {
+        b.color = ''
+        b.ownAccent = false
       }
-      if (b.kind === 'text') {
-        b.size = cfg.size
-        b.leading = cfg.leading
-        b.spacing = cfg.spacing
-        b.space = cfg.space
-        if (!b.art && !b.skin && (b.variant === 0 || b.variant === 1)) {
-          b.variant = useIndent ? 1 : 0
+      if (b.kind === 'title') {
+        if (st.renumber) b.number = String(++seq).padStart(2, '0')
+        if (st.titleStyle !== 'keep') {
+          const v = Number(st.titleStyle)
+          delete b.art
+          delete b.skin
+          b.variant = v
+          b.align = block('title', v).align
+          touched.title++
         }
+        if (st.titleAlign !== 'keep') {
+          b.align = st.titleAlign
+          if (st.titleStyle === 'keep') touched.title++
+        }
+      } else if (b.kind === 'image') {
+        let changedImg = false
+        if (st.imageStyle !== 'keep') {
+          const v = Number(st.imageStyle)
+          delete b.art
+          b.variant = v
+          b.radius = v === 1 ? 16 : v === 3 ? 10 : 0
+          if (v === 3 && !b.text) b.text = '双击添加图片说明'
+          changedImg = true
+        }
+        if (st.imageWidth !== 'keep') {
+          b.width = Number(st.imageWidth)
+          changedImg = true
+        }
+        if (st.imageRadius !== 'keep') {
+          b.radius = Number(st.imageRadius)
+          changedImg = true
+        }
+        if (changedImg) touched.image++
+      } else if (b.kind === 'text') {
+        let changedText = false
+        if (cfg) {
+          b.size = cfg.size
+          b.leading = cfg.leading
+          b.spacing = cfg.spacing
+          b.space = cfg.space
+          changedText = true
+        }
+        if (st.textStyle !== 'keep') {
+          delete b.art
+          delete b.skin
+          b.variant = Number(st.textStyle)
+          changedText = true
+        }
+        if (st.textAlign !== 'keep') {
+          b.align = st.textAlign
+          changedText = true
+        }
+        if (changedText) touched.text++
+      } else if (b.kind === 'quote' && st.quoteStyle !== 'keep') {
+        const v = Number(st.quoteStyle)
+        delete b.art
+        delete b.skin
+        b.variant = v
+        b.align = block('quote', v).align
+        touched.other++
+      } else if (b.kind === 'line' && st.lineStyle !== 'keep') {
+        delete b.art
+        delete b.skin
+        b.variant = Number(st.lineStyle)
+        touched.other++
+      } else if (b.kind === 'table' && st.tableStyle !== 'keep') {
+        b.variant = Number(st.tableStyle)
+        touched.other++
       }
       nextBlocks.push(b)
     }
     doc.blocks = nextBlocks.length ? nextBlocks : [block('text', 0, '')]
     index = Math.min(index, doc.blocks.length - 1)
   })
-  notify('已完成一键排版，可随时撤销')
+  const bits = []
+  if (touched.title) bits.push(touched.title + ' 个标题')
+  if (touched.image) bits.push(touched.image + ' 张图片')
+  if (touched.text) bits.push(touched.text + ' 段正文')
+  if (touched.other) bits.push(touched.other + ' 处其他组件')
+  notify(bits.length ? '已刷全文格式（' + bits.join('、') + '），可随时撤销' : '已完成一键排版，可随时撤销')
 }
 
 function collectMatches(query) {

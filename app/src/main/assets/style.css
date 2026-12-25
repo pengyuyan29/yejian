@@ -3275,3 +3275,290 @@ body:has(.appearance) #overlay {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== 顶部「一键排版」按钮 ===== */
+.menuBtn.quickFmtBtn {
+  color: var(--blue);
+  background: rgba(45, 91, 148, 0.09);
+  font-weight: 600;
+  margin-left: 2px;
+}
+.menuBtn.quickFmtBtn:hover {
+  background: rgba(45, 91, 148, 0.16);
+}
+
+/* ===== macOS 鼠标右键 / 触摸长按上下文菜单 ===== */
+.sample,
+.theme,
+.menuItem,
+#paper .block,
+#paper .articleTitle {
+  -webkit-touch-callout: none;
+}
+#ctxLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+}
+#ctxLayer[hidden] {
+  display: none;
+}
+@keyframes ctxIn {
+  from {
+    transform: translateY(-2px) scale(0.99);
+  }
+  to {
+    transform: none;
+  }
+}
+.contextMenu {
+  position: fixed;
+  transform-origin: top left;
+  animation: ctxIn 0.12s var(--ease-out) both;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 22px 54px -10px rgba(15, 23, 42, 0.34),
+    0 4px 12px rgba(15, 23, 42, 0.12);
+}
+.ctxHeader {
+  padding: 9px 12px 7px;
+  background: rgba(243, 246, 251, 0.9);
+  border-bottom: 1px solid rgba(28, 28, 30, 0.07);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.contextMenu .menuItem {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.contextMenu .menuItem svg {
+  width: 15px;
+  height: 15px;
+}
+.contextMenu .menuItem.ctxAccent {
+  color: var(--blue);
+  font-weight: 600;
+}
+.contextMenu .menuItem:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+/* ===== 快速排版 · 一键刷全文格式弹窗 ===== */
+#dialog.quickFmtSheet {
+  width: min(700px, calc(100vw - 24px));
+}
+.qfSchemeGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.qfSchemeBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 9px 11px;
+  min-height: auto;
+  border-radius: 12px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(28, 28, 30, 0.08);
+  color: var(--ink);
+}
+.qfSchemeBtn strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.qfSchemeBtn small {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.qfSchemeBtn:hover {
+  border-color: rgba(45, 91, 148, 0.28);
+  background: #fff;
+}
+.qfSchemeBtn.active {
+  background: rgba(45, 91, 148, 0.11);
+  border-color: var(--blue);
+}
+.qfSchemeBtn.active strong {
+  color: var(--blue);
+}
+.qfGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.qfCard {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(28, 28, 30, 0.07);
+  border-radius: 14px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qfSpan2 {
+  grid-column: span 2;
+}
+.qfCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.qfCardHead strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.qfCardHead small {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.05);
+}
+.qfSubRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.qfSubRow > span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+  min-width: 52px;
+  flex-shrink: 0;
+}
+.qfChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+}
+.qfChip {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #3a4556;
+  background: rgba(241, 245, 251, 0.85);
+  border: 1px solid rgba(28, 28, 30, 0.07);
+  white-space: nowrap;
+}
+.qfChip:hover {
+  background: #fff;
+  border-color: rgba(45, 91, 148, 0.25);
+}
+.qfChip.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  font-weight: 600;
+}
+.qfToggleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.qfToggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  min-height: 34px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #2f3a4a;
+  background: rgba(241, 245, 251, 0.72);
+  border: 1px solid rgba(28, 28, 30, 0.06);
+  text-align: left;
+}
+.qfToggle i {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(28, 28, 30, 0.22);
+  background: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.qfToggle i svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  color: #fff;
+}
+.qfToggle.on {
+  background: rgba(45, 91, 148, 0.09);
+  border-color: rgba(45, 91, 148, 0.28);
+  color: var(--blue);
+  font-weight: 600;
+}
+.qfToggle.on i {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.qfFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: rgba(246, 248, 252, 0.96);
+  border-top: 1px solid rgba(28, 28, 30, 0.08);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.qfSummary {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--blue);
+  flex: 1;
+  min-width: 160px;
+}
+.qfFooterBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.qfFooterBtns button {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+@media (max-width: 640px) {
+  .qfSchemeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qfGrid,
+  .qfToggleGrid {
+    grid-template-columns: 1fr;
+  }
+  .qfSpan2 {
+    grid-column: span 1;
+  }
+  .qfSubRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+}

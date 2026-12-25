@@ -131,6 +131,7 @@ function drawHeader() {
     '<button type="button" class="menuBtn" data-do="macMenu:themes" role="menuitem" aria-haspopup="menu" aria-expanded="false">模板</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:style" role="menuitem" aria-haspopup="menu" aria-expanded="false">样式</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:color" role="menuitem" aria-haspopup="menu" aria-expanded="false">配色</button>' +
+    '<button type="button" class="menuBtn quickFmtBtn" data-do="formatTool" role="menuitem" title="快速排版（一键刷全文格式）">一键排版</button>' +
     '<em class="barSep" aria-hidden="true"></em>' +
     '<button type="button" id="undo" class="menuBtn iconOnly" data-do="undo" title="撤销 (Ctrl+Z)" aria-label="撤销">' +
     icon('undo') +
@@ -478,7 +479,7 @@ function openMacMenu(kind, anchor, refresh = false) {
       macMenuItem('fontSize:+1', 'add', '字号加大', b.size + 'px') +
       macMenuItem('fontSize:-1', 'minus', '字号减小') +
       '<div class="menuSep"></div>' +
-      macMenuItem('formatTool', 'wand', '一键排版与洗版…') +
+      macMenuItem('formatTool', 'wand', '快速排版（一键刷全文格式）…') +
       macMenuItem('outlineTool', 'list', '大纲与字数统计…', s.words + '字') +
       macMenuItem('copyRich', 'clipboard', '一键复制排版（富文本）'),
   }
@@ -911,6 +912,10 @@ function hideTools() {
   document.body.classList.remove('left', 'right')
 }
 function goBack() {
+  if ($('ctxLayer') && !$('ctxLayer').hidden) {
+    closeContextMenu()
+    return true
+  }
   if (!$('menuLayer').hidden) {
     closeMenu()
     return true

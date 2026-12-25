@@ -6,7 +6,21 @@ async function act(action, eventCover) {
     v = Number(val)
   if (!['openStyleMenu', 'openMdStyle', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter', 'finder'].includes(key))
     closeMenu()
+  if (typeof closeContextMenu === 'function') closeContextMenu()
+  if (key.startsWith('ctx') && typeof handleContextAction === 'function') {
+    handleContextAction(key, parts)
+    return
+  }
   switch (key) {
+    case 'qfPreset':
+      setQuickFmtScheme(val)
+      break
+    case 'qfSet':
+      setQuickFmtField(val, extra)
+      break
+    case 'qfToggle':
+      toggleQuickFmtFlag(val)
+      break
     case 'finder':
       await handleFinderAction(parts)
       break
@@ -562,6 +576,15 @@ async function act(action, eventCover) {
   }
 }
 document.addEventListener('click', (e) => {
+  if (typeof suppressNextClickUntil !== 'undefined' && Date.now() < suppressNextClickUntil) {
+    e.preventDefault()
+    e.stopPropagation()
+    return
+  }
+  if (e.target === $('ctxLayer')) {
+    closeContextMenu()
+    return
+  }
   if (e.target === $('menuLayer')) {
     closeMenu()
     return
