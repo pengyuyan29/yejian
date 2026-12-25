@@ -489,7 +489,10 @@ function articleCard(d) {
     ' · ' +
     d.blocks.length +
     ' 个组件</footer></button>' +
+    '<div class="cardOps">' +
+    mini('dup:' + d.id, 'copy', '复制文章', 'cardCopy') +
     mini('remove:' + d.id, 'del', '删除文章', 'danger') +
+    '</div>' +
     '</div>'
   )
 }

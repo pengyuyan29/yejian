@@ -77,8 +77,57 @@ async function act(action, eventCover) {
       setMdStyle(val)
       break
     case 'installUpdate':
-      closeDialog()
+      updateProgress(2, '正在连接服务器下载安装包…', false)
       window.Yejian?.installUpdate?.()
+      break
+    case 'toolsMenu':
+      openToolsMenu(eventCover)
+      break
+    case 'formatTool':
+      showFormatTool()
+      break
+    case 'runFormat':
+      runAutoFormat()
+      break
+    case 'findTool':
+      showFindReplace()
+      break
+    case 'findNext':
+      findNext()
+      break
+    case 'replaceOne':
+      replaceOnce()
+      break
+    case 'replaceAll':
+      replaceAllMatches()
+      break
+    case 'outlineTool':
+      showOutline()
+      break
+    case 'jump':
+      jumpBlock(v)
+      break
+    case 'copyRich':
+      await copyRichHtml()
+      break
+    case 'exportMd':
+      await exportMarkdown()
+      break
+    case 'copyExportMd':
+      await copyExportMd()
+      break
+    case 'downloadExportMd':
+      downloadExportMd(val)
+      break
+    case 'dup':
+      await duplicateDoc(val)
+      break
+    case 'brush':
+      if (styleBrush) applyBlockStyle()
+      else copyBlockStyle()
+      break
+    case 'blockColor':
+      change(() => (b.color = val))
       break
     case 'market':
       closeMenu()
@@ -114,7 +163,10 @@ async function act(action, eventCover) {
         delete b.art
         b.variant = v
         b.align = block(b.kind, v).align
-        if (b.kind === 'image') b.radius = v === 1 ? 16 : 0
+        if (b.kind === 'image') {
+          b.radius = v === 1 ? 16 : v === 3 ? 10 : 0
+          if (v === 3 && !b.text) b.text = '双击添加图片说明'
+        }
       })
       break
     case 'layout':
@@ -206,13 +258,27 @@ async function act(action, eventCover) {
         index = Math.min(index, doc.blocks.length - 1)
       }, true)
       break
-    case 'preview':
+    case 'preview': {
+      const s = articleStats()
       showDialog(
-        '手机预览',
-        '<div class="preview"><h2>' + esc(doc.title || '未命名文章') + '</h2>' + output(doc) + '</div>',
+        '手机预览 <small>' + s.words + ' 字 · 约 ' + s.minutes + ' 分钟</small>',
+        '<div class="preview"><h2>' +
+          esc(doc.title || '未命名文章') +
+          '</h2>' +
+          output(doc) +
+          '</div>',
         'reader',
       )
+      $('dialog').insertAdjacentHTML(
+        'beforeend',
+        '<div class="templateActions">' +
+          btn('copyRich', 'clipboard', '复制排版', 'bubble') +
+          btn('exportMd', 'download', '导出 MD', 'bubble') +
+          btn('sync', 'send', '同步公众号', 'primary') +
+          '</div>',
+      )
       break
+    }
     case 'docs':
       await docs()
       break
@@ -361,6 +427,10 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 's') {
       e.preventDefault()
       flushDraft()
+    }
+    if (e.key === 'f' || e.key === 'h') {
+      e.preventDefault()
+      showFindReplace()
     }
     if (e.key === 'z' || e.key === 'y') {
       e.preventDefault()

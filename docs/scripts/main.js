@@ -1,7 +1,7 @@
 // 页间展示站交互脚本：滚动显隐、图集切换、八大插画标本、灯箱与实时 Release 拉取
 
 const REPO = 'pengyuyan29/yejian'
-const FALLBACK_VERSION = 'v0.5.1'
+const FALLBACK_VERSION = 'v0.6.0'
 const FALLBACK_RELEASE_URL = `https://github.com/${REPO}/releases/latest`
 
 // 与 app/src/main/assets/editions.js 保持一致的 8 大原创插画系列数据

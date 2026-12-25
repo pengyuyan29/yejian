@@ -40,6 +40,12 @@ const paths = {
   book: 'M3 4h7l2 2 2-2h7v16h-7l-2 1-2-1H3zM12 6v15',
   refresh: 'M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5',
   arrowRight: 'M5 12h14m-5-5 5 5-5 5',
+  wand: 'M15 4V2m0 14v-2M8 9h2m10 0h2m-4.2-3.8L19 4m-8 8-7 7m12.8-6.2L19 14m-7.2-8.8L10 4',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm10 2-4.35-4.35',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  clipboard: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2m1-1h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3',
+  brush: 'M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3zM9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7',
 }
 const icon = (name) =>
   '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
@@ -102,9 +108,9 @@ const colorNames = [
 const categories = { title: '标题', text: '正文', image: '图片', quote: '引用', line: '分隔', grid: '布局' }
 const variants = {
   title: ['序号标题', '左侧色条', '胶囊标题', '居中短线', '双线标题', '章节标记'],
-  text: ['普通正文', '首行缩进', '柔色底纹', '边框正文'],
-  image: ['通栏图片', '圆角图片', '相框图片'],
-  quote: ['引言卡片', '左线引用', '居中金句'],
+  text: ['普通正文', '首行缩进', '柔色底纹', '边框正文', '重点提示', '小字注释'],
+  image: ['通栏图片', '圆角图片', '相框图片', '带图注卡片'],
+  quote: ['引言卡片', '左线引用', '居中金句', '杂志双线'],
   line: ['菱形分隔', '渐隐横线', '圆点分隔', '结束标记'],
   grid: ['左图右文', '左文右图', '双栏文字', '双图并排'],
 }
@@ -275,25 +281,46 @@ function render(b, c, edit = false) {
         '</section>' +
         t
   }
-  if (k === 'text')
+  if (k === 'text') {
     extra = [
       '',
       'text-indent:2em',
       'background:' + soft + ';padding:16px;border-radius:10px',
       'border:1px solid ' + c + '77;padding:16px',
-    ][v]
+      'background:' + soft + ';border-left:4px solid ' + c + ';padding:14px 16px;border-radius:0 12px 12px 0',
+      'color:' + (b.color || '#7a869a') + ';font-size:' + Math.min(b.size, 13) + 'px',
+    ][v] || ''
+    if (v === 4) {
+      content =
+        '<section style="font-size:12px;font-weight:700;letter-spacing:1px;color:' +
+        c +
+        ';margin-bottom:6px">重点提示</section>' +
+        t
+    }
+  }
   if (k === 'quote') {
     extra = [
       'background:' + soft + ';border-radius:12px;padding:16px 20px',
       'border-left:3px solid ' + c + ';padding:6px 15px',
       'padding:6px 12px',
-    ][v]
+      'border-top:2px solid ' + c + ';border-bottom:1px solid ' + c + '66;padding:14px 10px',
+    ][v] || ''
     if (!v) content = '<section style="font:bold 40px/30px Georgia;color:' + c + '">“</section>' + t
     if (v === 2) content = '「' + t + '」'
   }
   if (k === 'image') {
-    extra = 'width:' + b.width + '%;margin:auto;' + (v === 2 ? 'border:1px solid #cbd5de;padding:8px' : '')
-    content = img('src')
+    extra =
+      'width:' +
+      b.width +
+      '%;margin:auto;' +
+      (v === 2 ? 'border:1px solid #cbd5de;padding:8px' : v === 3 ? 'background:#f7f9fc;padding:8px 8px 12px;border-radius:14px' : '')
+    content =
+      v === 3
+        ? img('src') +
+          '<section style="margin-top:8px;font-size:13px;line-height:1.6;color:#6e7a8a;text-align:center">' +
+          t +
+          '</section>'
+        : img('src')
   }
   if (k === 'grid') {
     const items = [

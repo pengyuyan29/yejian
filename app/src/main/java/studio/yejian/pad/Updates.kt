@@ -63,7 +63,7 @@ class Updates(private val activity: Activity, private val editor: WebView) {
         editor.evaluateJavascript("window.notify && notify(" + JSONObject.quote(s) + ")", null)
     }
 
-    private fun get(path: String, limit: Int, hash: String? = null): ByteArray {
+    private fun get(path: String, limit: Int, hash: String? = null, onProgress: ((Int) -> Unit)? = null): ByteArray {
         val connection = URL(HOST + path).openConnection() as HttpsURLConnection
         try {
             connection.connectTimeout = 8500
@@ -71,6 +71,8 @@ class Updates(private val activity: Activity, private val editor: WebView) {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             require(connection.responseCode == 200)
+            val total = connection.contentLengthLong
+            var lastPct = -1
             val data = connection.inputStream.use { input ->
                 val buf = ByteArray(32768)
                 val out = java.io.ByteArrayOutputStream()
@@ -79,6 +81,13 @@ class Updates(private val activity: Activity, private val editor: WebView) {
                     if (size < 0) break
                     require(out.size() + size <= limit)
                     out.write(buf,0,size)
+                    if (onProgress != null && total > 0L) {
+                        val pct = ((out.size().toLong() * 95L) / total).toInt().coerceIn(5, 95)
+                        if (pct >= lastPct + 3) {
+                            lastPct = pct
+                            onProgress(pct)
+                        }
+                    }
                 }
                 out.toByteArray()
             }
@@ -122,13 +131,21 @@ class Updates(private val activity: Activity, private val editor: WebView) {
                     .put("version", meta.optString("version"))
                     .put("current", current.versionName.orEmpty())
                     .put("notes", meta.optString("notes"))
+                val encoded = JSONObject.quote(info.toString())
                 ui {
-                    editor.evaluateJavascript("window.showUpdateDialog && showUpdateDialog($info)", null)
+                    editor.evaluateJavascript("window.showUpdateDialog && showUpdateDialog($encoded)", null)
                 }
             } catch (_: Exception) {
                 if (manual) note("检查更新失败，请检查网络后重试")
             }
         }
+    }
+
+    private fun progress(pct: Int, message: String, failed: Boolean = false) = ui {
+        editor.evaluateJavascript(
+            "window.updateProgress && updateProgress($pct," + JSONObject.quote(message) + "," + failed + ")",
+            null,
+        )
     }
 
     fun installPending() {
@@ -144,29 +161,33 @@ class Updates(private val activity: Activity, private val editor: WebView) {
                     Uri.parse("package:" + activity.packageName)))
             } catch (_: Exception) {
                 afterPermission = null
-                note("请在系统设置中允许页间安装应用")
+                progress(-1, "请在系统设置中允许页间安装应用", true)
             }
             return
         }
         if (!installing.compareAndSet(false,true)) return
-        note("正在下载并校验安装包…")
+        progress(5, "正在下载安装包…")
         executor.execute {
             try {
                 val code = meta.getInt("code")
                 val file = File(activity.cacheDir,APK)
-                file.writeBytes(get("yejian-" + code + ".apk", 24000000, meta.getString("sha256")))
+                file.writeBytes(get("yejian-" + code + ".apk", 24000000, meta.getString("sha256")) { pct ->
+                    progress(pct, "正在下载安装包…")
+                })
+                progress(98, "正在校验安装包签名…")
                 val candidate = requireNotNull(pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNATURES))
                 require(candidate.packageName == current.packageName && candidate.versionCode == code && code > current.versionCode)
                 require(current.signatures?.isNotEmpty() == true && current.signatures.contentEquals(candidate.signatures))
+                progress(100, "校验通过，正在打开系统安装器…")
                 ui {
                     try {
                         editor.evaluateJavascript("flushDraft()",null)
                         activity.startActivity(Intent(Intent.ACTION_VIEW)
                             .setDataAndType(packageUri,"application/vnd.android.package-archive")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                    } catch (_: Exception) { note("无法打开系统安装器，请检查设备权限") }
+                    } catch (_: Exception) { progress(-1, "无法打开系统安装器，请检查设备权限", true) }
                 }
-            } catch (_: Exception) { note("下载或签名校验失败，未安装更新") }
+            } catch (_: Exception) { progress(-1, "下载或签名校验失败，未安装更新", true) }
             finally { installing.set(false) }
         }
     }
@@ -174,7 +195,7 @@ class Updates(private val activity: Activity, private val editor: WebView) {
     fun resume() {
         val meta = afterPermission ?: return
         afterPermission = null
-        if (pm.canRequestPackageInstalls()) download(meta) else note("未授权安装，已保留当前版本")
+        if (pm.canRequestPackageInstalls()) download(meta) else progress(-1, "未授权安装，已保留当前版本", true)
     }
     fun close() { executor.shutdownNow() }
 }

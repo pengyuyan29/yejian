@@ -190,13 +190,21 @@ em {
     0 3px 8px #21446f33;
 }
 #status {
-  margin-left: 12px;
+  margin-left: 8px;
   gap: 5px;
   font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+}
+#status:hover {
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--blue);
 }
 #status svg {
-  width: 17px;
+  width: 16px;
 }
 main {
   flex: 1;
@@ -394,15 +402,15 @@ button.active,
 }
 .group {
   border-top: 1px solid var(--rule);
-  padding: 12px 0;
+  padding: 10px 0;
 }
 .heading + .group {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .group b {
   display: block;
-  font-size: 13.5px;
-  margin-bottom: 9px;
+  font-size: 13px;
+  margin-bottom: 7px;
   font-weight: 600;
 }
 .swatches,
@@ -453,8 +461,8 @@ button.active,
 .row {
   display: grid;
   grid-template-columns: auto minmax(30px, 1fr) 44px;
-  min-height: 36px;
-  gap: 9px;
+  min-height: 32px;
+  gap: 8px;
   font-size: 13px;
 }
 .row span {
@@ -1027,13 +1035,27 @@ body:has(.appearance) #overlay {
   color: var(--muted);
   font-weight: 400;
 }
-.cardGrid .danger {
+.cardGrid .cardOps {
   position: absolute;
   right: 6px;
   bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-.cardGrid .danger svg {
+.cardGrid .cardOps button {
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+}
+.cardGrid .cardOps svg {
   width: 16px;
+}
+.cardGrid .cardCopy {
+  color: var(--muted);
+}
+.cardGrid .cardCopy:hover {
+  color: var(--blue);
 }
 .cardGrid .doc span {
   white-space: normal;
@@ -1381,10 +1403,19 @@ body:has(.appearance) #overlay {
     gap: 8px;
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 440px) {
   header.glass {
     gap: 0;
-    padding: 3px;
+    padding: 3px 5px;
+  }
+  header button {
+    min-width: 32px;
+  }
+  header .square {
+    width: 32px;
+  }
+  header .primary {
+    padding: 0 9px;
   }
   .mdBtn {
     padding: 0 4px;
@@ -1855,4 +1886,224 @@ body:has(.appearance) #overlay {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--rule);
+}
+/* 更新弹窗下载进度条与错误提示 */
+.updateProgress {
+  margin-top: 12px;
+}
+.progressTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.progressTop strong {
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+.progressTrack {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.08);
+  overflow: hidden;
+}
+.progressTrack i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4777ad, #2d5b94);
+  transition: width 0.2s var(--ease-out);
+}
+.updateError {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+/* 单块文字强调色与紧凑工具栏 */
+.toneRow {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+.toneChip {
+  min-height: 30px;
+  padding: 0 4px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(28, 28, 30, 0.06);
+  color: var(--muted);
+}
+.toneChip .menuDot {
+  width: 8px;
+  height: 8px;
+}
+.toneChip.active {
+  background: rgba(45, 91, 148, 0.12);
+  border-color: rgba(45, 91, 148, 0.34);
+  color: var(--blue);
+  font-weight: 650;
+}
+.actions button {
+  padding: 0 2px;
+  font-size: 11px;
+  min-height: 48px;
+}
+.menuHint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+/* 效率工具弹窗：一键排版、查找替换、大纲与字数、导出 Markdown */
+#dialog.toolSheet {
+  width: min(490px, 94%);
+}
+.presetList,
+.checkList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.presetOpt,
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(244, 246, 250, 0.72);
+  border: 1px solid rgba(28, 28, 30, 0.05);
+  cursor: pointer;
+}
+.presetOpt:has(input:checked),
+.checkRow:has(input:checked) {
+  background: rgba(45, 91, 148, 0.08);
+  border-color: rgba(45, 91, 148, 0.24);
+}
+.presetOpt input,
+.checkRow input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--blue);
+  flex-shrink: 0;
+}
+.presetOpt strong,
+.checkRow strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.presetOpt small,
+.checkRow small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.statBox {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(28, 28, 30, 0.06);
+  border-radius: 16px;
+  padding: 11px 8px;
+  text-align: center;
+}
+.statBox strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+.statBox strong.danger {
+  color: var(--danger);
+}
+.statBox small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+}
+.outlineList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin-top: 6px;
+}
+.outlineItem {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  justify-content: flex-start;
+  gap: 9px;
+  font-size: 13.5px;
+  text-align: left;
+  color: var(--ink);
+}
+.outlineTop {
+  background: rgba(28, 28, 30, 0.04);
+  font-weight: 650;
+}
+.outlineItem.active {
+  background: rgba(45, 91, 148, 0.11);
+  color: var(--blue);
+  font-weight: 650;
+}
+.outlineNum {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(45, 91, 148, 0.12);
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+.outlineText {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.emptyOutline {
+  margin: 10px 0 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+#mdExportBox {
+  width: 100%;
+  border: 1px solid rgba(28, 28, 30, 0.1);
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px;
+  font:
+    13px/1.65 Consolas,
+    monospace;
+  color: var(--ink);
+  user-select: text;
+  resize: vertical;
+}
+@media (max-width: 490px) {
+  .statsGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

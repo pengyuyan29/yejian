@@ -45,7 +45,8 @@ function dbStore(mode = 'readonly') {
   return db.transaction('docs', mode).objectStore('docs')
 }
 function status(s) {
-  $('status').innerHTML = icon('save') + s
+  const el = $('status')
+  if (el) el.innerHTML = icon('save') + '<span>' + s + (doc ? ' · ' + statsLabel() : '') + '</span>'
   $('undo').disabled = !historyStack.length
   $('redo').disabled = !future.length
 }
@@ -116,10 +117,11 @@ function drawHeader() {
     mini('new', 'add', '新建文章', 'bubble') +
     btn('paragraph', 'add', '插入正文', 'insertText bubble') +
     '<button class="mdBtn" data-do="markdown" title="Markdown 自动排版" aria-label="Markdown 自动排版">MD</button>' +
-    '<div id="status"></div><div class="spacer"></div><div class="history">' +
+    '<button type="button" id="status" data-do="outlineTool" title="大纲与字数统计" aria-label="大纲与字数统计"></button><div class="spacer"></div><div class="history">' +
     mini('undo', 'undo', '撤销') +
     mini('redo', 'redo', '重做') +
     '</div><em></em>' +
+    mini('toolsMenu', 'wand', '排版工具') +
     mini('appearance', 'glass', '外观与设置') +
     btn('preview', 'eye', '预览', 'bubble') +
     btn('sync', 'send', '同步公众号', 'primary')
@@ -243,7 +245,9 @@ function currentStyleSummary(b) {
 }
 function drawPanel() {
   const b = current(),
-    isText = !['image', 'line'].includes(b.kind) && !(b.kind === 'grid' && b.variant === 3),
+    isText =
+      (!['image', 'line'].includes(b.kind) || (b.kind === 'image' && b.variant === 3)) &&
+      !(b.kind === 'grid' && b.variant === 3),
     styleInfo = currentStyleSummary(b),
     styleTotal = (variants[b.kind]?.length || 0) + (skins[b.kind]?.length || 0)
   let h =
@@ -264,6 +268,13 @@ function drawPanel() {
     '</span></button></div>'
   h += '<div class="group"><b>全文配色</b>' + palette(doc.theme, 'themeColor') + '</div>'
   if (isText) {
+    const blockTones = [
+      ['', '默认', ''],
+      ['#1c1c1e', '墨黑', '#1c1c1e'],
+      [doc.theme, '主题', doc.theme],
+      ['#c93b47', '强调', '#c93b47'],
+      ['#6e7a8a', '柔灰', '#6e7a8a'],
+    ]
     h +=
       '<div class="group"><b>文字样式</b><div class="tools">' +
       ['bold', 'italic', 'under']
@@ -274,6 +285,23 @@ function drawPanel() {
         .map((k, i) =>
           mini('align:' + k, k, ['左对齐', '居中', '右对齐'][i], b.align === k ? 'active' : ''),
         )
+        .join('') +
+      '</div><div class="toneRow">' +
+      blockTones
+        .map(([val, label, dot]) => {
+          const on = (b.color || '') === val
+          return (
+            '<button type="button" class="toneChip ' +
+            (on ? 'active' : '') +
+            '" data-do="blockColor:' +
+            val +
+            '">' +
+            (dot ? '<i class="menuDot" style="background:' + dot + '"></i>' : '') +
+            '<span>' +
+            label +
+            '</span></button>'
+          )
+        })
         .join('') +
       '</div>' +
       range('size', '字号', b.size, 12, 36) +
@@ -293,8 +321,15 @@ function drawPanel() {
     '<div class="group"><b>组件布局</b>' +
     range('space', '段后距', b.space, 0, 56) +
     '<div class="actions">' +
-    ['up', 'down', 'copy', 'del']
-      .map((k, i) => btn(k, k, ['上移', '下移', '复制', '删除'][i], k === 'del' ? 'danger' : ''))
+    ['up', 'down', 'copy', 'brush', 'del']
+      .map((k, i) =>
+        btn(
+          k,
+          k,
+          ['上移', '下移', '复制', styleBrush ? '刷样式' : '格式刷', '删除'][i],
+          k === 'del' ? 'danger' : k === 'brush' && styleBrush ? 'active' : '',
+        ),
+      )
       .join('') +
     '</div></div>'
   $('panel').innerHTML = h
@@ -501,10 +536,11 @@ function appearance() {
     'appearance',
   )
 }
-function showUpdateDialog(info) {
+function showUpdateDialog(raw) {
+  const info = typeof raw === 'string' ? JSON.parse(raw) : raw
   if (!info || !info.version) return
   const lines = String(info.notes || '')
-    .split(/\r?\n/)
+    .split(/\r?\n|；/)
     .map((s) => s.replace(/^[•·\-*\s]+/, '').trim())
     .filter(Boolean)
   const list = lines.length ? lines : ['包含界面体验优化与稳定性提升，建议升级至最新版本。']
@@ -524,6 +560,10 @@ function showUpdateDialog(info) {
       '<div class="updateNotes"><b>更新内容</b><ul>' +
       list.map((line) => '<li>' + esc(line) + '</li>').join('') +
       '</ul><small>安装后保留本机文章和连接设置。</small></div>' +
+      '<div id="updateProgressBox" class="updateProgress" hidden>' +
+      '<div class="progressTop"><span id="updateProgressText">正在准备下载…</span><strong id="updateProgressPct">0%</strong></div>' +
+      '<div class="progressTrack"><i id="updateProgressBar" style="width:0%"></i></div></div>' +
+      '<div id="updateErrorBox" class="updateError" hidden></div>' +
       '<div class="dialogActions">' +
       btn('close', '', '稍后', 'bubble') +
       btn('installUpdate', 'update', '下载并安装', 'primary') +
@@ -531,8 +571,42 @@ function showUpdateDialog(info) {
     'updateSheet',
   )
 }
+function updateProgress(pct, text, failed = false) {
+  const box = $('updateProgressBox')
+  const errBox = $('updateErrorBox')
+  const btnEl = $('dialog')?.querySelector('[data-do="installUpdate"]')
+  if (!box) {
+    if (text) notify(text)
+    return
+  }
+  if (failed) {
+    box.hidden = true
+    if (errBox) {
+      errBox.hidden = false
+      errBox.textContent = text || '下载或校验失败，请稍后重试。'
+    }
+    if (btnEl) {
+      btnEl.disabled = false
+      const span = btnEl.querySelector('span')
+      if (span) span.textContent = '重试下载'
+    }
+    return
+  }
+  if (errBox) errBox.hidden = true
+  box.hidden = false
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)))
+  $('updateProgressText').textContent = text || '正在下载安装包…'
+  $('updateProgressPct').textContent = clamped + '%'
+  $('updateProgressBar').style.width = clamped + '%'
+  if (btnEl) {
+    btnEl.disabled = clamped < 100
+    const span = btnEl.querySelector('span')
+    if (span) span.textContent = clamped >= 100 ? '正在打开安装器…' : '下载中 ' + clamped + '%'
+  }
+}
 window.notify = notify
 window.showUpdateDialog = showUpdateDialog
+window.updateProgress = updateProgress
 function applyGlass() {
   document.documentElement.style.setProperty('--alpha', Number(localStorage.opacity || 25) / 100)
   document.documentElement.style.setProperty('--blur', (localStorage.blur || 22) + 'px')
