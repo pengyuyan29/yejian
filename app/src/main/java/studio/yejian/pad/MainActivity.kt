@@ -14,7 +14,9 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Size
 import android.view.*
 import android.webkit.*
@@ -23,6 +25,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.net.URLEncoder
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -43,6 +46,7 @@ class MainActivity : Activity() {
     private var payload = ""
     private var running = false
     private var generation = 0
+    private var waitingStoragePerm = false
     private val density get() = resources.displayMetrics.density
     private fun dp(n: Int) = (n * density).toInt()
 
@@ -73,6 +77,22 @@ class MainActivity : Activity() {
                     val mime = contentResolver.getType(uri) ?: "image/jpeg"
                     val stream = runCatching { contentResolver.openInputStream(uri) }.getOrNull()
                     return WebResourceResponse(mime, null, stream)
+                }
+                if (url.startsWith(LOCAL + "fs/thumb")) {
+                    val rel = request.url.getQueryParameter("path").orEmpty()
+                    val file = resolveSafeLocalFile(rel)?.takeIf { it.isFile }
+                    if (file != null && file.extension.lowercase() == "svg") {
+                        return WebResourceResponse("image/svg+xml", "utf-8", runCatching { FileInputStream(file) }.getOrNull())
+                    }
+                    val bytes = file?.let { loadLocalFileThumb(it) }
+                    return WebResourceResponse("image/jpeg", null, bytes?.let { ByteArrayInputStream(it) })
+                }
+                if (url.startsWith(LOCAL + "fs/raw")) {
+                    val rel = request.url.getQueryParameter("path").orEmpty()
+                    val file = resolveSafeLocalFile(rel)?.takeIf { it.isFile }
+                    val mime = file?.let { localMimeType(it) } ?: "application/octet-stream"
+                    val stream = file?.let { runCatching { FileInputStream(it) }.getOrNull() }
+                    return WebResourceResponse(mime, if (mime == "image/svg+xml") "utf-8" else null, stream)
                 }
                 if (url == LOCAL + "art/" + name && name.matches(Regex("[a-z0-9_-]+[.](svg|webp|png)"))) {
                     val mime = when (ext) {
@@ -168,6 +188,35 @@ class MainActivity : Activity() {
                 }
             }
             @JavascriptInterface fun listMedia(bucket: String, query: String): String = queryDeviceImages(bucket, query)
+            @JavascriptInterface fun hasStoragePermission() = hasStorageAccess()
+            @JavascriptInterface fun requestStoragePermission() {
+                runOnUiThread {
+                    if (hasStorageAccess()) {
+                        editor.evaluateJavascript("window.onFinderStoragePermission && onFinderStoragePermission(true)", null)
+                    } else if (Build.VERSION.SDK_INT >= 30) {
+                        waitingStoragePerm = true
+                        val opened = runCatching {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    Uri.parse("package:" + packageName),
+                                ),
+                            )
+                        }.isSuccess || runCatching {
+                            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        }.isSuccess
+                        if (!opened) {
+                            waitingStoragePerm = false
+                            notifyWeb("请在系统设置中授予页间「所有文件访问权限」")
+                        }
+                    } else {
+                        requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 23)
+                    }
+                }
+            }
+            @JavascriptInterface fun listLocalDir(relPath: String, mode: String, query: String): String =
+                queryLocalDir(relPath, mode, query)
+            @JavascriptInterface fun readLocalText(relPath: String): String = readLocalTextFile(relPath)
             @JavascriptInterface fun paired() = drafts.paired()
             @JavascriptInterface fun draft(action: String, input: String) {
                 drafts.execute(action, input) { result ->
@@ -383,63 +432,86 @@ class MainActivity : Activity() {
             isFocusable = true
             setOnClickListener { dismissPortalDialog() }
         }
-        val cardWidth = minOf(dp(420), resources.displayMetrics.widthPixels - dp(40))
+        val cardWidth = minOf(dp(440), resources.displayMetrics.widthPixels - dp(36))
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBg(Color.rgb(252, 252, 254), Color.rgb(226, 226, 231), 28)
-            elevation = dp(20).toFloat()
-            setPadding(dp(24), dp(22), dp(24), dp(20))
+            background = roundedBg(Color.rgb(248, 250, 254), Color.rgb(220, 226, 236), 18)
+            elevation = dp(24).toFloat()
+            clipToOutline = true
             isClickable = true
             alpha = 0f
             scaleX = 0.96f
             scaleY = 0.96f
         }
-        card.addView(TextView(this).apply {
+        val chrome = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.rgb(245, 247, 252))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        fun dot(fill: Int, onClick: (() -> Unit)? = null) = View(this).apply {
+            background = roundedBg(fill, Color.argb(38, 0, 0, 0), 6)
+            if (onClick != null) {
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
+        }
+        chrome.addView(dot(Color.rgb(255, 95, 87)) { dismissPortalDialog() }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(7) })
+        chrome.addView(dot(Color.rgb(254, 188, 46)), LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(7) })
+        chrome.addView(dot(Color.rgb(40, 200, 64)), LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(12) })
+        chrome.addView(TextView(this).apply {
             text = title
-            textSize = 18f
+            textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(28, 28, 30))
-        })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(chrome, LinearLayout.LayoutParams(-1, -2))
+        card.addView(View(this).apply { setBackgroundColor(Color.argb(22, 28, 28, 30)) }, LinearLayout.LayoutParams(-1, dp(1).coerceAtLeast(1)))
         card.addView(TextView(this).apply {
             text = message
             textSize = 14f
-            setTextColor(Color.rgb(87, 102, 122))
+            setTextColor(Color.rgb(70, 82, 98))
             setLineSpacing(dp(4).toFloat(), 1f)
-            setPadding(0, dp(10), 0, dp(20))
+            setPadding(dp(20), dp(18), dp(20), dp(18))
         })
+        card.addView(View(this).apply { setBackgroundColor(Color.argb(20, 28, 28, 30)) }, LinearLayout.LayoutParams(-1, dp(1).coerceAtLeast(1)))
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setBackgroundColor(Color.rgb(245, 247, 252))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
         }
         val cancelBtn = TextView(this).apply {
             text = cancelText
-            textSize = 14f
+            textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(28, 28, 30))
-            background = roundedBg(Color.rgb(236, 236, 240), Color.TRANSPARENT, 14)
-            minHeight = dp(44)
+            background = roundedBg(Color.WHITE, Color.rgb(220, 224, 232), 10)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            minHeight = dp(38)
             setOnClickListener { dismissPortalDialog() }
         }
         val confirmBtn = TextView(this).apply {
             text = confirmText
-            textSize = 14f
+            textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = roundedBg(
                 if (danger) Color.rgb(201, 59, 71) else Color.rgb(45, 91, 148),
                 Color.TRANSPARENT,
-                14,
+                10,
             )
-            minHeight = dp(44)
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            minHeight = dp(38)
             setOnClickListener {
                 dismissPortalDialog()
                 onConfirm()
             }
         }
-        actions.addView(cancelBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
-        actions.addView(confirmBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(cancelBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        actions.addView(confirmBtn, LinearLayout.LayoutParams(-2, -2))
         card.addView(actions, LinearLayout.LayoutParams(-1, -2))
         scrim.addView(card, FrameLayout.LayoutParams(cardWidth, -2, Gravity.CENTER))
         host.addView(scrim, FrameLayout.LayoutParams(-1, -1))
@@ -468,10 +540,196 @@ class MainActivity : Activity() {
         portal = null
     }
 
+    private fun hasStorageAccess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun hasImageReadPermission(): Boolean {
+        if (hasStorageAccess()) return true
         val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
         return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun resolveSafeLocalFile(relPath: String): File? {
+        if (!hasStorageAccess()) return null
+        val rootDir = runCatching { Environment.getExternalStorageDirectory().canonicalFile }.getOrNull() ?: return null
+        val clean = relPath.trim().trimStart('/')
+        val target = runCatching {
+            (if (clean.isEmpty()) rootDir else File(rootDir, clean)).canonicalFile
+        }.getOrNull() ?: return null
+        if (target != rootDir && !target.path.startsWith(rootDir.path + File.separator)) return null
+        return target
+    }
+
+    private fun localMimeType(file: File): String = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "bmp" -> "image/bmp"
+        "svg" -> "image/svg+xml"
+        "avif" -> "image/avif"
+        "heic", "heif" -> "image/heic"
+        "md", "markdown", "txt", "text" -> "text/plain; charset=utf-8"
+        "html", "htm" -> "text/html; charset=utf-8"
+        else -> "application/octet-stream"
+    }
+
+    private fun loadLocalFileThumb(file: File): ByteArray? = runCatching {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, opts)
+        val maxDim = maxOf(opts.outWidth, opts.outHeight)
+        if (maxDim <= 0) return@runCatching null
+        val sample = maxOf(1, maxDim / 320)
+        val dec = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = BitmapFactory.decodeFile(file.absolutePath, dec) ?: return@runCatching null
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        bmp.recycle()
+        out.toByteArray()
+    }.getOrNull()
+
+    private fun queryLocalDir(relPath: String, mode: String, query: String): String {
+        val granted = hasStorageAccess()
+        val res = JSONObject()
+            .put("granted", granted)
+            .put("rootName", "本机存储")
+            .put("path", relPath.trim().trim('/'))
+            .put("parent", "")
+        val shortcutsArr = JSONArray()
+        val dirsArr = JSONArray()
+        val filesArr = JSONArray()
+        if (!granted) {
+            return res
+                .put("shortcuts", shortcutsArr)
+                .put("dirs", dirsArr)
+                .put("files", filesArr)
+                .toString()
+        }
+        val rootDir = runCatching { Environment.getExternalStorageDirectory().canonicalFile }.getOrNull()
+            ?: return res.put("shortcuts", shortcutsArr).put("dirs", dirsArr).put("files", filesArr).toString()
+        val candidates = listOf(
+            "" to "内部存储",
+            "Download" to "下载",
+            "Download/WeiXin" to "微信文件",
+            "Documents" to "文档",
+            "Pictures" to "图片",
+            "DCIM" to "相册",
+            "Pictures/Screenshots" to "截图",
+            "DCIM/Screenshots" to "截图",
+        )
+        val seenShort = HashSet<String>()
+        for ((p, label) in candidates) {
+            val f = if (p.isEmpty()) rootDir else File(rootDir, p)
+            if (f.isDirectory && f.canRead() && seenShort.add(label)) {
+                shortcutsArr.put(JSONObject().put("path", p).put("name", label))
+            }
+        }
+        val target = resolveSafeLocalFile(relPath)?.takeIf { it.isDirectory } ?: rootDir
+        val normPath = if (target == rootDir) "" else target.path.removePrefix(rootDir.path + File.separator).replace('\\', '/')
+        val parentPath = if (normPath.contains('/')) normPath.substringBeforeLast('/') else ""
+        res.put("path", normPath).put("parent", if (normPath.isEmpty()) "" else parentPath)
+
+        val imageExts = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "heif", "svg")
+        val docExts = setOf("md", "markdown", "txt", "text", "html", "htm", "json", "csv")
+        val allowed = if (mode == "document") docExts else imageExts
+        val kw = query.trim().lowercase()
+
+        fun relOf(f: File) = f.path.removePrefix(rootDir.path + File.separator).replace('\\', '/')
+        fun addFileJson(f: File) {
+            val rel = relOf(f)
+            val enc = URLEncoder.encode(rel, "UTF-8")
+            val obj = JSONObject()
+                .put("id", "fs:" + rel)
+                .put("relPath", rel)
+                .put("name", f.name)
+                .put("source", f.parentFile?.name?.takeIf { f.parentFile != rootDir } ?: "本机存储")
+                .put("size", f.length())
+                .put("date", f.lastModified())
+                .put("ext", f.extension.lowercase())
+                .put("isDir", false)
+            if (mode != "document") {
+                obj.put("thumb", "fs/thumb?path=" + enc).put("src", "fs/raw?path=" + enc)
+            }
+            filesArr.put(obj)
+        }
+
+        if (kw.isEmpty()) {
+            val children = target.listFiles()?.filter { !it.name.startsWith(".") } ?: emptyList()
+            val subDirs = children.filter { it.isDirectory && it.canRead() }
+                .sortedBy { it.name.lowercase() }
+                .take(120)
+            for (d in subDirs) {
+                val rel = relOf(d)
+                val cnt = runCatching { d.list()?.count { !it.startsWith(".") } ?: 0 }.getOrDefault(0)
+                dirsArr.put(
+                    JSONObject()
+                        .put("id", "fsdir:" + rel)
+                        .put("relPath", rel)
+                        .put("name", d.name)
+                        .put("date", d.lastModified())
+                        .put("count", cnt)
+                        .put("isDir", true),
+                )
+            }
+            val matchedFiles = children.filter { it.isFile && it.canRead() && it.extension.lowercase() in allowed }
+                .sortedByDescending { it.lastModified() }
+                .take(200)
+            for (f in matchedFiles) addFileJson(f)
+        } else {
+            val queue = ArrayDeque<Pair<File, Int>>()
+            queue.add(target to 0)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 360 && filesArr.length() < 120) {
+                val (dir, depth) = queue.removeFirst()
+                visited++
+                val children = dir.listFiles()?.filter { !it.name.startsWith(".") } ?: continue
+                for (c in children) {
+                    if (c.isDirectory && c.canRead()) {
+                        if (depth == 0 && c.name.lowercase().contains(kw) && dirsArr.length() < 40) {
+                            val rel = relOf(c)
+                            dirsArr.put(
+                                JSONObject()
+                                    .put("id", "fsdir:" + rel)
+                                    .put("relPath", rel)
+                                    .put("name", c.name)
+                                    .put("date", c.lastModified())
+                                    .put("isDir", true),
+                            )
+                        }
+                        if (depth < 3) queue.add(c to depth + 1)
+                    } else if (c.isFile && c.canRead() && c.extension.lowercase() in allowed && c.name.lowercase().contains(kw)) {
+                        addFileJson(c)
+                        if (filesArr.length() >= 120) break
+                    }
+                }
+            }
+        }
+        return res
+            .put("shortcuts", shortcutsArr)
+            .put("dirs", dirsArr)
+            .put("files", filesArr)
+            .toString()
+    }
+
+    private fun readLocalTextFile(relPath: String): String {
+        val file = resolveSafeLocalFile(relPath)?.takeIf { it.isFile && it.canRead() }
+            ?: return JSONObject().put("ok", false).put("error", "无法读取该文件或尚未授予文件访问权限").toString()
+        if (file.length() > 512000L) {
+            return JSONObject().put("ok", false).put("error", "文件超过 500 KB，请分段后导入").toString()
+        }
+        return runCatching {
+            val text = file.readText(Charsets.UTF_8)
+            if (text.contains('\u0000')) {
+                JSONObject().put("ok", false).put("error", "请选择 UTF-8 编码的 Markdown 或纯文本文件").toString()
+            } else {
+                JSONObject().put("ok", true).put("text", text).put("size", file.length()).toString()
+            }
+        }.getOrElse {
+            JSONObject().put("ok", false).put("error", "读取文本文件失败").toString()
+        }
     }
 
     private fun loadMediaThumb(id: Long): ByteArray? {
@@ -571,6 +829,9 @@ class MainActivity : Activity() {
         if (requestCode == 22) {
             val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             editor.evaluateJavascript("window.onFinderPermission && onFinderPermission($ok)", null)
+        } else if (requestCode == 23) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            editor.evaluateJavascript("window.onFinderStoragePermission && onFinderStoragePermission($ok)", null)
         }
     }
 
@@ -590,6 +851,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         updates.resume()
+        if (waitingStoragePerm) {
+            waitingStoragePerm = false
+            val ok = hasStorageAccess()
+            editor.evaluateJavascript("window.onFinderStoragePermission && onFinderStoragePermission($ok)", null)
+        }
     }
 
     override fun onDestroy() {

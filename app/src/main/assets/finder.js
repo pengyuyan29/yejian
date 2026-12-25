@@ -1,10 +1,12 @@
 'use strict'
 // 全局统一 macOS Finder 风格文件选择器 + 原生表格插入器。
 // 所有选图、换图、选封面、导入 Markdown/文本及后续文件选择入口均通过 openFilePicker() 复用。
+// 在安卓平板内直接申请权限并在窗口内浏览本机文件夹与相册，无需跳转系统文件管理器。
 
 let finderState = null
 const recentPickedImages = []
 const recentPickedDocs = []
+const localTextCache = new Map()
 
 const builtInSampleDocs = [
   {
@@ -134,20 +136,49 @@ function loadDeviceMedia(bucket = 'all', query = '') {
   }
 }
 
+function loadLocalDir(relPath = '', mode = 'image', query = '') {
+  if (!window.Yejian?.listLocalDir) {
+    return { supported: false, granted: false, path: '', parent: '', shortcuts: [], dirs: [], files: [] }
+  }
+  try {
+    const res = JSON.parse(window.Yejian.listLocalDir(relPath || '', mode || 'image', query || ''))
+    return { supported: true, ...res }
+  } catch {
+    return { supported: true, granted: false, path: '', parent: '', shortcuts: [], dirs: [], files: [] }
+  }
+}
+
+function readLocalDocText(relPath) {
+  if (!relPath || !window.Yejian?.readLocalText) return { ok: false, error: '当前环境不支持直接读取本机文本' }
+  if (localTextCache.has(relPath)) return localTextCache.get(relPath)
+  try {
+    const res = JSON.parse(window.Yejian.readLocalText(relPath))
+    if (res.ok) localTextCache.set(relPath, res)
+    return res
+  } catch {
+    return { ok: false, error: '读取本机文件失败' }
+  }
+}
+
 function openFilePicker(opts) {
   closeMenu()
+  localTextCache.clear()
   const mode = opts.mode === 'document' ? 'document' : 'image'
   const device = mode === 'image' ? loadDeviceMedia('all', '') : { supported: false, granted: false, buckets: [], items: [] }
-  const defaultLoc =
-    mode === 'image'
-      ? device.supported && device.granted && device.items.length
-        ? 'device:all'
-        : recentPickedImages.length
-          ? 'recent'
-          : 'builtin'
-      : recentPickedDocs.length
-        ? 'recent'
-        : 'samples'
+  const fs = loadLocalDir('', mode, '')
+  let defaultLoc
+  if (mode === 'image') {
+    if (device.supported && device.granted && device.items.length) defaultLoc = 'device:all'
+    else if (fs.supported && fs.granted) defaultLoc = 'fs:'
+    else if (recentPickedImages.length) defaultLoc = 'recent'
+    else defaultLoc = 'builtin'
+  } else {
+    if (fs.supported && fs.granted) {
+      const hasDl = (fs.shortcuts || []).some((s) => s.path === 'Download')
+      defaultLoc = hasDl ? 'fs:Download' : 'fs:'
+    } else if (recentPickedDocs.length) defaultLoc = 'recent'
+    else defaultLoc = 'samples'
+  }
   finderState = {
     mode,
     title: opts.title || (mode === 'image' ? '选择图片' : '选择文件'),
@@ -160,6 +191,8 @@ function openFilePicker(opts) {
     query: '',
     selectedId: '',
     device,
+    fs,
+    dirs: [],
     items: [],
   }
   $('finderOverlay').hidden = false
@@ -176,38 +209,51 @@ function closeFilePicker() {
 
 function finderResolveItems() {
   const st = finderState
-  if (!st) return []
+  if (!st) return { dirs: [], files: [] }
   const q = st.query.trim().toLowerCase()
-  let list = []
-  if (st.mode === 'image') {
+  let dirs = []
+  let files = []
+
+  if (st.loc.startsWith('fs:')) {
+    const rel = st.loc.slice(3)
+    st.fs = loadLocalDir(rel, st.mode, st.query)
+    dirs = st.fs.dirs || []
+    files = st.fs.files || []
+  } else if (st.mode === 'image') {
     if (st.loc.startsWith('device:')) {
       const bucket = st.loc.slice(7)
       st.device = loadDeviceMedia(bucket, st.query)
-      list = (st.device.items || []).map((it) => ({ ...it, source: it.bucket || '本机相册' }))
+      files = (st.device.items || []).map((it) => ({ ...it, source: it.bucket || '本机相册' }))
     } else if (st.loc === 'recent') {
-      list = recentPickedImages.slice()
+      files = recentPickedImages.slice()
     } else if (st.loc === 'article') {
-      list = collectArticleImages()
+      files = collectArticleImages()
     } else {
-      list = collectBuiltInImages()
+      files = collectBuiltInImages()
     }
   } else {
-    if (st.loc === 'recent') list = recentPickedDocs.slice()
-    else list = builtInSampleDocs.slice()
+    if (st.loc === 'recent') files = recentPickedDocs.slice()
+    else files = builtInSampleDocs.slice()
   }
-  if (q && !st.loc.startsWith('device:')) {
-    list = list.filter((it) => (it.name + ' ' + (it.source || '')).toLowerCase().includes(q))
+
+  if (q && !st.loc.startsWith('device:') && !st.loc.startsWith('fs:')) {
+    files = files.filter((it) => (it.name + ' ' + (it.source || '')).toLowerCase().includes(q))
   }
-  st.items = list
-  if (!list.some((x) => x.id === st.selectedId)) {
-    st.selectedId = list[0]?.id || ''
+  st.dirs = dirs
+  st.items = files
+  if (!files.some((x) => x.id === st.selectedId)) {
+    st.selectedId = files[0]?.id || ''
   }
-  return list
+  return { dirs, files }
 }
 
 function finderBreadcrumb() {
   const st = finderState
   if (!st) return ''
+  if (st.loc.startsWith('fs:')) {
+    const p = st.fs?.path || st.loc.slice(3)
+    return p ? '本机存储 › ' + p.split('/').join(' › ') : '本机存储'
+  }
   if (st.mode === 'document') {
     return st.loc === 'recent' ? '文稿 › 最近打开' : '文稿 › 内置示例'
   }
@@ -218,12 +264,51 @@ function finderBreadcrumb() {
   return { recent: '收藏夹 › 最近使用', article: '收藏夹 › 本文图片', builtin: '收藏夹 › 内置插画' }[st.loc] || '图片'
 }
 
+function finderPathBarHtml(st) {
+  const curPath = st.fs?.path || ''
+  const segs = curPath ? curPath.split('/').filter(Boolean) : []
+  let acc = ''
+  const crumbs = [
+    '<button type="button" class="finderCrumb ' +
+      (segs.length === 0 ? 'current' : '') +
+      '" data-do="finder:loc:fs:">本机存储</button>',
+  ]
+  segs.forEach((seg, idx) => {
+    acc = acc ? acc + '/' + seg : seg
+    crumbs.push(
+      '<span class="finderCrumbSep">›</span><button type="button" class="finderCrumb ' +
+        (idx === segs.length - 1 ? 'current' : '') +
+        '" data-do="finder:loc:fs:' +
+        esc(acc) +
+        '">' +
+        esc(seg) +
+        '</button>',
+    )
+  })
+  return (
+    '<div class="finderPathBar">' +
+    '<button type="button" class="finderPathBtn" data-do="finder:up" title="返回上一级" aria-label="返回上一级"' +
+    (curPath ? '' : ' disabled') +
+    '>' +
+    icon('arrowLeft') +
+    '</button>' +
+    '<div class="finderCrumbs">' +
+    crumbs.join('') +
+    '</div>' +
+    '<button type="button" class="finderPathBtn" data-do="finder:refreshFs" title="刷新当前目录" aria-label="刷新">' +
+    icon('refresh') +
+    '</button>' +
+    '</div>'
+  )
+}
+
 function renderFinder() {
   const st = finderState
   if (!st) return
-  const items = finderResolveItems()
-  const sel = items.find((x) => x.id === st.selectedId) || null
+  const { dirs, files } = finderResolveItems()
+  const sel = files.find((x) => x.id === st.selectedId) || null
   const isImage = st.mode === 'image'
+  const isFs = st.loc.startsWith('fs:')
 
   // Left macOS Finder sidebar
   let side = '<div class="finderSideGroup">收藏夹</div>'
@@ -235,11 +320,9 @@ function renderFinder() {
     if (st.device.supported) {
       side += '<div class="finderSideGroup">平板相册</div>'
       if (st.device.granted && st.device.buckets?.length) {
-        side += st.device.buckets
-          .map((b) => finderSideBtn('device:' + b.id, 'folder', b.name, b.count))
-          .join('')
+        side += st.device.buckets.map((b) => finderSideBtn('device:' + b.id, 'folder', b.name, b.count)).join('')
       } else {
-        side += finderSideBtn('device:all', 'folder', '全部照片', '')
+        side += finderSideBtn('device:all', 'folder', '全部照片', '需授权')
       }
     }
   } else {
@@ -247,47 +330,96 @@ function renderFinder() {
       finderSideBtn('recent', 'clock', '最近打开', recentPickedDocs.length) +
       finderSideBtn('samples', 'docFile', '内置示例', builtInSampleDocs.length)
   }
-  side +=
-    '<div class="finderSideGroup">位置</div>' +
-    '<button type="button" class="finderSideItem" data-do="finder:system">' +
-    icon('device') +
-    '<span>本机文件…</span></button>'
+
+  side += '<div class="finderSideGroup">位置</div>'
+  if (st.fs.supported) {
+    if (st.fs.granted && st.fs.shortcuts?.length) {
+      side += st.fs.shortcuts
+        .map((s) => finderSideBtn('fs:' + s.path, s.path ? 'folder' : 'device', s.name, ''))
+        .join('')
+    } else {
+      side += finderSideBtn('fs:', 'device', '本机存储', st.fs.granted ? '' : '需授权')
+    }
+  } else {
+    side +=
+      '<button type="button" class="finderSideItem" data-do="finder:system">' +
+      icon('device') +
+      '<span>从电脑选择…</span></button>'
+  }
 
   // Main file pane
   let mainHtml = ''
-  if (isImage && st.loc.startsWith('device:') && st.device.supported && !st.device.granted) {
+  if (isFs && st.fs.supported && !st.fs.granted) {
+    mainHtml =
+      '<div class="finderEmpty">' +
+      '<div class="finderEmptyIcon">' +
+      icon('device') +
+      '</div>' +
+      '<strong>需要本机文件访问权限</strong>' +
+      '<p>授权后可直接在页间窗口内浏览内部存储、下载、微信文件与文档目录，无需跳转系统文件管理器。</p>' +
+      '<div class="finderEmptyOps">' +
+      btn('finder:grantStorage', 'check', '允许访问本机文件', 'primary') +
+      (isImage && st.device.supported ? btn('finder:loc:device:all', 'image', '改用平板相册', 'bubble') : '') +
+      '</div></div>'
+  } else if (isImage && st.loc.startsWith('device:') && st.device.supported && !st.device.granted) {
     mainHtml =
       '<div class="finderEmpty">' +
       '<div class="finderEmptyIcon">' +
       icon('image') +
       '</div>' +
       '<strong>需要相册读取权限</strong>' +
-      '<p>授权后可直接在 macOS 风格窗口中按相册浏览平板照片，或点击下方使用系统文件浏览器导入。</p>' +
+      '<p>授权后可直接在页间窗口内按相册浏览平板照片，无需跳转外部应用。</p>' +
       '<div class="finderEmptyOps">' +
       btn('finder:grant', 'check', '允许访问平板相册', 'primary') +
-      btn('finder:system', 'folder', '从系统文件浏览…', 'bubble') +
+      (st.fs.supported ? btn('finder:loc:fs:', 'folder', '浏览本机存储', 'bubble') : '') +
       '</div></div>'
-  } else if (!items.length) {
-    mainHtml =
-      '<div class="finderEmpty">' +
-      '<div class="finderEmptyIcon">' +
-      icon(isImage ? 'image' : 'docFile') +
-      '</div>' +
-      '<strong>' +
-      (st.query ? '未找到匹配文件' : '此位置暂无文件') +
-      '</strong>' +
-      '<p>' +
-      (isImage
-        ? '可点击下方「从本机文件浏览…」挑选照片，或将图片直接拖入此窗口。'
-        : '可点击下方「从本机文件浏览…」打开 .md / .txt 文件，或拖入此窗口。') +
-      '</p>' +
-      '<div class="finderEmptyOps">' +
-      btn('finder:system', 'folder', '从本机文件浏览…', 'primary') +
-      '</div></div>'
-  } else if (st.view === 'grid') {
-    mainHtml =
-      '<div class="finderGrid">' +
-      items
+  } else {
+    const pathBar = isFs && st.fs.granted ? finderPathBarHtml(st) : ''
+    if (!dirs.length && !files.length) {
+      mainHtml =
+        pathBar +
+        '<div class="finderEmpty">' +
+        '<div class="finderEmptyIcon">' +
+        icon(isImage ? 'image' : 'docFile') +
+        '</div>' +
+        '<strong>' +
+        (st.query ? '未找到匹配文件' : '此文件夹暂无' + (isImage ? '图片' : '文档')) +
+        '</strong>' +
+        '<p>' +
+        (st.fs.supported
+          ? isFs
+            ? '可返回上一级或切换左侧「位置 / 收藏夹」继续浏览本机文件夹。'
+            : '点击左侧「本机存储」即可在窗口内直接浏览设备文件夹。'
+          : isImage
+            ? '可点击下方「从电脑选择…」挑选照片，或将图片直接拖入此窗口。'
+            : '可点击下方「从电脑选择…」打开 .md / .txt 文件，或拖入此窗口。') +
+        '</p>' +
+        '<div class="finderEmptyOps">' +
+        (st.fs.supported
+          ? isFs && st.fs.path
+            ? btn('finder:up', 'arrowLeft', '返回上一级', 'bubble')
+            : btn('finder:loc:fs:', 'device', '浏览本机存储', 'primary')
+          : btn('finder:system', 'folder', '从电脑选择…', 'primary')) +
+        '</div></div>'
+    } else if (st.view === 'grid') {
+      const dirTiles = dirs
+        .map(
+          (d) =>
+            '<button type="button" class="finderTile finderFolderTile" data-do="finder:openDir:' +
+            esc(d.relPath) +
+            '">' +
+            '<div class="finderFolderThumb">' +
+            icon('folder') +
+            '</div>' +
+            '<span class="finderTileName">' +
+            esc(d.name) +
+            '</span>' +
+            '<small class="finderTileMeta">' +
+            (d.count !== undefined ? d.count + ' 项' : '文件夹') +
+            '</small></button>',
+        )
+        .join('')
+      const fileTiles = files
         .map((it) => {
           const on = it.id === st.selectedId
           const visual = isImage
@@ -295,7 +427,7 @@ function renderFinder() {
             : '<div class="finderDocThumb">' +
               icon('docFile') +
               '<small>' +
-              esc((it.name.split('.').pop() || 'MD').toUpperCase()) +
+              esc((it.ext || it.name.split('.').pop() || 'MD').toUpperCase()) +
               '</small></div>'
           return (
             '<button type="button" class="finderTile ' +
@@ -314,12 +446,25 @@ function renderFinder() {
             '</small></button>'
           )
         })
-        .join('') +
-      '</div>'
-  } else {
-    mainHtml =
-      '<div class="finderList"><div class="finderListHead"><span>名称</span><span>位置</span><span>规格</span></div>' +
-      items
+        .join('')
+      mainHtml = pathBar + '<div class="finderGrid">' + dirTiles + fileTiles + '</div>'
+    } else {
+      const dirRows = dirs
+        .map(
+          (d) =>
+            '<button type="button" class="finderRow finderFolderRow" data-do="finder:openDir:' +
+            esc(d.relPath) +
+            '">' +
+            '<span class="finderRowName">' +
+            icon('folder') +
+            '<b>' +
+            esc(d.name) +
+            '</b></span><span class="finderRowSrc">文件夹</span><span class="finderRowMeta">' +
+            (d.count !== undefined ? d.count + ' 项' : formatShortDate(d.date) || '—') +
+            '</span></button>',
+        )
+        .join('')
+      const fileRows = files
         .map((it) => {
           const on = it.id === st.selectedId
           const meta =
@@ -347,8 +492,14 @@ function renderFinder() {
             '</span></button>'
           )
         })
-        .join('') +
-      '</div>'
+        .join('')
+      mainHtml =
+        pathBar +
+        '<div class="finderList"><div class="finderListHead"><span>名称</span><span>位置</span><span>规格</span></div>' +
+        dirRows +
+        fileRows +
+        '</div>'
+    }
   }
 
   // Right Quick Look inspector column
@@ -370,9 +521,16 @@ function renderFinder() {
         (sel.date ? '<div><dt>日期</dt><dd>' + formatShortDate(sel.date) + '</dd></div>' : '') +
         '</dl>'
     } else {
+      let docText = sel.text
+      let docErr = ''
+      if (docText === undefined && sel.relPath) {
+        const loaded = readLocalDocText(sel.relPath)
+        if (loaded.ok) docText = loaded.text
+        else docErr = loaded.error || '无法预览该文件'
+      }
       previewHtml =
         '<div class="finderPreviewDoc"><pre>' +
-        esc((sel.text || '').slice(0, 320)) +
+        esc(docErr || (docText || '').slice(0, 360)) +
         '</pre></div>' +
         '<div class="finderMetaTitle">' +
         esc(sel.name) +
@@ -380,9 +538,10 @@ function renderFinder() {
         '<div><dt>来源</dt><dd>' +
         esc(sel.source || '文档') +
         '</dd></div>' +
-        '<div><dt>字数</dt><dd>' +
-        (sel.text || '').length +
-        ' 字符</dd></div></dl>'
+        (sel.size ? '<div><dt>大小</dt><dd>' + formatBytes(sel.size) + '</dd></div>' : '') +
+        (docText ? '<div><dt>字数</dt><dd>' + docText.length + ' 字符</dd></div>' : '') +
+        (sel.date ? '<div><dt>日期</dt><dd>' + formatShortDate(sel.date) + '</dd></div>' : '') +
+        '</dl>'
     }
   }
 
@@ -404,6 +563,21 @@ function renderFinder() {
           .join('') +
         '</div>'
       : ''
+
+  const footerLead = st.fs.supported
+    ? isFs
+      ? '<span class="finderStatusText">' +
+        (dirs.length ? dirs.length + ' 个文件夹 · ' : '') +
+        files.length +
+        ' 个' +
+        (isImage ? '图片' : '文档') +
+        '</span>'
+      : '<button type="button" class="bubble finderSysBtn" data-do="finder:loc:fs:">' +
+        icon('device') +
+        '<span>本机存储</span></button>'
+    : '<button type="button" class="bubble finderSysBtn" data-do="finder:system">' +
+      icon('folder') +
+      '<span>从电脑选择…</span></button>'
 
   $('finderDialog').innerHTML =
     '<div class="finderChrome">' +
@@ -442,9 +616,7 @@ function renderFinder() {
     '</aside>' +
     '</div>' +
     '<div class="finderFooter">' +
-    '<button type="button" class="bubble finderSysBtn" data-do="finder:system">' +
-    icon('folder') +
-    '<span>本机文件…</span></button>' +
+    footerLead +
     variantBar +
     '<div class="spacer"></div>' +
     btn('finder:close', '', '取消', 'bubble') +
@@ -491,10 +663,12 @@ function renderFinder() {
 }
 
 function finderSideBtn(loc, ic, label, count) {
-  const on = finderState?.loc === loc
+  const active =
+    finderState?.loc === loc ||
+    (loc !== 'fs:' && loc.startsWith('fs:') && finderState?.loc?.startsWith(loc + '/'))
   return (
     '<button type="button" class="finderSideItem ' +
-    (on ? 'active' : '') +
+    (active ? 'active' : '') +
     '" data-do="finder:loc:' +
     esc(loc) +
     '">' +
@@ -502,7 +676,7 @@ function finderSideBtn(loc, ic, label, count) {
     '<span>' +
     esc(label) +
     '</span>' +
-    (count !== '' && count !== undefined ? '<small>' + count + '</small>' : '') +
+    (count !== '' && count !== undefined ? '<small>' + esc(count) + '</small>' : '') +
     '</button>'
   )
 }
@@ -551,7 +725,7 @@ async function finderConfirmSelection() {
   const variant = st.variant
   if (st.mode === 'image') {
     let finalSrc = sel.src
-    if (finalSrc.startsWith('media/full/')) {
+    if (finalSrc.startsWith('media/full/') || finalSrc.startsWith('fs/raw')) {
       try {
         finalSrc = await jpeg(finalSrc)
       } catch {
@@ -563,9 +737,16 @@ async function finderConfirmSelection() {
     closeFilePicker()
     await cb?.(picked)
   } else {
-    rememberPickedDoc(sel)
+    let text = sel.text
+    if (text === undefined && sel.relPath) {
+      const loaded = readLocalDocText(sel.relPath)
+      if (!loaded.ok) return notify(loaded.error || '无法读取该文档')
+      text = loaded.text
+    }
+    const picked = { ...sel, text: text || '' }
+    rememberPickedDoc(picked)
     closeFilePicker()
-    await cb?.(sel)
+    await cb?.(picked)
   }
 }
 
@@ -577,6 +758,25 @@ function handleFinderAction(parts) {
   if (sub === 'loc') {
     finderState.loc = val
     finderState.selectedId = ''
+    return renderFinder()
+  }
+  if (sub === 'openDir') {
+    finderState.loc = 'fs:' + val
+    finderState.query = ''
+    finderState.selectedId = ''
+    return renderFinder()
+  }
+  if (sub === 'up') {
+    if (!finderState.loc.startsWith('fs:')) return
+    const cur = finderState.fs?.path || finderState.loc.slice(3)
+    const parent = cur.includes('/') ? cur.slice(0, cur.lastIndexOf('/')) : ''
+    finderState.loc = 'fs:' + parent
+    finderState.query = ''
+    finderState.selectedId = ''
+    return renderFinder()
+  }
+  if (sub === 'refreshFs') {
+    localTextCache.clear()
     return renderFinder()
   }
   if (sub === 'view') {
@@ -597,7 +797,17 @@ function handleFinderAction(parts) {
     else notify('请在平板应用内授权相册权限')
     return
   }
+  if (sub === 'grantStorage') {
+    if (window.Yejian?.requestStoragePermission) window.Yejian.requestStoragePermission()
+    else notify('请在平板应用内授权本机文件访问权限')
+    return
+  }
   if (sub === 'system') {
+    if (finderState.fs?.supported) {
+      finderState.loc = 'fs:'
+      finderState.selectedId = ''
+      return renderFinder()
+    }
     if (finderState.mode === 'image') {
       $('file').value = ''
       $('file').click()
@@ -619,7 +829,23 @@ window.onFinderPermission = (granted) => {
     finderState.device = loadDeviceMedia('all', finderState.query)
     notify('已连接平板相册')
   } else {
-    notify('未授予相册权限，可使用「本机文件…」或内置插画')
+    notify('未授予相册权限，可在窗口内切换「本机存储」或内置插画')
+  }
+  renderFinder()
+}
+
+window.onFinderStoragePermission = (granted) => {
+  if (!finderState) return
+  if (granted) {
+    const curRel = finderState.loc.startsWith('fs:') ? finderState.loc.slice(3) : ''
+    finderState.fs = loadLocalDir(curRel, finderState.mode, finderState.query)
+    if (finderState.mode === 'image') {
+      finderState.device = loadDeviceMedia('all', '')
+    }
+    if (!finderState.loc.startsWith('fs:')) finderState.loc = 'fs:'
+    notify('已连接本机存储，可直接在窗口内浏览文件夹')
+  } else {
+    notify('尚未授予本机文件访问权限，可在权限开启后直接浏览')
   }
   renderFinder()
 }

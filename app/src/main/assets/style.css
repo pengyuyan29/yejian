@@ -670,50 +670,70 @@ button.active,
   animation: fadeIn 0.16s var(--ease-out);
 }
 #dialog {
-  width: min(440px, 94%);
+  width: min(460px, calc(100vw - 24px));
   max-height: 90vh;
   max-height: 90dvh;
   display: flex;
   flex-direction: column;
-  border-radius: 28px;
-  background: linear-gradient(180deg, rgba(252, 252, 254, 0.92), rgba(243, 244, 248, 0.96));
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(252, 253, 255, 0.96), rgba(244, 247, 252, 0.98));
   backdrop-filter: blur(26px) saturate(1.22);
-  border: 1px solid rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow:
     inset 0 1px 0 #fff,
-    0 20px 50px -16px rgba(15, 23, 42, 0.28),
-    0 4px 12px rgba(15, 23, 42, 0.08);
-  padding: 20px;
+    0 28px 70px -14px rgba(15, 23, 42, 0.34),
+    0 4px 16px rgba(15, 23, 42, 0.12);
+  padding: 0;
   animation: modalIn 0.22s var(--ease-out);
 }
-#dialog .heading {
-  margin-bottom: 12px;
-  padding-left: 4px;
-  font-size: 18px;
-  letter-spacing: -0.2px;
+#dialog .heading.macChrome {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 14px;
+  min-height: 48px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(243, 246, 251, 0.88));
+  border-bottom: 1px solid rgba(28, 28, 30, 0.08);
+  flex-shrink: 0;
 }
-#dialog .dialogClose {
-  width: 34px;
-  min-height: 34px;
-  height: 34px;
-  border-radius: 50%;
+#dialog .macWinTitle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#dialog .macWinTitle small {
+  margin-left: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
   background: rgba(28, 28, 30, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  font-weight: 500;
   color: var(--muted);
 }
-#dialog .dialogClose:hover {
-  background: rgba(28, 28, 30, 0.1);
-  color: var(--ink);
+#dialog .macChromeTrail {
+  width: 50px;
+  flex-shrink: 0;
 }
-#dialog .dialogClose svg {
-  width: 17px;
-  height: 17px;
-}
-.inside {
-  padding: 2px;
+#dialog .inside {
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 .inside p {
-  margin: 4px 0 18px;
+  margin: 4px 0 16px;
   line-height: 1.75;
   color: #464c56;
 }
@@ -774,8 +794,7 @@ body:has(.appearance) #overlay {
   background: rgba(18, 26, 40, 0.14);
 }
 #dialog.appearance {
-  width: min(470px, 94%);
-  background: linear-gradient(180deg, rgba(252, 252, 254, 0.9), rgba(243, 244, 248, 0.94));
+  width: min(470px, calc(100vw - 24px));
 }
 #dialog.appearance .row {
   min-height: 44px;
@@ -966,8 +985,7 @@ body:has(.appearance) #overlay {
   }
 }
 #dialog.draft {
-  width: min(460px, 96vw);
-  background-color: #f4f8fce3;
+  width: min(460px, calc(100vw - 24px));
 }
 .draft label,
 .draftName {
@@ -1073,10 +1091,8 @@ body:has(.appearance) #overlay {
   border-color: #2d5b94;
 }
 #dialog.articles {
-  width: min(920px, 94%);
+  width: min(920px, calc(100vw - 24px));
   max-height: 88dvh;
-  padding: 20px;
-  background-color: #eef5fcdc;
 }
 .libraryTools,
 .templateActions {
@@ -1243,15 +1259,22 @@ body:has(.appearance) #overlay {
   padding: 16px 10px;
 }
 .templateActions {
-  justify-content: center;
-  padding-top: 12px;
+  justify-content: flex-end;
+  padding: 10px 16px;
+  background: rgba(246, 248, 252, 0.94);
+  border-top: 1px solid rgba(28, 28, 30, 0.08);
+  flex-shrink: 0;
   flex-wrap: wrap;
 }
 .templateActions button {
-  padding: 0 12px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
 }
-#dialog.templateReader {
-  width: min(465px, 96%);
+#dialog.templateReader,
+#dialog.reader {
+  width: min(476px, calc(100vw - 24px));
 }
 @media (max-width: 650px) {
   header .updateBtn {
@@ -1313,10 +1336,8 @@ body:has(.appearance) #overlay {
   padding: 7px;
 }
 #dialog.market {
-  width: min(1140px, 96%);
+  width: min(1140px, calc(100vw - 24px));
   height: min(90dvh, 950px);
-  padding: 18px;
-  background: #f1f6fbed;
 }
 .market .inside {
   display: flex;
@@ -1390,7 +1411,7 @@ body:has(.appearance) #overlay {
   max-height: 180px;
 }
 @media (max-width: 650px) {
-  #dialog.market {
+  #dialog.market .inside {
     padding: 10px;
   }
   .artGrid {
@@ -1650,10 +1671,8 @@ body:has(.appearance) #overlay {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 #dialog.markdown {
-  width: min(1030px, 96%);
+  width: min(1030px, calc(100vw - 24px));
   height: min(84dvh, 800px);
-  background-color: #eef5fcec;
-  padding: 18px;
 }
 .markdown .inside {
   display: flex;
@@ -2093,13 +2112,18 @@ body:has(.appearance) #overlay {
 /* 弹窗操作栏与危险按钮 */
 .dialogActions {
   display: flex;
-  gap: 10px;
-  margin-top: 14px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(28, 28, 30, 0.07);
 }
 .dialogActions button {
   flex: 1;
-  border-radius: 14px;
-  min-height: 44px;
+  border-radius: 10px;
+  min-height: 38px;
+  height: 38px;
+  font-size: 13.5px;
 }
 .dangerBtn {
   color: #fff;
@@ -2576,12 +2600,27 @@ body:has(.appearance) #overlay {
   padding: 0;
   border-radius: 50%;
   border: 0.5px solid rgba(0, 0, 0, 0.14);
+  position: relative;
 }
 .tlRed {
   background: #ff5f57;
 }
+.tlRed::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
 .tlRed:hover {
   background: #e54842;
+}
+.tlRed:hover::before {
+  content: '×';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 700 10px/1 system-ui;
+  color: rgba(75, 10, 8, 0.72);
 }
 .tlYellow {
   background: #febc2e;
@@ -2999,6 +3038,93 @@ body:has(.appearance) #overlay {
   height: 34px;
   padding: 0 12px;
   font-size: 12.5px;
+}
+.finderStatusText {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.finderPathBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(236, 241, 249, 0.72);
+  border: 1px solid rgba(28, 28, 30, 0.06);
+}
+.finderPathBtn {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  color: #364152;
+  background: rgba(255, 255, 255, 0.85);
+}
+.finderPathBtn:hover:not(:disabled) {
+  background: #fff;
+  color: var(--blue);
+}
+.finderPathBtn svg {
+  width: 15px;
+  height: 15px;
+}
+.finderCrumbs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.finderCrumb {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #4b5563;
+  white-space: nowrap;
+}
+.finderCrumb:hover {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+}
+.finderCrumb.current {
+  color: var(--ink);
+  font-weight: 650;
+}
+.finderCrumbSep {
+  color: var(--muted);
+  font-size: 12px;
+  user-select: none;
+}
+.finderFolderThumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: linear-gradient(155deg, #eaf3ff, #d7e7fb);
+  color: #3b82f6;
+  display: grid;
+  place-items: center;
+}
+.finderFolderThumb svg {
+  width: 34px;
+  height: 34px;
+  fill: rgba(59, 130, 246, 0.18);
+  stroke: #2f74d0;
+}
+.finderFolderRow .finderRowName svg {
+  width: 18px;
+  height: 18px;
+  color: #2f74d0;
+  fill: rgba(59, 130, 246, 0.18);
+  flex-shrink: 0;
 }
 .finderVariantSeg {
   display: inline-flex;

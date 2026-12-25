@@ -134,6 +134,7 @@ def run(p):
     assert p.evaluate("current().kind === 'image' && current().variant === 1")
     click("macMenu:insert")
     click("insertTable")
+    p.wait_for_selector("#dialog.macWindow .macChrome .trafficLights .tlRed")
     p.wait_for_selector("#dialog .tbGrid")
     click("tablePreset:compare")
     click("tableVariant:1")
@@ -148,6 +149,51 @@ def run(p):
     p.locator('.selected [data-key="cell-0-0"]').dblclick()
     p.locator('.selected [data-key="cell-0-0"]').fill("评估项")
     assert p.evaluate("current().rows[0][0]") == "评估项"
+    # Verify Android in-window local storage browsing (no external SAF jump)
+    p.evaluate("""() => {
+      window.__fsGranted = false
+      window.Yejian = {
+        hasStoragePermission: () => window.__fsGranted,
+        requestStoragePermission: () => { window.__fsGranted = true; window.onFinderStoragePermission(true) },
+        listLocalDir: (rel, mode, q) => JSON.stringify(
+          !window.__fsGranted
+            ? { granted: false, rootName: '本机存储', path: '', parent: '', shortcuts: [], dirs: [], files: [] }
+            : rel === 'Download'
+              ? {
+                  granted: true, rootName: '本机存储', path: 'Download', parent: '',
+                  shortcuts: [{ path: '', name: '内部存储' }, { path: 'Download', name: '下载' }],
+                  dirs: [],
+                  files: [{ id: 'fs:Download/demo.md', relPath: 'Download/demo.md', name: 'demo.md', source: 'Download', size: 42, date: Date.now(), ext: 'md', isDir: false }]
+                }
+              : {
+                  granted: true, rootName: '本机存储', path: '', parent: '',
+                  shortcuts: [{ path: '', name: '内部存储' }, { path: 'Download', name: '下载' }],
+                  dirs: [{ id: 'fsdir:Download', relPath: 'Download', name: 'Download', date: Date.now(), count: 1, isDir: true }],
+                  files: []
+                }
+        ),
+        readLocalText: (rel) => JSON.stringify({ ok: true, text: '# 本机文档标题\\n\\n直接读取本机存储内容。', size: 42 }),
+        listMedia: () => JSON.stringify({ granted: false, buckets: [], items: [] }),
+        hasMediaPermission: () => false,
+        requestMediaPermission: () => {},
+      }
+    }""")
+    click("macMenu:insert")
+    click("insertDoc")
+    p.wait_for_selector("#finderDialog .finderChrome")
+    assert p.locator('#finderDialog [data-do="finder:system"]').count() == 0
+    click("finder:loc:fs:")
+    p.wait_for_selector('#finderDialog [data-do="finder:grantStorage"]')
+    click("finder:grantStorage")
+    p.wait_for_selector('#finderDialog [data-do="finder:openDir:Download"]')
+    click("finder:openDir:Download")
+    p.wait_for_selector("#finderDialog .finderPathBar")
+    assert "直接读取本机存储内容" in p.locator("#finderDialog .finderPreviewDoc").inner_text()
+    p.locator('#finderDialog [data-do="finder:confirm"]').click()
+    p.wait_for_selector("#mdInput")
+    assert "本机文档标题" in p.locator("#mdInput").input_value()
+    click("close")
+    p.evaluate("delete window.Yejian")
     click("tab:parts")
     for w,h in [(960,600),(820,1180),(390,810),(1280,752)]:
         p.set_viewport_size({"width":w,"height":h})

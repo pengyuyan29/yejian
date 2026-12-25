@@ -883,12 +883,17 @@ function change(fn, follow = false) {
 function showDialog(title, body, cls = '') {
   closeMenu()
   $('overlay').hidden = false
-  $('dialog').className = 'glass ' + cls
+  $('dialog').className = 'glass macWindow ' + cls
   $('dialog').innerHTML =
-    '<div class="heading">' +
+    '<div class="heading macChrome">' +
+    '<div class="trafficLights">' +
+    '<button type="button" class="tl tlRed" data-do="close" title="关闭" aria-label="关闭"></button>' +
+    '<i class="tl tlYellow"></i><i class="tl tlGreen"></i>' +
+    '</div>' +
+    '<div class="macWinTitle">' +
     title +
-    '<div class="spacer"></div>' +
-    mini('close', 'close', '关闭', 'dialogClose') +
+    '</div>' +
+    '<div class="macChromeTrail" aria-hidden="true"></div>' +
     '</div><div class="inside">' +
     body +
     '</div>'
