@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560">
+<defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#a891b7"/><stop offset="1" stop-color="#ffe2b1"/></linearGradient>
+<pattern id="t" width="64" height="120" patternUnits="userSpaceOnUse"><path d="M0 120 19 79H9L27 45H19L32 2 49 45H40L60 79H48L64 120Z" fill="#302d49"/></pattern></defs>
+<path fill="url(#s)" d="M0 0h1200v560H0z"/><circle cx="731" cy="202" r="100" fill="#fff3ce"/>
+<path d="M0 105L160 176 282 121 482 236 560 192 726 257 922 159 1081 191 1200 95V400H0Z" fill="#cf7969"/>
+<path d="M0 188L220 290 300 251 565 316 772 289 987 203 1200 191V420H0Z" fill="#955775"/>
+<path d="M0 322h1200v238H0z" fill="url(#s)"/>
+<path stroke="#fff6da" stroke-width="5" d="M644 330h150m-100 13h160m-190 23h108m-73 26h50m-14 32h49m-101 22h61"/>
+<path d="M0 190Q490 362 611 371L331 402 538 486 0 550ZM1200 188L830 340 1000 357 830 415 1200 477Z" fill="#4c4464"/>
+<path d="M0 337L638 560H0ZM1200 333L610 560H1200Z" fill="#302d49"/>
+<path d="M572 395h80l-20 13h-38zM611 390V322l-35 68Z" fill="#583b47"/>
+<path fill="none" stroke="#302d49" stroke-width="4" d="M440 91q15 0 24 12 10-14 27-13m40-20q9 0 16 8 7-10 17-8m-60 62q12 0 17 11 8-12 20-11"/>
+</svg>

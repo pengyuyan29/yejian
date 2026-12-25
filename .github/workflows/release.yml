@@ -1,0 +1,75 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: '本次版本更新说明'
+        required: false
+        default: '更新模板库、Markdown 排版与平板编辑体验。'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.YEJIAN_STORE_FILE_B64 }}
+          STORE_PASS: ${{ secrets.YEJIAN_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.YEJIAN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.YEJIAN_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::缺少签名 Secrets（YEJIAN_STORE_FILE_B64 / YEJIAN_STORE_PASSWORD / YEJIAN_KEY_ALIAS / YEJIAN_KEY_PASSWORD）。"
+            exit 1
+          fi
+
+      - name: Decode keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.YEJIAN_STORE_FILE_B64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "${RUNNER_TEMP}/yejian-release.jks"
+
+      - name: Build verified release APK
+        env:
+          YEJIAN_STORE_FILE: ${{ runner.temp }}/yejian-release.jks
+          YEJIAN_STORE_PASSWORD: ${{ secrets.YEJIAN_STORE_PASSWORD }}
+          YEJIAN_KEY_ALIAS: ${{ secrets.YEJIAN_KEY_ALIAS }}
+          YEJIAN_KEY_PASSWORD: ${{ secrets.YEJIAN_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Verify APK signature & stage release files
+        env:
+          NOTES: ${{ github.event.inputs.notes || '发布已签名 Release 版本。' }}
+        run: node scripts/android-release.mjs "$NOTES"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/github-release.mjs --ci
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/yejian-release.jks"

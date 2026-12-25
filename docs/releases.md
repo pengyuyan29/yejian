@@ -1,0 +1,49 @@
+# 发布模板、组件和应用
+
+在项目根目录操作。使用 Node.js 20+、Python 3.9+ 和 OpenSSH。发布命令里的 `yejian` 代表自己的 SSH 主机别名，也可用 `user@host` 并追加 `--key "私钥路径"`。服务器需有 Python 3、目录 `/var/www/yejian/releases` 的写入权限和 [Nginx 的 releases 路由](../server/nginx.conf)。首次连接先确认主机公钥指纹。
+
+## 更新模板与组件
+
+1. 在 [extra.json](../resources/extra.json) 中复制一个完整条目，修改唯一的 `id`、名称、分类、配色和示例文案。`sample` 的五项依次是文章标题、小标题、正文、引语、第二个小标题。`layout` 可选 0 至 4，`photo` 可用 coast.svg、hill.svg、dusk.svg。
+2. 用 `h2`、`p`、`blockquote`、`hr` 指定标题、正文、引用和分隔线的内联样式。相同样式会在组件面板合并。字号用 em，行高用倍数。包内只放排版数据，新增组件类型或交互需更新 APK。
+3. 要重新批量导入 [md-wechat](https://github.com/laogou717/md-wechat) 的 28 个主题，运行 `node scripts/import-themes.mjs`。导入脚本固定上游提交和文件摘要，重建 `catalog.js` 时保留许可。对应文案在 [samples.json](../resources/samples.json)。追加原创条目时可跳过导入。
+4. 在 [线上素材清单](https://editer.660304.xyz/releases/resources.json) 查看版本。选择比线上和本地更大的整数，以下以第 2 版为例。
+
+```powershell
+node scripts/resources.mjs 2
+python scripts/publish.py resources yejian
+```
+
+脚本校验格式和容量，将全量包和摘要写入 `dist/releases`。上传时先核对摘要并保存完整资源，再原子替换版本清单。上传中断后可重试第二条命令。修订已经发布的内容时，递增版本号再发。平板点「模板 → 刷新」即可加载，不用重新安装。
+
+## 插画系列
+
+从 0.4.1 起，素材包包含 [editions.js](../app/src/main/assets/editions.js) 中的系列清单。保留变量声明，后面的数组使用 JSON 格式。可热更新系列的颜色、标题、文案和顺序。各系列使用唯一的 motif 标识。使用已有图形时，按上方命令生成递增版本的资源包即可。新增插画图形和组件结构要同步修改 illustrations.js 和 art.js，重新发布应用。
+
+## 更新 Android 应用
+
+在 `app/build.gradle.kts` 递增 versionCode 并修改 versionName。应用发布签名已固化为独立永久密钥库，不再依赖构建环境的默认 `debug.keystore`：
+
+- 密钥库位置：`~/.yejian/signing/yejian-release.jks`（PKCS12，别名 `yejian`，有效期至 `2056-11-28`）
+- 签名配置：`~/.yejian/signing/keystore.properties`（也可在项目根目录放置 `keystore.properties` 或通过环境变量 `YEJIAN_STORE_FILE`、`YEJIAN_STORE_PASSWORD`、`YEJIAN_KEY_ALIAS`、`YEJIAN_KEY_PASSWORD` 指定）
+- 固化证书指纹（SHA-256）：`6b9cee56a1d9f32bdd3f44cba5701bcda595d253accc33c502c3ed6169c07177`
+- 构建 `release` 与执行打包脚本时会自动校验该证书指纹，防止误用其他签名导致已安装设备无法覆盖升级。请将 `~/.yejian/signing/` 下的密钥库与配置文件妥善离线备份，切勿提交到仓库或打入源码包。
+
+```powershell
+.\gradlew.bat :app:assembleRelease
+node scripts/android-release.mjs "填写本次更新内容"
+node scripts/github-release.mjs          # 发布到 GitHub Releases（附带 APK、SHA256SUMS.txt 与 android.json）
+python scripts/publish.py android yejian # 同步到自建 OTA 服务供平板应用内更新
+```
+
+检查 [GitHub Releases](https://github.com/pengyuyan29/yejian/releases) 与 [应用清单](https://editer.660304.xyz/releases/android.json) 的版本号和摘要。应用校验包名、版本号、签名和 SHA-256 后交给系统安装器。发布目录与 GitHub 仓库均可公开访问，素材和更新说明只填写可公开的内容。
+
+## GitHub Actions 自动化流程
+
+- **GitHub Pages 展示站**（`.github/workflows/pages.yml`）：推送到 `main` 分支并改动 `docs/` 时，自动将展示页部署至 <https://pengyuyan29.github.io/yejian/>。展示页自动拉取 GitHub Releases 最新版本与 APK 直链。
+- **持续集成 CI**（`.github/workflows/ci.yml`）：推送或提交 PR 时自动运行服务端单元测试、发布脚本语法检查以及 `:app:assembleDebug` 构建验证。
+- **云端自动签名发版**（`.github/workflows/release.yml`）：在仓库 `Settings → Secrets and variables → Actions` 配置以下 4 个 Secret 后，推送 `v*` 标签（如 `git tag v0.5.1 && git push origin v0.5.1`）或在 Actions 页面手动触发即可自动构建校验并发布 GitHub Release：
+  - `YEJIAN_STORE_FILE_B64`：`yejian-release.jks` 的 Base64 内容（PowerShell 可通过 `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.yejian\signing\yejian-release.jks"))` 生成）
+  - `YEJIAN_STORE_PASSWORD`：密钥库密码
+  - `YEJIAN_KEY_ALIAS`：`yejian`
+  - `YEJIAN_KEY_PASSWORD`：私钥密码

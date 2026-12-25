@@ -1,0 +1,360 @@
+'use strict'
+const $ = (id) => document.getElementById(id)
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  )
+const paths = {
+  update: 'M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5',
+  logo: 'M2 6l6 2v13l-6-2zm10 0 10-3v15l-10 3zm3 4 4-1m-4 5 3-1',
+  folder: 'M2 6a2 2 0 012-2h5l3 3h8a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2z',
+  add: 'M12 5v14M5 12h14',
+  undo: 'M9 5 3 11l6 6M3 11h11q7 0 7 8',
+  redo: 'm15 5 6 6-6 6m6-6H10q-7 0-7 8',
+  eye: 'M2 12Q12-4 22 12 12 28 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  send: 'm3 10 18-7-7 18-3-8zM11 13 21 3',
+  down: 'm6 9 6 6 6-6',
+  up: 'm6 15 6-6 6 6',
+  glass: 'M12 3C10 6 5 10 5 15a7 7 0 0014 0C19 10 14 6 12 3zM9 15q0 3 3 3',
+  close: 'm6 6 12 12M6 18 18 6',
+  check: 'm4 12 5 5 11-11',
+  title: 'M4 8V5h16v3M12 5v14m-4 0h8',
+  text: 'M4 5h16M4 10h16M4 15h16M4 20h10',
+  image: 'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M17 9a1.5 1.5 0 11-3 0 1.5 1.5 0 113 0',
+  quote: 'M5 13h5v6H3v-6q0-6 6-8M16 13h5v6h-7v-6q0-6 6-8',
+  line: 'M2 12h5m10 0h5M12 8l4 4-4 4-4-4z',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  style: 'M4 7h3m4 0h9M4 17h9m4 0h3M11 7a2 2 0 11-4 0 2 2 0 114 0M17 17a2 2 0 11-4 0 2 2 0 114 0',
+  copy: 'M9 9h12v12H9zM5 15H3V3h12v2',
+  del: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  left: 'M3 5h18M3 10h12M3 15h18M3 20h9',
+  center: 'M3 5h18M6 10h12M3 15h18M7 20h10',
+  right: 'M3 5h18M9 10h12M3 15h18M12 20h9',
+  bold: 'M7 4h7a4 4 0 010 8H7zm0 8h8a4 4 0 010 8H7z',
+  italic: 'M10 4h9M5 20h9M15 4 9 20',
+  under: 'M6 4v7a6 6 0 0012 0V4M4 21h16',
+  save: 'M6 17a5 5 0 010-10 7 7 0 0113 2 4 4 0 01-1 8M8 15l3 3 5-6',
+  minus: 'M5 12h14',
+  layers: 'M2 7l10-5 10 5-10 5zm0 5 10 5 10-5M2 17l10 5 10-5',
+  book: 'M3 4h7l2 2 2-2h7v16h-7l-2 1-2-1H3zM12 6v15',
+}
+const icon = (name) =>
+  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+  paths[name] +
+  '"/></svg>'
+const btn = (action, name, label, cls = '', hide = false) =>
+  '<button type="button" data-do="' +
+  action +
+  '" class="' +
+  cls +
+  '" aria-label="' +
+  esc(label) +
+  '" title="' +
+  esc(label) +
+  '">' +
+  (name ? icon(name) : '') +
+  (hide ? '' : '<span>' + esc(label) + '</span>') +
+  '</button>'
+const mini = (a, i, l, c = '') => btn(a, i, l, c + ' square', true)
+const colors = [
+  '#2d5b94',
+  '#278477',
+  '#bc6948',
+  '#946097',
+  '#c24f69',
+  '#263140',
+  '#1466d4',
+  '#03859e',
+  '#207053',
+  '#72852f',
+  '#b77913',
+  '#da5827',
+  '#bc283c',
+  '#ac397b',
+  '#6b49bc',
+  '#4643a2',
+  '#765346',
+  '#55697e',
+]
+const colorNames = [
+  '海蓝',
+  '松石',
+  '陶土',
+  '丁香',
+  '蔷薇',
+  '墨黑',
+  '钴蓝',
+  '湖蓝',
+  '竹青',
+  '橄榄',
+  '琥珀',
+  '橘红',
+  '朱砂',
+  '莓果',
+  '藤紫',
+  '靛青',
+  '咖啡',
+  '雾灰',
+]
+const categories = { title: '标题', text: '正文', image: '图片', quote: '引用', line: '分隔', grid: '布局' }
+const variants = {
+  title: ['序号标题', '左侧色条', '胶囊标题', '居中短线', '双线标题', '章节标记'],
+  text: ['普通正文', '首行缩进', '柔色底纹', '边框正文'],
+  image: ['通栏图片', '圆角图片', '相框图片'],
+  quote: ['引言卡片', '左线引用', '居中金句'],
+  line: ['菱形分隔', '渐隐横线', '圆点分隔', '结束标记'],
+  grid: ['左图右文', '左文右图', '双栏文字', '双图并排'],
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9)
+// 组件属性都是基本类型。历史记录复用图片字符串，避免每次编辑都复制整篇图片数据。
+const clone = (d) => ({ ...d, blocks: d.blocks.map((b) => ({ ...b })) })
+function block(kind, variant = 0, text) {
+  const title = kind === 'title',
+    grid = kind === 'grid'
+  return {
+    id: uid(),
+    kind,
+    variant,
+    text:
+      text ??
+      ({
+        title: '小节标题',
+        text: '在这里输入正文',
+        quote: '在这里写下一句话',
+        grid: '双击编辑文字或替换图片。',
+      }[kind] ||
+        ''),
+    other: grid && variant === 2 ? '右栏文字' : '',
+    src: 'coast.svg',
+    src2: 'coast.svg',
+    size: title ? 20 : grid ? 14 : 16,
+    space: 18,
+    leading: title ? 1.5 : 1.85,
+    spacing: 1,
+    align: (title && variant >= 2) || (kind === 'quote' && variant === 2) ? 'center' : 'left',
+    bold: title,
+    italic: false,
+    under: false,
+    number: '01',
+    color: '',
+    radius: kind === 'image' && variant === 1 ? 16 : 0,
+    width: 100,
+  }
+}
+const themes = [
+  [
+    '海岸来信',
+    '沿着海岸，走进蓝色夏天',
+    '#2d658a',
+    'coast.svg',
+    '去海边，等一阵风',
+    '清晨的海岸还没有醒来。沿着小径一直往前走，白色的灯塔从树梢后探出头，风穿过草坡，把海浪的声音送到脚边。',
+    '把时间交给潮汐，把脚步留给自己。',
+  ],
+  [
+    '山野手记',
+    '去山里，听一场清晨的雨',
+    '#387c68',
+    'hill.svg',
+    '薄雾翻过山脊',
+    '窗外的山色慢慢浮出来。背上行囊，穿过沾着水珠的草木，沿着溪水向林间深处走去。',
+    '山色有无中，日子缓缓过。',
+  ],
+  [
+    '暮色诗集',
+    '写在黄昏的信',
+    '#a45345',
+    'dusk.svg',
+    '在日落之前',
+    '橙红色的光映在水面上，一艘小船驶向远处。我们坐在岸边，等着第一盏灯亮起。',
+    '落日将余温留给了晚归的人。',
+  ],
+  [
+    '简白刊物',
+    '每周一读 · 留白的力量',
+    '#353d4c',
+    '',
+    '从一页纸开始',
+    '把这一周读过的几页书、走过的街道和想留下的句子，写进同一篇小小的周刊。',
+    '留出空白，才看得清生活的纹理。',
+  ],
+]
+function makeDoc(i) {
+  const d = { id: uid(), title: '', theme: colors[0], blocks: [], updated: Date.now() }
+  if (i === -1) {
+    d.blocks = [block('text', 0, '')]
+    return d
+  }
+  const [, title, c, src, h, p, q] = themes[i]
+  d.title = title
+  d.theme = c
+  const photo = block('image', i === 1 ? 1 : 0)
+  photo.src = src
+  d.blocks = [
+    ...(src ? [photo] : []),
+    block('title', [0, 1, 3, 4][i], h),
+    block('text', i === 3 ? 1 : 0, p),
+    block('quote', i % 3, q),
+    block('line', i),
+    Object.assign(block('title', i % 2, '留住这一刻'), { number: '02' }),
+    block('text', 0, '翻开相册，选一张喜欢的照片，为这一天留下自己的注脚。'),
+  ]
+  return d
+}
+function field(b, key, edit) {
+  const s = key === 'text' && b.runs?.length ? richText(b) : esc(b[key]).replace(/\n/g, '<br>')
+  return (
+    '<span style="display:block;min-width:0;overflow-wrap:anywhere"' +
+    (edit ? ' data-key="' + key + '" contenteditable="false" spellcheck="false"' : '') +
+    '>' +
+    s +
+    '</span>'
+  )
+}
+const hasPhoto = (b) => b.kind === 'image' || (b.kind === 'grid' && b.variant !== 2)
+function render(b, c, edit = false) {
+  if (b.art) return artRender(b, c, edit)
+  if (b.skin && bySkin.has(b.skin))
+    return skinRender(b, b.ownAccent ? bySkin.get(b.skin).primary : c, edit, bySkin.get(b.skin))
+  const v = b.variant,
+    k = b.kind,
+    a = b.color || (k === 'title' || k === 'quote' ? c : '#313944')
+  const t = field(b, 'text', edit),
+    soft = c + '12'
+  const img = (key) =>
+    '<img ' +
+    (edit ? 'data-image="' + key + '" ' : '') +
+    'style="display:block;width:100%;height:auto;border-radius:' +
+    b.radius +
+    'px" alt="" src="' +
+    esc(b[key]) +
+    '">'
+  let content = t,
+    extra = ''
+  if (k === 'title') {
+    if (!v)
+      content =
+        '<section style="display:inline-block;vertical-align:middle;font:italic bold 1.45em Georgia;color:' +
+        c +
+        ';margin-right:12px;border-bottom:3px solid ' +
+        c +
+        '55">' +
+        field(b, 'number', edit) +
+        '</section><section style="display:inline-block;vertical-align:middle;max-width:76%">' +
+        t +
+        '</section>'
+    if (v === 1) extra = 'border-left:5px solid ' + c + ';padding-left:13px'
+    if (v === 2)
+      content =
+        '<section style="display:inline-block;background:' +
+        c +
+        ';border-radius:40px;color:white;padding:5px 20px">' +
+        t +
+        '</section>'
+    if (v === 3)
+      content =
+        t + '<section style="width:38px;height:3px;background:' + c + ';margin:8px auto 0"></section>'
+    if (v === 4)
+      extra =
+        'border-block:1px solid ' +
+        c +
+        ';border-top:1px solid ' +
+        c +
+        ';border-bottom:1px solid ' +
+        c +
+        ';padding:7px 0'
+    if (v === 5)
+      content =
+        '<section style="font:italic 14px Georgia;letter-spacing:3px;color:' +
+        c +
+        '">CHAPTER ' +
+        esc(b.number) +
+        '</section>' +
+        t
+  }
+  if (k === 'text')
+    extra = [
+      '',
+      'text-indent:2em',
+      'background:' + soft + ';padding:16px;border-radius:10px',
+      'border:1px solid ' + c + '77;padding:16px',
+    ][v]
+  if (k === 'quote') {
+    extra = [
+      'background:' + soft + ';border-radius:12px;padding:16px 20px',
+      'border-left:3px solid ' + c + ';padding:6px 15px',
+      'padding:6px 12px',
+    ][v]
+    if (!v) content = '<section style="font:bold 40px/30px Georgia;color:' + c + '">“</section>' + t
+    if (v === 2) content = '「' + t + '」'
+  }
+  if (k === 'image') {
+    extra = 'width:' + b.width + '%;margin:auto;' + (v === 2 ? 'border:1px solid #cbd5de;padding:8px' : '')
+    content = img('src')
+  }
+  if (k === 'grid') {
+    const items = [
+      [img('src'), t],
+      [t, img('src')],
+      [t, field(b, 'other', edit)],
+      [img('src'), img('src2')],
+    ][v]
+    content = items
+      .map(
+        (item, i) =>
+          '<section style="display:inline-block;vertical-align:middle;width:48%;margin-right:' +
+          (i ? 0 : 4) +
+          '%">' +
+          item +
+          '</section>',
+      )
+      .join('')
+    extra = 'letter-spacing:0'
+  }
+  if (k === 'line') {
+    extra = 'color:' + c + ';text-align:center;letter-spacing:4px;font:14px Georgia'
+    const line =
+      '<span style="display:inline-block;vertical-align:middle;width:27%;height:1px;background:' +
+      c +
+      '66"></span>'
+    content = [
+      line + '　✦　' + line,
+      '<section style="height:1px;background:linear-gradient(90deg,transparent,' +
+        c +
+        ',transparent)"></section>',
+      '●　●　●',
+      line + '　END　' + line,
+    ][v]
+  }
+  return (
+    '<section style="box-sizing:border-box;font-size:' +
+    b.size +
+    'px;line-height:' +
+    b.leading +
+    ';letter-spacing:' +
+    b.spacing +
+    'px;color:' +
+    a +
+    ';text-align:' +
+    b.align +
+    ';font-weight:' +
+    (b.bold ? 700 : 400) +
+    ';font-style:' +
+    (b.italic ? 'italic' : 'normal') +
+    ';text-decoration:' +
+    (b.under ? 'underline' : 'none') +
+    ';' +
+    extra +
+    '">' +
+    content +
+    '</section>'
+  )
+}
+function output(doc) {
+  const html = doc.blocks
+    .map((b) => '<section style="padding:0 0 ' + b.space + 'px">' + render(b, doc.theme) + '</section>')
+    .join('')
+  const t = bySkin.get(doc.skin)
+  return t ? '<section style="' + paperSkin(t) + 'padding:12px">' + html + '</section>' : html
+}

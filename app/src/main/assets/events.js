@@ -1,0 +1,359 @@
+'use strict'
+async function act(action, eventCover) {
+  const [key, val] = action.split(':'),
+    b = current(),
+    v = Number(val)
+  switch (key) {
+    case 'left':
+    case 'right':
+      hideTools()
+      document.body.classList.add(key)
+      break
+    case 'undo':
+      step(historyStack, future)
+      break
+    case 'redo':
+      step(future, historyStack)
+      break
+    case 'new':
+      openDoc(makeDoc(-1), true)
+      selectTitle()
+      break
+    case 'tab':
+      tab = val
+      drawLibrary()
+      break
+    case 'paragraph':
+    case 'appendText':
+      addParagraph(key === 'appendText')
+      break
+    case 'markdown':
+      showMarkdown()
+      break
+    case 'mdFile':
+      $('markdownFile').value = ''
+      $('markdownFile').click()
+      break
+    case 'mdExample':
+      $('mdInput').value =
+        '# 校园里的春天\n\n## 去操场寻找春色\n\n今天的自然课从一张 **观察清单** 开始。\n\n- 记录一种新芽\n- 画下叶子的形状\n\n> 从一片叶子开始，认识整个春天。\n\n---\n\n## 分享观察笔记\n\n周五下午，我们在图书馆见。'
+      previewMarkdown()
+      break
+    case 'mdPlain':
+      pastePlain()
+      break
+    case 'mdInsert':
+    case 'mdNew':
+      applyMarkdown(key === 'mdNew')
+      break
+    case 'more':
+      if (innerWidth < 960) document.body.classList.add('left')
+      tab = 'parts'
+      drawLibrary()
+      notify('选择样式，插入到当前组件下方')
+      break
+    case 'cat':
+      category = val
+      drawLibrary()
+      break
+    case 'add':
+      if (category === 'image') return pick('src', v)
+      change(() => {
+        const n = block(category, v)
+        n.number = String(
+          doc.blocks.slice(0, index + 1).filter((x) => x.kind === 'title').length + 1,
+        ).padStart(2, '0')
+        doc.blocks.splice(++index, 0, n)
+      }, true)
+      hideTools()
+      break
+    case 'market':
+      shopKind = b.art && eventCover.closest('#panel') ? b.kind : category
+      shopSeries = 'all'
+      market()
+      break
+    case 'artKind':
+      shopKind = val
+      market()
+      break
+    case 'artSeries':
+      shopSeries = val
+      market()
+      break
+    case 'piece':
+    case 'swapPiece':
+      usePiece(val, key === 'swapPiece')
+      break
+    case 'variant':
+      if (b.kind === 'grid' && b.variant !== v && (b.variant === 2 || b.variant === 3 || v >= 2)) {
+        return showDialog(
+          '更换布局',
+          '<p>切换布局会隐藏当前样式不显示的图片或文字，切回原样式可以恢复。</p>' +
+            btn('layout:' + v, '', '切换布局', 'primary wide'),
+        )
+      }
+      change(() => {
+        delete b.skin
+        delete b.art
+        b.variant = v
+        b.align = block(b.kind, v).align
+        if (b.kind === 'image') b.radius = v === 1 ? 16 : 0
+      })
+      break
+    case 'layout':
+      closeDialog()
+      change(() => {
+        delete b.art
+        b.variant = v
+        if (!b.other) b.other = '右栏文字'
+        if (!b.text) b.text = '编辑文字'
+      })
+      break
+    case 'replace':
+      pick(val)
+      break
+    case 'toggle':
+      change(() => (b[val] = !b[val]))
+      break
+    case 'align':
+      change(() => (b.align = val))
+      break
+    case 'themeColor':
+      change(() => {
+        doc.theme = val
+        for (const b of doc.blocks) b.ownAccent = false
+      })
+      break
+    case 'refresh':
+      if (window.Yejian?.refreshPack) Yejian.refreshPack(packVersion)
+      else notify('请在安卓应用内刷新模板')
+      break
+    case 'filter':
+      group = val
+      drawLibrary()
+      break
+    case 'inspect':
+      inspectTemplate(val)
+      break
+    case 'apply':
+    case 'create':
+      useTemplate(val, key === 'create')
+      break
+    case 'credits':
+      showDialog(
+        '主题来源与许可',
+        '<p>基于 md-wechat 主题库适配 · 28 套主题</p><pre style="white-space:pre-wrap;user-select:text">' +
+          esc(themeLicense) +
+          '</pre>',
+      )
+      break
+    case 'update':
+      if (!window.Yejian?.updates) return notify('请在安卓应用内检查更新')
+      flushDraft()
+      window.Yejian.updates()
+      break
+    case 'skin':
+      change(() => {
+        skinBlock(b, bySkin.get(val))
+        b.ownAccent = true
+      })
+      break
+    case 'insertSkin':
+      change(() => {
+        const n = skinBlock(block(category), bySkin.get(val))
+        n.ownAccent = true
+        doc.blocks.splice(++index, 0, n)
+      }, true)
+      hideTools()
+      break
+
+    case 'up':
+    case 'down': {
+      const to = index + (key === 'up' ? -1 : 1)
+      if (!doc.blocks[to]) return notify(key === 'up' ? '已是第一个组件' : '已是最后一个组件')
+      change(() => {
+        doc.blocks.splice(index, 1)
+        doc.blocks.splice(to, 0, b)
+        index = to
+      }, true)
+      break
+    }
+    case 'copy':
+      change(() => doc.blocks.splice(++index, 0, { ...b, id: uid() }), true)
+      break
+    case 'del':
+      change(() => {
+        doc.blocks.splice(index, 1)
+        if (!doc.blocks.length) doc.blocks = [block('text', 0, '')]
+        index = Math.min(index, doc.blocks.length - 1)
+      }, true)
+      break
+    case 'preview':
+      showDialog(
+        '手机预览',
+        '<div class="preview"><h2>' + esc(doc.title || '未命名文章') + '</h2>' + output(doc) + '</div>',
+        'reader',
+      )
+      break
+    case 'docs':
+      await docs()
+      break
+    case 'open':
+      openDoc(await request(dbStore().get(val)))
+      break
+    case 'remove':
+      showDialog(
+        '删除这篇本地文章？',
+        '<p>文章和其中的图片将从本机移除。</p>' +
+          btn('erase:' + val, 'del', '确认删除', 'wide danger bubble'),
+      )
+      break
+    case 'erase':
+      if (dirty) flushDraft()
+      await request(dbStore('readwrite').delete(val))
+      if (doc.id === val) {
+        const first = (await request(dbStore().getAll()))[0]
+        openDoc(first || makeDoc(-1), !first)
+      }
+      await docs()
+      break
+    case 'sync':
+      syncDialog()
+      break
+    case 'connect':
+      connectionDialog()
+      break
+    case 'checkDraft':
+      connectDraft('check')
+      break
+    case 'unpair':
+      connectDraft('clear')
+      break
+    case 'cover':
+      selectCover(eventCover)
+      break
+    case 'pickCover':
+      $('coverFile').value = ''
+      $('coverFile').click()
+      break
+    case 'sendDraft':
+      await sendDraft()
+      break
+    case 'legacy':
+      await sync()
+      break
+    case 'close':
+      closeDialog()
+      break
+    case 'appearance':
+      appearance()
+      break
+    case 'reset':
+      localStorage.removeItem('blur')
+      localStorage.removeItem('opacity')
+      applyGlass()
+      appearance()
+      break
+  }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-do]')
+  if (el) act(el.dataset.do, el).catch(() => notify('操作失败，请检查本地存储'))
+  if (e.target === $('overlay')) closeDialog()
+  if (e.target === $('veil')) hideTools()
+  handlePaperTap(e)
+})
+$('paper').addEventListener('focusin', (e) => {
+  const item = e.target.closest('.block')
+  if (item) select(Number(item.dataset.index))
+})
+$('paper').addEventListener('focusout', () => {
+  typing = ''
+  const field = $('paper').querySelector('[contenteditable=true]')
+  if (field) field.contentEditable = 'false'
+  if (dirty) flushDraft()
+})
+$('paper').addEventListener('paste', (e) => {
+  e.preventDefault()
+  const text = e.clipboardData.getData('text/plain')
+  if (!pasteMarkdown(e, text)) document.execCommand('insertText', false, text)
+})
+$('paper').addEventListener('drop', (e) => e.preventDefault())
+$('paper').addEventListener('beforeinput', (e) => {
+  if (
+    e.inputType === 'insertParagraph' ||
+    (e.target.dataset.key === 'title' && e.inputType === 'insertLineBreak')
+  )
+    newParagraph(e)
+})
+$('paper').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') newParagraph(e)
+})
+$('paper').addEventListener('input', (e) => {
+  const el = e.target,
+    key = el.dataset.key
+  if (!key) return
+  if (typing !== el) {
+    remember()
+    typing = el
+  }
+  const value = el.innerText.replace(/\r/g, '').replace(/\n$/, '')
+  if (key === 'title') doc.title = value.replace(/\n/g, ' ')
+  else {
+    const b = doc.blocks[Number(el.closest('.block').dataset.index)]
+    if (key === 'text') reviseText(b, value)
+    else b[key] = value
+  }
+  save()
+})
+document.addEventListener('input', (e) => {
+  const el = e.target,
+    k = el.dataset.range
+  if (!k) return
+  const val = Number(el.value)
+  el.nextElementSibling.textContent = val
+  if (k === 'opacity' || k === 'blur') {
+    localStorage[k] = val
+    applyGlass()
+    return
+  }
+  if (typing !== el) {
+    remember()
+    typing = el
+  }
+  current()[k] = val
+  drawPaper()
+  save()
+})
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.range) typing = ''
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') goBack()
+  if (e.target.matches('input,textarea,select') || !$('overlay').hidden) return
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key === 's') {
+      e.preventDefault()
+      flushDraft()
+    }
+    if (e.key === 'z' || e.key === 'y') {
+      e.preventDefault()
+      act(e.shiftKey || e.key === 'y' ? 'redo' : 'undo')
+    }
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && dirty) flushDraft()
+})
+async function start() {
+  applyGlass()
+  drawHeader()
+  const open = indexedDB.open('yejian', 1)
+  open.onupgradeneeded = () => open.result.createObjectStore('docs', { keyPath: 'id' })
+  db = await request(open)
+  const last = localStorage.active && (await request(dbStore().get(localStorage.active)))
+  const d = last || (await request(dbStore().getAll()))[0]
+  openDoc(d || makeDoc(0), !d)
+  window.Yejian?.autoUpdate?.(packVersion)
+}
+start().catch(() => notify('无法打开本地文章库，请检查存储空间'))

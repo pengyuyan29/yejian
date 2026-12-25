@@ -1,0 +1,25 @@
+[Unit]
+Description=Yejian personal draft service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=yejian
+StateDirectoryMode=0700
+WorkingDirectory=/opt/yejian
+Environment=DATA_DIR=/var/lib/yejian
+EnvironmentFile=-/etc/yejian/sync.env
+ExecStart=/usr/bin/node /opt/yejian/main.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

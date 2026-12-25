@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; frame-src 'none'"
+    />
+    <title>页间</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="glass" id="bar"></header>
+    <main>
+      <aside class="glass" id="library"></aside>
+      <div id="stage"><article id="paper"></article></div>
+      <aside class="glass" id="panel"></aside>
+    </main>
+    <div id="veil"></div>
+    <div id="overlay" hidden><section class="glass" id="dialog"></section></div>
+    <input type="file" id="file" accept="image/*" hidden />
+    <div id="toast" role="status"></div>
+    <input id="markdownFile" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden />
+    <script src="marked.js"></script>
+    <script src="design.js"></script>
+    <script src="app.js"></script>
+    <input type="file" id="coverFile" accept="image/*" hidden />
+    <script src="draft.js"></script>
+    <script src="catalog.js"></script>
+    <script src="editions.js"></script>
+<script src="illustrations.js"></script>
+<script src="art.js"></script>
+<script src="library.js"></script>
+    <script src="hot.js"></script>
+    <script src="touch.js"></script>
+    <script src="markdown.js"></script>
+    <script src="events.js"></script>
+  </body>
+</html>

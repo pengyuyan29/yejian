@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>页间 Yejian · Android 平板公众号图文编辑器</title>
+    <meta
+      name="description"
+      content="页间是一款面向 Android 平板的离线公众号图文编辑器：横屏三栏液态玻璃工作台、Markdown 一键自动排版、8 大原创插画系列与个人订阅号草稿箱直连同步。"
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/components.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到正文内容</a>
+
+    <header class="masthead">
+      <div class="container masthead-bar">
+        <a class="brand-lockup" href="#top" aria-label="页间首页">
+          <img class="brand-mark" src="./favicon.svg" alt="" width="34" height="34" />
+          <span class="brand-name">页间</span>
+          <span class="brand-issue">Android Tablet · MIT</span>
+        </a>
+
+        <nav class="nav-links" aria-label="主导航">
+          <a href="#workspace">编辑界面</a>
+          <a href="#markdown">Markdown 排版</a>
+          <a href="#editions">插画组件馆</a>
+          <a href="#download">下载与发布</a>
+        </nav>
+
+        <a class="nav-cta" href="#download" data-release-link>
+          <span>获取 APK</span>
+          <span class="mono" data-version-badge>v0.5.0</span>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- 首屏：非对称刊物封面与倾斜平板工作台 -->
+      <section class="hero" id="top">
+        <div class="container">
+          <div class="hero-edition-line hero-stagger" data-step="1">
+            <span>YEJIAN STUDIO · 公众号平板排版刊</span>
+            <span class="mono">ANDROID 8.0+ · LOCAL-FIRST · OFFLINE INDEXEDDB</span>
+          </div>
+
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <p class="hero-kicker hero-stagger" data-step="2">为平板大屏而写的公众号编辑器</p>
+              <h1 class="hero-title hero-stagger" data-step="2">
+                页间
+                <span class="hero-title-latin">Yejian Tablet Editorial</span>
+              </h1>
+              <p class="hero-lead hero-stagger" data-step="3">
+                在 Android 平板上本机完成微信公众号图文排版：左栏选组件与模板，中栏直接双击编辑文字与换图，右栏细调字号、行距与 18 色全文配色。所有稿件离线存于本地，定稿后直连微信草稿箱。
+              </p>
+
+              <div class="hero-actions hero-stagger" data-step="4">
+                <a class="btn-primary" href="#download" data-apk-download>
+                  <span>下载安装包</span>
+                  <span class="mono" data-version-badge>v0.5.0</span>
+                </a>
+                <a
+                  class="btn-secondary"
+                  href="https://github.com/pengyuyan29/yejian"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  查看 GitHub 源码
+                </a>
+              </div>
+
+              <dl class="hero-meta hero-stagger" data-step="5">
+                <div class="meta-cell">
+                  <dt>原创插画体系</dt>
+                  <dd>8 系列 · 64 组件</dd>
+                </div>
+                <div class="meta-cell">
+                  <dt>排版方式</dt>
+                  <dd>画布直编 + MD 转换</dd>
+                </div>
+                <div class="meta-cell">
+                  <dt>同步与隐私</dt>
+                  <dd>Keystore 加密直连</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="hero-stage hero-stagger" data-step="4">
+              <div class="tablet-frame">
+                <img
+                  src="./pad.png"
+                  alt="页间 Android 平板横屏三栏图文编辑界面，展示海岸来信示例文章、左侧组件面板与右侧样式调节栏"
+                  width="1920"
+                  height="1200"
+                  data-zoom-src="./pad.png"
+                  data-zoom-caption="横屏三栏工作台：左选组件、中改图文、右调版式；窄于 960px 时自动收进底部工具条"
+                />
+              </div>
+              <aside class="hero-floating-note" aria-label="界面亮点说明">
+                <strong>雾蓝液态玻璃工作台</strong>
+                <p>顶部水滴图标可即时调节玻璃不透明度与模糊强度，外接键盘完整支持 Ctrl+Z / Ctrl+Y / Ctrl+S。</p>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 01 真实界面图集 -->
+      <section class="editorial-section" id="workspace">
+        <div class="container">
+          <div class="section-header reveal">
+            <span class="section-index" aria-hidden="true">01</span>
+            <h2 class="section-title">所见即所得的三栏画布</h2>
+            <p class="section-desc">
+              围绕真实写作与修稿节奏设计：点击选中、双击正文原地唤起键盘、双击照片从相册换图，不用在嵌套菜单里找按钮。
+            </p>
+          </div>
+
+          <div class="showcase-layout reveal">
+            <div class="showcase-list" role="tablist" aria-label="页间界面功能切换">
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="true"
+                data-shot="./pad.png"
+                data-caption="横屏三栏编辑：组件库、即时画布与字号/行距/字距/段后距滑块同屏联动。"
+              >
+                <span class="showcase-tab-num">01</span>
+                <span>
+                  <strong>横屏三栏排版</strong>
+                  <span>选组件、改文字、调色阶一屏完成，窄屏自动收纳进底部工具栏。</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
+                data-shot="./templates.png"
+                data-caption="模板库支持套用到当前文章（保留已有文字与图片直接换肤）或一键新建文章，并可热更新素材包。"
+              >
+                <span class="showcase-tab-num">02</span>
+                <span>
+                  <strong>全篇换肤与素材热更新</strong>
+                  <span>内置 28 套改编主题与多套原创模板，点「刷新」无需重装 APK 即可加载新素材。</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
+                data-shot="./articles.png"
+                data-caption="文章库以图文卡片展示封面、正文摘要与修改时间，支持按标题和正文实时检索，离线存于 IndexedDB。"
+              >
+                <span class="showcase-tab-num">03</span>
+                <span>
+                  <strong>离线文章库与卡片检索</strong>
+                  <span>封面、摘要与时间戳一目了然，全文搜索标题与正文，本地断网照常写作。</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
+                data-shot="./glass.png"
+                data-caption="点击顶部水滴图标可自定义玻璃透明度与模糊度，并可随时检查应用更新与主题许可。"
+              >
+                <span class="showcase-tab-num">04</span>
+                <span>
+                  <strong>可调玻璃质感与手机预览</strong>
+                  <span>自由设定界面通透度，一键切换手机宽度预览公众号实际阅读观感。</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
+                data-shot="./connection.png"
+                data-caption="填写自建同步服务的平板连接码后，用 Android Keystore 加密保存；一键上传图片并生成微信官方草稿。"
+              >
+                <span class="showcase-tab-num">05</span>
+                <span>
+                  <strong>官方接口直连微信草稿箱</strong>
+                  <span>连接码经 Android Keystore 加密存储，无需打开微信网页即可生成草稿并返回草稿编号。</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="showcase-viewport">
+              <div class="showcase-screen-wrap">
+                <img
+                  id="showcase-image"
+                  src="./pad.png"
+                  alt="页间平板界面实景预览"
+                  width="1920"
+                  height="1200"
+                  data-zoom-src="./pad.png"
+                  data-zoom-caption="横屏三栏编辑：组件库、即时画布与字号/行距/字距/段后距滑块同屏联动。"
+                />
+              </div>
+              <div class="showcase-caption">
+                <p id="showcase-caption-text">
+                  横屏三栏编辑：组件库、即时画布与字号/行距/字距/段后距滑块同屏联动。
+                </p>
+                <button type="button" class="zoom-btn" id="showcase-zoom-btn">查看大图</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 Markdown 离线自动排版 -->
+      <section class="editorial-section" id="markdown">
+        <div class="container">
+          <div class="section-header reveal">
+            <span class="section-index" aria-hidden="true">02</span>
+            <h2 class="section-title">Markdown 落纸即成篇</h2>
+            <p class="section-desc">
+              从 0.5.0 起完整支持本机 Markdown 解析。打开 .md 文件、粘贴原文或选中旧段落，一键转成可继续双击细调的独立组件。
+            </p>
+          </div>
+
+          <div class="markdown-spread reveal">
+            <div class="markdown-visuals">
+              <div class="md-primary-shot">
+                <img
+                  src="./markdown.png"
+                  alt="页间 Markdown 自动排版弹窗，左侧源码编辑区与右侧实时插画排版预览对照"
+                  loading="lazy"
+                  width="1600"
+                  height="1000"
+                  data-zoom-src="./markdown.png"
+                  data-zoom-caption="Markdown 自动排版：实时对照清爽、杂志或 8 大插画系列渲染效果"
+                />
+              </div>
+              <div class="md-inset-shot">
+                <img
+                  src="./md-tablet.png"
+                  alt="Markdown 转换后的组件直接落入页间平板画布，可继续单独调节配色与版式"
+                  loading="lazy"
+                  width="1600"
+                  height="1000"
+                  data-zoom-src="./md-tablet.png"
+                  data-zoom-caption="落入画布后每个标题、正文、引语、列表与分隔线皆为独立可编辑组件"
+                />
+              </div>
+            </div>
+
+            <div class="editorial-notes">
+              <blockquote class="pull-quote">
+                「不是把 Markdown 硬贴成一整坨不可改的 HTML，而是拆成每一块都能独立拖动、换装的排版组件。」
+              </blockquote>
+
+              <ul class="feature-ledger">
+                <li>
+                  <strong>多入口导入</strong>
+                  <span>支持读取 UTF-8 编码的 <code>.md</code> / <code>.markdown</code> / <code>.txt</code>，向正文粘贴 Markdown 标记也会自动弹出预览。</span>
+                </li>
+                <li>
+                  <strong>多风格套版</strong>
+                  <span>转换时可直接挑选清爽、杂志或任意插画系列，支持「插入本文」或「新建文章」，也支持单段原地重排。</span>
+                </li>
+                <li>
+                  <strong>本机零上传</strong>
+                  <span>内置 Marked 15.0.12 引擎完全在设备端解析；表格按行排版，外部图片保留为文字占位方便替换为本机照片。</span>
+                </li>
+                <li>
+                  <strong>正文体验增强</strong>
+                  <span>正文回车从光标处拆出下一段，外接键盘 Shift+Enter 仅段内换行；全文配色扩展至 18 种精选色阶。</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03 八大插画系列互动标本馆 -->
+      <section class="editorial-section" id="editions">
+        <div class="container">
+          <div class="section-header reveal">
+            <span class="section-index" aria-hidden="true">03</span>
+            <h2 class="section-title">八大原创插画组件馆</h2>
+            <p class="section-desc">
+              8 套完整视觉系列、64 款原创矢量插画组件与 8 套整篇模板。点击下方系列标签，即时预览页间内置的真实配色与刊物标本。
+            </p>
+          </div>
+
+          <div class="specimen-desk reveal">
+            <div>
+              <div class="edition-pills" id="edition-pills" role="group" aria-label="选择插画系列"></div>
+
+              <article class="specimen-card" aria-live="polite">
+                <span class="specimen-label" id="spec-label">SPRING NOTES</span>
+                <h3 class="specimen-title" id="spec-title">花开正当时</h3>
+                <p class="specimen-subject" id="spec-subject">校园的第一朵花</p>
+                <p class="specimen-body" id="spec-body">
+                  沿着教学楼前的小径，春风把一树花香送进了教室。
+                </p>
+                <blockquote class="specimen-quote" id="spec-quote">
+                  把春天夹进书页，等下一次翻开。
+                </blockquote>
+                <div class="specimen-swatches">
+                  <span class="swatch-chip">
+                    <i id="swatch-ink" style="background: #bd466a"></i>
+                    <span>主墨色 <span id="swatch-ink-hex">#BD466A</span></span>
+                  </span>
+                  <span class="swatch-chip">
+                    <i id="swatch-accent" style="background: #ffbf5c"></i>
+                    <span>点缀色 <span id="swatch-accent-hex">#FFBF5C</span></span>
+                  </span>
+                  <span>同步微信时自动转 JPEG 去重上传</span>
+                </div>
+              </article>
+            </div>
+
+            <div class="art-gallery-stack">
+              <figure class="art-shot">
+                <img
+                  src="./art-shop.png"
+                  alt="页间插画组件馆，按类型与 8 大系列筛选主题标题组件"
+                  loading="lazy"
+                  width="1600"
+                  height="1000"
+                  data-zoom-src="./art-shop.png"
+                  data-zoom-caption="插画组件馆：按标题、正文、图片、引用、分隔、布局与 8 大系列组合筛选，一键插入或替换"
+                />
+                <figcaption>
+                  <span>插画组件馆 · 标题系列总览</span>
+                  <span class="mono">64 COMPONENTS</span>
+                </figcaption>
+              </figure>
+
+              <div class="art-sub-row">
+                <figure class="art-shot">
+                  <img
+                    src="./art-dividers.png"
+                    alt="插画分隔线与装饰元素样式面板"
+                    loading="lazy"
+                    width="1600"
+                    height="1000"
+                    data-zoom-src="./art-dividers.png"
+                    data-zoom-caption="配套分隔线与装饰细节，双击可改编号与小标签"
+                  />
+                  <figcaption>
+                    <span>插画分隔线</span>
+                    <span class="mono">DIVIDERS</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="art-shot">
+                  <img
+                    src="./art-pad.png"
+                    alt="套用完整插画模板后的平板文章编辑效果"
+                    loading="lazy"
+                    width="1600"
+                    height="1000"
+                    data-zoom-src="./art-pad.png"
+                    data-zoom-caption="整篇套用插画模板后的平板画布效果"
+                  />
+                  <figcaption>
+                    <span>整篇插画模板</span>
+                    <span class="mono">TEMPLATES</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 下载、永久签名与发布流程 -->
+      <section class="editorial-section" id="download">
+        <div class="container">
+          <div class="section-header reveal">
+            <span class="section-index" aria-hidden="true">04</span>
+            <h2 class="section-title">获取应用与自建发布链</h2>
+            <p class="section-desc">
+              应用采用固化永久发布签名，覆盖安装保留本机文章与连接配置。所有发布产物均经签名与 SHA-256 双重校验。
+            </p>
+          </div>
+
+          <div class="release-grid reveal">
+            <div class="release-panel">
+              <div class="release-badge-row">
+                <span class="status-pill">
+                  <span class="status-dot" aria-hidden="true"></span>
+                  <span id="release-status">正在同步最新版本信息…</span>
+                </span>
+                <span class="mono" style="font-size: 0.78rem; color: var(--color-muted)" id="release-date">
+                  Android 8.0+ · Release
+                </span>
+              </div>
+
+              <h3 id="release-heading">页间 v0.5.0</h3>
+              <p class="release-notes" id="release-notes-text">
+                新增本机 Markdown 自动排版与 18 色全文配色，固化永久发布签名密钥库，支持从旧版直接覆盖升级保留本地文章。
+              </p>
+
+              <div class="release-actions">
+                <a class="btn-primary" id="primary-apk-btn" href="https://github.com/pengyuyan29/yejian/releases/latest">
+                  下载最新签名 APK
+                </a>
+                <a
+                  class="btn-secondary"
+                  href="https://github.com/pengyuyan29/yejian/releases"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  全部历史版本
+                </a>
+              </div>
+
+              <div class="fingerprint-box">
+                <div class="fingerprint-head">
+                  <span>永久发布证书指纹（SHA-256 · 有效期至 2056-11-28）</span>
+                  <button type="button" class="copy-btn" id="copy-sha-btn">复制指纹</button>
+                </div>
+                <code class="fingerprint-code" id="pinned-sha"
+                  >6b9cee56a1d9f32bdd3f44cba5701bcda595d253accc33c502c3ed6169c07177</code
+                >
+              </div>
+            </div>
+
+            <div class="arch-steps">
+              <div class="arch-item">
+                <h4><span>01</span>永久签名构建与本地校验</h4>
+                <p>
+                  Gradle 读取独立密钥库并在 <code>verifyReleaseSigning</code> 阶段核验 SHA-256 指纹；打包脚本再以 <code>apksigner.jar</code> 复核 APK 实际签名。
+                </p>
+                <pre class="arch-code">.\gradlew.bat :app:assembleRelease
+node scripts/android-release.mjs "本次更新说明"</pre>
+              </div>
+
+              <div class="arch-item">
+                <h4><span>02</span>双通道发布：GitHub Releases + 应用内 OTA</h4>
+                <p>
+                  可同步推送至 GitHub Releases 供公开下载，也可推送到自建 HTTPS 目录让平板端「检查更新」自动校验并安装，模板素材包独立热更新。
+                </p>
+                <pre class="arch-code">node scripts/github-release.mjs
+python scripts/publish.py android yejian</pre>
+              </div>
+
+              <div class="arch-item">
+                <h4><span>03</span>自建个人订阅号同步服务</h4>
+                <p>
+                  服务端仅依赖 Node.js 20+ 与 Nginx HTTPS，微信 AppSecret 留存于服务器 <code>/etc/yejian/sync.env</code>，平板仅保存加密连接码。
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      <div class="container">
+        <div class="colophon-grid">
+          <div>
+            <h3>页间 · Yejian</h3>
+            <p>
+              开源 Android 平板公众号图文编辑器。应用代码与原创插图采用 MIT 许可；扩展主题改编自 md-wechat（MIT）；Markdown 解析基于 Marked 15.0.12（MIT）。
+            </p>
+          </div>
+          <div>
+            <h3>项目文档</h3>
+            <ul>
+              <li>
+                <a href="https://github.com/pengyuyan29/yejian#readme" target="_blank" rel="noopener noreferrer"
+                  >使用说明与架构概览</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/pengyuyan29/yejian/blob/main/docs/releases.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >应用与素材发布指南</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/pengyuyan29/yejian/blob/main/server/README.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >公众号同步服务端部署</a
+                >
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>链接</h3>
+            <ul>
+              <li>
+                <a href="https://github.com/pengyuyan29/yejian" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+              </li>
+              <li>
+                <a href="https://github.com/pengyuyan29/yejian/releases" target="_blank" rel="noopener noreferrer"
+                  >GitHub Releases</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/pengyuyan29/yejian/blob/main/LICENSE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >MIT License</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="colophon-bottom">
+          <span>Yejian Tablet Editorial · studio.yejian.pad</span>
+          <span class="mono">Built for Android 8.0+ Tablets</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- 全屏灯箱 -->
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="界面大图预览" hidden>
+      <div class="lightbox-inner">
+        <img id="lightbox-img" src="" alt="" />
+        <div class="lightbox-bar">
+          <span id="lightbox-caption"></span>
+          <button type="button" class="lightbox-close" id="lightbox-close">关闭 (ESC)</button>
+        </div>
+      </div>
+    </div>
+
+    <span class="sr-only" id="live-announcer" aria-live="polite"></span>
+    <script type="module" src="./scripts/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,438 @@
+'use strict'
+let db,
+  doc,
+  index = 1,
+  category = 'title',
+  tab = 'parts',
+  historyStack = [],
+  future = [],
+  typing = '',
+  timer,
+  photoTarget,
+  toastId
+const current = () => doc.blocks[index]
+const range = (key, l, v, min, max, step = 1, unit = '') =>
+  '<label class="row"><span>' +
+  l +
+  '</span><input type="range" data-range="' +
+  key +
+  '" min="' +
+  min +
+  '" max="' +
+  max +
+  '" step="' +
+  step +
+  '" value="' +
+  v +
+  '"><output>' +
+  v +
+  unit +
+  '</output></label>'
+function notify(s) {
+  $('toast').textContent = s
+  $('toast').classList.add('show')
+  clearTimeout(toastId)
+  toastId = setTimeout(() => $('toast').classList.remove('show'), 2600)
+}
+function request(r) {
+  return new Promise((ok, no) => {
+    r.onsuccess = () => ok(r.result)
+    r.onerror = () => no(r.error)
+  })
+}
+function dbStore(mode = 'readonly') {
+  return db.transaction('docs', mode).objectStore('docs')
+}
+function status(s) {
+  $('status').innerHTML = icon('save') + s
+  $('undo').disabled = !historyStack.length
+  $('redo').disabled = !future.length
+}
+function flushDraft() {
+  if (!doc || !db) return
+  clearTimeout(timer)
+  doc.updated = Date.now()
+  const tx = dbStore('readwrite')
+  tx.transaction.oncomplete = () => {
+    if (!dirty) status('已保存')
+  }
+  tx.transaction.onabort = () => {
+    status('未保存')
+    notify('本地保存失败，请检查剩余空间')
+  }
+  dirty = false
+  rememberSkins(doc)
+  tx.put(doc)
+}
+let dirty = false
+function save() {
+  dirty = true
+  status('保存中')
+  clearTimeout(timer)
+  timer = setTimeout(flushDraft, 260)
+}
+function remember() {
+  historyStack.push({ d: clone(doc), i: index })
+  if (historyStack.length > 45) historyStack.shift()
+  future = []
+  typing = ''
+}
+function step(from, to) {
+  if (!from.length) return
+  to.push({ d: clone(doc), i: index })
+  const state = from.pop()
+  doc = state.d
+  index = state.i
+  typing = ''
+  renderAll()
+  save()
+}
+function openDoc(d, create = false) {
+  if (doc && dirty) flushDraft()
+  doc = d
+  for (const skin of d.savedSkins || []) bySkin.set(skin.id, skin)
+  index = doc.blocks.findIndex((b) => b.kind === 'title')
+  if (index < 0) index = 0
+  historyStack = []
+  future = []
+  typing = ''
+  tab = 'parts'
+  category = 'title'
+  closeDialog()
+  hideTools()
+  renderAll()
+  $('stage').scrollTop = 0
+  if (create) flushDraft()
+  else status('已保存')
+  localStorage.active = doc.id
+}
+function drawHeader() {
+  $('bar').innerHTML =
+    '<div class="brand"><i>' +
+    icon('logo') +
+    '</i>页间</div><em></em>' +
+    btn('docs', 'folder', '文章库', 'nav') +
+    mini('new', 'add', '新建文章', 'bubble') +
+    btn('paragraph', 'add', '插入正文', 'insertText bubble') +
+    '<button class="mdBtn" data-do="markdown" title="Markdown 自动排版" aria-label="Markdown 自动排版">MD</button>' +
+    '<div id="status"></div><div class="spacer"></div><div class="history">' +
+    mini('undo', 'undo', '撤销') +
+    mini('redo', 'redo', '重做') +
+    '</div><em></em>' +
+    mini('appearance', 'glass', '玻璃外观') +
+    mini('update', 'update', '检查更新', 'updateBtn') +
+    btn('preview', 'eye', '预览', 'bubble') +
+    btn('sync', 'send', '同步公众号', 'primary')
+  for (const id of ['undo', 'redo']) document.querySelector('[data-do=' + id + ']').id = id
+}
+function drawLibrary() {
+  let html =
+    '<div class="tabs">' +
+    btn('tab:parts', 'layers', '组件', tab === 'parts' ? 'on' : '') +
+    btn('tab:themes', 'book', '模板', tab === 'themes' ? 'on' : '') +
+    '</div>'
+  if (tab === 'parts') {
+    html +=
+      '<div class="cats">' +
+      Object.entries(categories)
+        .map(([k, l]) => btn('cat:' + k, k, l, category === k ? 'active' : ''))
+        .join('') +
+      '</div>'
+    html +=
+      '<div class="sub">' +
+      categories[category] +
+      '样式 · ' +
+      (variants[category].length + (skins[category]?.length || 0) + artList(category).length) +
+      '<button data-do="refresh" class="refresh" aria-label="刷新模板与组件">刷新</button></div><div class="list">'
+    if (category === 'text') html += btn('paragraph', 'add', '插入普通正文', 'bubble wide quickText')
+    html += btn('market', 'grid', '插画组件馆 · ' + artCount() + ' 款', 'browse') + artShelf()
+    variants[category].forEach((label, v) => {
+      const b = block(
+        category,
+        v,
+        category === 'title'
+          ? label
+          : category === 'text'
+            ? '在这里写下你的故事。'
+            : category === 'quote'
+              ? '向着光，慢慢走。'
+              : '记录此刻的风景',
+      )
+      b.size = category === 'title' ? 16 : 13
+      html +=
+        '<button class="sample" data-do="add:' +
+        v +
+        '" aria-label="插入' +
+        label +
+        '">' +
+        render(b, doc.theme) +
+        '</button>'
+    })
+    html += extraSamples(category) + '</div>'
+  } else html += gallery()
+  $('library').innerHTML = html
+}
+function drawPaper() {
+  const skin = bySkin.get(doc.skin)
+  $('paper').style.cssText = skin ? paperSkin(skin) : ''
+  $('paper').innerHTML =
+    '<div class="articleTitle" contenteditable="false" data-key="title" spellcheck="false">' +
+    esc(doc.title) +
+    '</div><div id="blocks">' +
+    doc.blocks
+      .map(
+        (b, i) =>
+          '<div class="block ' +
+          (i === index ? 'selected' : '') +
+          '" data-index="' +
+          i +
+          '" style="margin-bottom:' +
+          b.space +
+          'px">' +
+          render(b, doc.theme, true) +
+          '</div>',
+      )
+      .join('') +
+    '</div>' +
+    '<div class="end">' +
+    btn('appendText', 'add', '添加正文', 'appendText') +
+    btn('more', 'layers', '添加组件') +
+    '</div>'
+}
+function palette(c, act) {
+  return (
+    '<div class="swatches">' +
+    colors
+      .concat(colors.includes(c) ? [] : [c])
+      .map(
+        (x) =>
+          '<button title="' +
+          (colorNames[colors.indexOf(x)] || '当前配色') +
+          '" aria-label="颜色 ' +
+          x +
+          '" data-do="' +
+          act +
+          ':' +
+          x +
+          '" style="background:' +
+          x +
+          '" class="' +
+          (x === c ? 'chosen' : '') +
+          '">' +
+          (x === c ? icon('check') : '') +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+function drawPanel() {
+  const b = current(),
+    isText = !['image', 'line'].includes(b.kind) && !(b.kind === 'grid' && b.variant === 3)
+  let h =
+    '<div class="heading">' + icon('style') + '样式调整<small>' + categories[b.kind] + '</small></div>'
+  h += '<div class="group"><b>全文配色</b>' + palette(doc.theme, 'themeColor') + '</div>'
+  if (b.art)
+    h +=
+      '<div class="group">' + btn('market', 'layers', b.art.name + ' · 更换样式', 'wide bubble') + '</div>'
+  if (isText) {
+    h +=
+      '<div class="group"><b>文字样式</b><div class="tools">' +
+      ['bold', 'italic', 'under']
+        .map((k, i) => mini('toggle:' + k, k, ['加粗', '斜体', '下划线'][i], b[k] ? 'active' : ''))
+        .join('') +
+      '<em></em>' +
+      ['left', 'center', 'right']
+        .map((k, i) =>
+          mini('align:' + k, k, ['左对齐', '居中', '右对齐'][i], b.align === k ? 'active' : ''),
+        )
+        .join('') +
+      '</div>' +
+      range('size', '字号', b.size, 12, 36) +
+      range('leading', '行距', b.leading, 1, 3, 0.05) +
+      range('spacing', '字距', b.spacing, 0, 8, 0.5) +
+      '</div>'
+  }
+  if (hasPhoto(b)) {
+    h +=
+      '<div class="group"><b>图片</b>' +
+      btn('replace:src', 'image', b.variant === 3 ? '替换左图' : '替换图片', 'wide bubble')
+    if (b.variant === 3) h += btn('replace:src2', 'image', '替换右图', 'wide bubble')
+    if (b.kind === 'image') h += range('width', '宽度', b.width, 30, 100)
+    h += range('radius', '圆角', b.radius, 0, 60) + '</div>'
+  }
+  h +=
+    '<div class="group"><b>组件布局</b>' +
+    range('space', '段后距', b.space, 0, 56) +
+    '<div class="actions">' +
+    ['up', 'down', 'copy', 'del']
+      .map((k, i) => btn(k, k, ['上移', '下移', '复制', '删除'][i], k === 'del' ? 'danger' : ''))
+      .join('') +
+    '</div></div>'
+  h +=
+    '<div class="group"><b>当前样式' +
+    (b.skin ? ' · ' + bySkin.get(b.skin).name : '') +
+    '</b><div class="styles">' +
+    variants[b.kind]
+      .map((l, v) => btn('variant:' + v, '', l, !b.art && !b.skin && v === b.variant ? 'active' : ''))
+      .join('') +
+    '</div></div>'
+  if (skins[b.kind])
+    h +=
+      '<div class="styles">' +
+      skins[b.kind].map((t) => btn('skin:' + t.id, '', t.name, b.skin === t.id ? 'active' : '')).join('') +
+      '</div>'
+  $('panel').innerHTML = h
+}
+function renderAll() {
+  drawLibrary()
+  drawPaper()
+  drawPanel()
+  if (!$('mobile')) {
+    const n = document.createElement('nav')
+    n.id = 'mobile'
+    n.className = 'glass'
+    n.innerHTML = btn('left', 'layers', '组件与模板') + btn('right', 'style', '样式调整')
+    n.insertAdjacentHTML('afterbegin', btn('paragraph', 'add', '正文', 'mobilePara'))
+    document.body.append(n)
+  }
+}
+function select(i) {
+  if (i === index && !$('paper').querySelector('.articleTitle.selected')) return
+  $('paper').querySelector('.articleTitle').classList.remove('selected')
+  index = i
+  typing = ''
+  document.querySelectorAll('.block').forEach((el, j) => el.classList.toggle('selected', i === j))
+  drawPanel()
+  $('panel').scrollTop = 0
+}
+function reveal() {
+  document.querySelector('.selected')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+}
+function change(fn, follow = false) {
+  remember()
+  fn()
+  renderAll()
+  save()
+  if (follow) requestAnimationFrame(reveal)
+}
+function showDialog(title, body, cls = '') {
+  $('overlay').hidden = false
+  $('dialog').className = 'glass ' + cls
+  $('dialog').innerHTML =
+    '<div class="heading">' +
+    title +
+    '<div class="spacer"></div>' +
+    mini('close', 'close', '关闭') +
+    '</div><div class="inside">' +
+    body +
+    '</div>'
+}
+function closeDialog() {
+  if (sending) return
+  mdSession = null
+  clearTimeout(mdTimer)
+  $('overlay').hidden = true
+  $('dialog').innerHTML = ''
+}
+function hideTools() {
+  document.body.classList.remove('left', 'right')
+}
+function goBack() {
+  if (!$('overlay').hidden) {
+    closeDialog()
+    return true
+  }
+  if (document.body.matches('.left,.right')) {
+    hideTools()
+    return true
+  }
+  return false
+}
+function appearance() {
+  showDialog(
+    '玻璃外观',
+    '<p>调节工具栏与侧栏的透光效果。</p>' +
+      range('opacity', '不透明度', Number(localStorage.opacity || 25), 5, 90) +
+      range('blur', '模糊强度', Number(localStorage.blur || 22), 0, 40) +
+      btn('reset', '', '恢复默认', 'bubble wide') +
+      btn('update', 'update', '检查更新', 'wide') +
+      btn('credits', 'book', '主题来源与许可', 'wide'),
+    'appearance',
+  )
+}
+function applyGlass() {
+  document.documentElement.style.setProperty('--alpha', Number(localStorage.opacity || 25) / 100)
+  document.documentElement.style.setProperty('--blur', (localStorage.blur || 22) + 'px')
+}
+function pick(key, insert = -1) {
+  photoTarget = { key, id: current().id, insert, doc: doc.id }
+  $('file').value = ''
+  $('file').click()
+}
+async function jpeg(src) {
+  const image = new Image()
+  image.src = src
+  await image.decode()
+  const ratio = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight)),
+    canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  for (const q of [0.88, 0.78, 0.66, 0.5, 0.36]) {
+    const result = canvas.toDataURL('image/jpeg', q)
+    if (result.length < 1333300) return result
+  }
+  throw Error('请缩小图片后再试。')
+}
+$('file').onchange = async (e) => {
+  const file = e.target.files[0],
+    target = photoTarget
+  if (!file) return
+  if (!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type))
+    return notify('请选择手机照片或 PNG、JPEG、WebP 图片')
+  const src = URL.createObjectURL(file)
+  try {
+    const data = await jpeg(src),
+      i = doc.blocks.findIndex((b) => b.id === target.id)
+    if (i < 0 || doc.id !== target.doc) return
+    change(() => {
+      index = i
+      if (target.insert >= 0) doc.blocks.splice(++index, 0, block('image', target.insert))
+      current()[target.key] = data
+    }, true)
+    hideTools()
+  } catch {
+    notify('无法读取此图片，请换一张照片')
+  } finally {
+    URL.revokeObjectURL(src)
+  }
+}
+async function sync() {
+  if (!doc.title.trim()) return notify('请先填写文章标题')
+  if (!doc.blocks.some((b) => b.text.trim() || b.other.trim() || hasPhoto(b)))
+    return notify('请添加正文或图片')
+  if (!window.Yejian) return notify('请在安卓应用内打开公众号')
+  flushDraft()
+  const send = clone(doc)
+  showDialog('同步公众号', '<p>正在整理图片…</p>')
+  try {
+    for (const b of send.blocks)
+      if (hasPhoto(b)) {
+        if (!b.src.startsWith('data:image/jpeg;')) b.src = await jpeg(b.src)
+        if (b.kind === 'grid' && b.variant === 3 && !b.src2.startsWith('data:')) b.src2 = await jpeg(b.src2)
+      }
+    await prepareArt(send, jpeg)
+    const payload = JSON.stringify({ title: send.title.trim(), html: output(send) })
+    if (payload.length > 16000000) throw Error('图文超过传输上限，请减少图片后重试')
+    if ($('overlay').hidden) return
+    closeDialog()
+    window.Yejian.prepare(payload)
+  } catch (e) {
+    closeDialog()
+    notify(e.message || '准备图片失败')
+  }
+}
