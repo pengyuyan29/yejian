@@ -32,18 +32,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Check signing secrets
+        id: check_secrets
         env:
           KEYSTORE_B64: ${{ secrets.YEJIAN_STORE_FILE_B64 }}
           STORE_PASS: ${{ secrets.YEJIAN_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.YEJIAN_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.YEJIAN_KEY_PASSWORD }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
-            echo "::error::缺少签名 Secrets（YEJIAN_STORE_FILE_B64 / YEJIAN_STORE_PASSWORD / YEJIAN_KEY_ALIAS / YEJIAN_KEY_PASSWORD）。"
-            exit 1
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::缺少签名 Secrets（YEJIAN_STORE_FILE_B64 / YEJIAN_STORE_PASSWORD / YEJIAN_KEY_ALIAS / YEJIAN_KEY_PASSWORD）。"
+              exit 1
+            fi
+            echo "::notice::未配置云端签名 Secrets，跳过标签自动构建（本地发布请运行 node scripts/github-release.mjs）。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Decode keystore
+        if: steps.check_secrets.outputs.ready == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.YEJIAN_STORE_FILE_B64 }}
         run: |
@@ -51,6 +60,7 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "${RUNNER_TEMP}/yejian-release.jks"
 
       - name: Build verified release APK
+        if: steps.check_secrets.outputs.ready == 'true'
         env:
           YEJIAN_STORE_FILE: ${{ runner.temp }}/yejian-release.jks
           YEJIAN_STORE_PASSWORD: ${{ secrets.YEJIAN_STORE_PASSWORD }}
@@ -61,11 +71,13 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
 
       - name: Verify APK signature & stage release files
+        if: steps.check_secrets.outputs.ready == 'true'
         env:
           NOTES: ${{ github.event.inputs.notes || '发布已签名 Release 版本。' }}
         run: node scripts/android-release.mjs "$NOTES"
 
       - name: Publish GitHub Release
+        if: steps.check_secrets.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/github-release.mjs --ci
