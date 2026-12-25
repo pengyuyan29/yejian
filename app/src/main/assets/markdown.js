@@ -84,7 +84,7 @@ function newParagraph(e) {
   const a = caretOffset(e.target, range, false),
     z = caretOffset(e.target, range, true)
   const next = block('text', 0, old.text.slice(z))
-  if (old.kind === 'text' && !old.art) {
+  if (old.kind === 'text') {
     for (const key of [
       'variant',
       'size',
@@ -98,8 +98,11 @@ function newParagraph(e) {
       'bold',
       'italic',
       'under',
+      'indent',
+      'label',
     ])
-      next[key] = old[key]
+      if (old[key] !== undefined) next[key] = old[key]
+    if (old.art && old.art.type === 'body') next.art = { ...old.art }
   }
   next.runs = sliceRuns(old, z, old.text.length)
   change(() => {

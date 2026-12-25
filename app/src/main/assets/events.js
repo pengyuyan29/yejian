@@ -4,7 +4,7 @@ async function act(action, eventCover) {
     [key, val, extra] = parts,
     b = current(),
     v = Number(val)
-  if (!['openStyleMenu', 'openMdStyle', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter', 'finder'].includes(key))
+  if (!['openStyleMenu', 'openMdStyle', 'openQfMenu', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter', 'finder'].includes(key))
     closeMenu()
   if (typeof closeContextMenu === 'function') closeContextMenu()
   if (key.startsWith('ctx') && typeof handleContextAction === 'function') {
@@ -12,11 +12,18 @@ async function act(action, eventCover) {
     return
   }
   switch (key) {
+    case 'openQfMenu':
+      openQuickFmtMenu(val, eventCover)
+      break
+    case 'qfPick':
+      closeMenu()
+      setQuickFmtField(val, parts.slice(2).join(':'))
+      break
     case 'qfPreset':
       setQuickFmtScheme(val)
       break
     case 'qfSet':
-      setQuickFmtField(val, extra)
+      setQuickFmtField(val, parts.slice(2).join(':'))
       break
     case 'qfToggle':
       toggleQuickFmtFlag(val)

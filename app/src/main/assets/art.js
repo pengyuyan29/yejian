@@ -67,9 +67,15 @@ function illustration(b, theme) {
   )
 }
 async function prepareArt(data, convert) {
-  for (const b of data.blocks) if (b.art) b.decoration = await convert(illustration(b, data.theme))
+  const flows = computeFlowPositions(data.blocks)
+  for (let i = 0; i < data.blocks.length; i++) {
+    const b = data.blocks[i]
+    if (!b.art) continue
+    if (b.art.type === 'body' && (flows[i] === 'middle' || flows[i] === 'last')) continue
+    b.decoration = await convert(illustration(b, data.theme))
+  }
 }
-function artRender(b, theme, edit) {
+function artRender(b, theme, edit, flow = 'single') {
   const { motif: m, type, ink, accent: g, style: customStyle } = b.art,
     c = b.ownAccent ? ink : theme
   const look =
@@ -185,23 +191,59 @@ function artRender(b, theme, edit) {
       school: `border:1px dashed ${c};box-shadow:4px 4px 0 ${g}88;`,
       teacher: `border:1px dashed ${c};box-shadow:4px 4px 0 ${g}88;`,
       card: `border:1px dashed ${c};box-shadow:4px 4px 0 ${g}88;`,
-      ink: `border-left:3px double ${c};border-right:3px double ${c}`,
-      midautumn: `border-left:3px double ${c};border-right:3px double ${c}`,
-      classic: `border-left:3px double ${c};border-right:3px double ${c}`,
-      lantern: `border:4px double ${g}`,
-      party: `border:4px double ${g}`,
-      national: `border:4px double ${g}`,
-      ceremony: `border:4px double ${g}`,
-      space: `border-top:3px solid ${c};border-bottom:3px solid ${g}`,
-      dragonboat: `border-top:3px solid ${c};border-bottom:3px solid ${g}`,
-      festive: `border-top:3px solid ${c};border-bottom:3px solid ${g}`,
-      winter: `border:2px dashed ${c}88`,
+      ink: `border-left:3px double ${c};border-right:3px double ${c};`,
+      midautumn: `border-left:3px double ${c};border-right:3px double ${c};`,
+      classic: `border-left:3px double ${c};border-right:3px double ${c};`,
+      lantern: `border:4px double ${g};`,
+      party: `border:4px double ${g};`,
+      national: `border:4px double ${g};`,
+      ceremony: `border:4px double ${g};`,
+      space: `border-top:3px solid ${c};border-bottom:3px solid ${g};`,
+      dragonboat: `border-top:3px solid ${c};border-bottom:3px solid ${g};`,
+      festive: `border-top:3px solid ${c};border-bottom:3px solid ${g};`,
+      winter: `border:2px dashed ${c}88;`,
     }
-    html = s(
-      `border-radius:${radius};padding:8px;${styles[m] || styles[look] || band}`,
-      top +
-        format(t, '#303a45', `background:${soft};padding:12px 14px;border-radius:${radius};margin-top:6px`),
-    )
+    const baseFrame = styles[m] || styles[look] || band
+    const indentCss = b.indent === true ? 'text-indent:2em;' : b.indent === false ? 'text-indent:0;' : ''
+    if (flow === 'first') {
+      html = s(
+        `border-radius:${radius} ${radius} 0 0;padding:8px 8px 0;${baseFrame}border-bottom:none;box-shadow:none;`,
+        top +
+          format(
+            t,
+            b.color || '#303a45',
+            `background:${soft};padding:12px 14px 8px;border-radius:${radius} ${radius} 0 0;margin-top:6px;${indentCss}`,
+          ),
+      )
+    } else if (flow === 'middle') {
+      html = s(
+        `border-radius:0;padding:0 8px;${baseFrame}border-top:none;border-bottom:none;box-shadow:none;`,
+        format(
+          t,
+          b.color || '#303a45',
+          `background:${soft};padding:6px 14px 8px;border-radius:0;${indentCss}`,
+        ),
+      )
+    } else if (flow === 'last') {
+      html = s(
+        `border-radius:0 0 ${radius} ${radius};padding:0 8px 8px;${baseFrame}border-top:none;box-shadow:none;`,
+        format(
+          t,
+          b.color || '#303a45',
+          `background:${soft};padding:6px 14px 12px;border-radius:0 0 ${radius} ${radius};${indentCss}`,
+        ),
+      )
+    } else {
+      html = s(
+        `border-radius:${radius};padding:8px;${baseFrame}`,
+        top +
+          format(
+            t,
+            b.color || '#303a45',
+            `background:${soft};padding:12px 14px;border-radius:${radius};margin-top:6px;${indentCss}`,
+          ),
+      )
+    }
   } else if (type === 'quote') {
     const mark = (a) => s(`font:700 36px/25px Georgia;color:${g};text-align:center;`, a)
     html = s(
@@ -275,8 +317,16 @@ function artRender(b, theme, edit) {
       : head + s('margin-top:6px', row('41%', photo) + row('59%', body, 'padding-left:12px;'))
     html = s(`padding:10px;border-radius:${radius};${band}border-bottom:4px solid ${g};`, content)
   }
+  const outerPad =
+    type === 'body' && flow === 'first'
+      ? 'padding:4px 4px 0;'
+      : type === 'body' && flow === 'middle'
+        ? 'padding:0 4px;'
+        : type === 'body' && flow === 'last'
+          ? 'padding:0 4px 4px;'
+          : 'padding:4px;'
   return s(
-    'background-color:#fff;letter-spacing:0;font-size:0;text-align:center;padding:4px;overflow-wrap:anywhere;',
+    'background-color:#fff;letter-spacing:0;font-size:0;text-align:center;' + outerPad + 'overflow-wrap:anywhere;',
     html,
   )
 }

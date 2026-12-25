@@ -268,10 +268,35 @@ function field(b, key, edit) {
   )
 }
 const hasPhoto = (b) => b.kind === 'image' || (b.kind === 'grid' && b.variant !== 2)
-function render(b, c, edit = false) {
-  if (b.art) return artRender(b, c, edit)
+function textFlowKey(b) {
+  if (!b || b.kind !== 'text') return ''
+  if (b.art && b.art.type === 'body') {
+    return 'art:' + b.art.motif + ':' + (b.ownAccent ? b.art.ink : '')
+  }
+  if (!b.art && !b.skin && [2, 3, 4].includes(b.variant)) {
+    return 'base:' + b.variant
+  }
+  if (!b.art && b.skin && bySkin.has(b.skin)) {
+    return 'skin:' + b.skin + ':' + (b.ownAccent ? '1' : '0')
+  }
+  return ''
+}
+function computeFlowPositions(blocks) {
+  return blocks.map((b, i) => {
+    const k = textFlowKey(b)
+    if (!k) return 'single'
+    const prev = i > 0 && textFlowKey(blocks[i - 1]) === k
+    const next = i < blocks.length - 1 && textFlowKey(blocks[i + 1]) === k
+    if (!prev && !next) return 'single'
+    if (!prev && next) return 'first'
+    if (prev && next) return 'middle'
+    return 'last'
+  })
+}
+function render(b, c, edit = false, flow = 'single') {
+  if (b.art) return artRender(b, c, edit, flow)
   if (b.skin && bySkin.has(b.skin))
-    return skinRender(b, b.ownAccent ? bySkin.get(b.skin).primary : c, edit, bySkin.get(b.skin))
+    return skinRender(b, b.ownAccent ? bySkin.get(b.skin).primary : c, edit, bySkin.get(b.skin), flow)
   const v = b.variant,
     k = b.kind,
     a = b.color || (k === 'title' || k === 'quote' ? c : '#313944')
@@ -329,6 +354,7 @@ function render(b, c, edit = false) {
         t
   }
   if (k === 'text') {
+    const indentCss = b.indent === true ? ';text-indent:2em' : b.indent === false ? ';text-indent:0' : ''
     extra = [
       '',
       'text-indent:2em',
@@ -337,11 +363,25 @@ function render(b, c, edit = false) {
       'background:' + soft + ';border-left:4px solid ' + c + ';padding:14px 16px;border-radius:0 12px 12px 0',
       'color:' + (b.color || '#7a869a') + ';font-size:' + Math.min(b.size, 13) + 'px',
     ][v] || ''
-    if (v === 4) {
+    if (flow === 'first') {
+      if (v === 2) extra = 'background:' + soft + ';padding:16px 16px 8px;border-radius:10px 10px 0 0'
+      if (v === 3) extra = 'border:1px solid ' + c + '77;border-bottom:none;padding:16px 16px 8px'
+      if (v === 4) extra = 'background:' + soft + ';border-left:4px solid ' + c + ';padding:14px 16px 8px;border-radius:0 12px 0 0'
+    } else if (flow === 'middle') {
+      if (v === 2) extra = 'background:' + soft + ';padding:6px 16px 8px;border-radius:0'
+      if (v === 3) extra = 'border-left:1px solid ' + c + '77;border-right:1px solid ' + c + '77;padding:6px 16px 8px'
+      if (v === 4) extra = 'background:' + soft + ';border-left:4px solid ' + c + ';padding:6px 16px 8px;border-radius:0'
+    } else if (flow === 'last') {
+      if (v === 2) extra = 'background:' + soft + ';padding:6px 16px 16px;border-radius:0 0 10px 10px'
+      if (v === 3) extra = 'border:1px solid ' + c + '77;border-top:none;padding:6px 16px 16px'
+      if (v === 4) extra = 'background:' + soft + ';border-left:4px solid ' + c + ';padding:6px 16px 14px;border-radius:0 0 12px 0'
+    }
+    if (indentCss) extra += indentCss
+    if (v === 4 && (flow === 'single' || flow === 'first')) {
       content =
         '<section style="font-size:12px;font-weight:700;letter-spacing:1px;color:' +
         c +
-        ';margin-bottom:6px">重点提示</section>' +
+        ';margin-bottom:6px;text-indent:0">重点提示</section>' +
         t
     }
   }
@@ -494,8 +534,13 @@ function render(b, c, edit = false) {
   )
 }
 function output(doc) {
+  const flows = computeFlowPositions(doc.blocks)
   const html = doc.blocks
-    .map((b) => '<section style="padding:0 0 ' + b.space + 'px">' + render(b, doc.theme) + '</section>')
+    .map((b, i) => {
+      const flow = flows[i]
+      const pad = flow === 'first' || flow === 'middle' ? '0' : '0 0 ' + b.space + 'px'
+      return '<section style="padding:' + pad + '">' + render(b, doc.theme, false, flow) + '</section>'
+    })
     .join('')
   const t = bySkin.get(doc.skin)
   return t ? '<section style="' + paperSkin(t) + 'padding:12px">' + html + '</section>' : html

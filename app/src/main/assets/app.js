@@ -537,24 +537,29 @@ function drawLibrary() {
 }
 function drawPaper() {
   const skin = bySkin.get(doc.skin)
+  const flows = computeFlowPositions(doc.blocks)
   $('paper').style.cssText = skin ? paperSkin(skin) : ''
   $('paper').innerHTML =
     '<div class="articleTitle" contenteditable="false" data-key="title" spellcheck="false">' +
     esc(doc.title) +
     '</div><div id="blocks">' +
     doc.blocks
-      .map(
-        (b, i) =>
+      .map((b, i) => {
+        const flow = flows[i]
+        const mb = flow === 'first' || flow === 'middle' ? 0 : b.space
+        return (
           '<div class="block ' +
           (i === index ? 'selected' : '') +
+          (flow !== 'single' ? ' flow-' + flow : '') +
           '" data-index="' +
           i +
           '" style="margin-bottom:' +
-          b.space +
+          mb +
           'px">' +
-          render(b, doc.theme, true) +
-          '</div>',
-      )
+          render(b, doc.theme, true, flow) +
+          '</div>'
+        )
+      })
       .join('') +
     '</div>' +
     '<div class="end">' +
