@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shlex
 import subprocess
+import time
 
 p = argparse.ArgumentParser()
 p.add_argument('channel', choices=['android', 'resources'])
@@ -56,4 +57,10 @@ command = ['ssh','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','Con
 if args.key:
     command.extend(['-i',str(args.key),'-o','IdentitiesOnly=yes'])
 remote=shlex.join(['python3','-c',program,name,field,datafile,sha,str(len(payload))])
-subprocess.run(command+[args.host,remote],input=payload+index,timeout=120,check=True)
+for attempt in range(1, 5):
+    result = subprocess.run(command+[args.host,remote],input=payload+index,timeout=120)
+    if result.returncode == 0:
+        break
+    if result.returncode != 255 or attempt == 4:
+        raise subprocess.CalledProcessError(result.returncode, result.args)
+    time.sleep(2)

@@ -24,7 +24,7 @@ python scripts/publish.py resources yejian
 
 > **发布约束：**
 > 1. **不要构建 Debug APK（`:app:assembleDebug`）**：本地验证、交付与发布一律直接构建已签名的 Release 包（`:app:assembleRelease`），避免产生或误分发 Debug 包。
-> 2. **发版必须同步更新官网（`docs/`）**：每次发布新版本前，需同步更新 [docs/index.html](index.html) 的版本号、更新摘要与功能描述、[docs/scripts/main.js](scripts/main.js) 的 `FALLBACK_VERSION`，以及界面变动对应的实景截图（如 `docs/pad.png`、`docs/glass.png`、`docs/markdown.png`、`docs/md-tablet.png` 等），随发版提交一并推送到 `main` 分支触发 GitHub Pages 自动部署。
+> 2. **发版必须三端同步更新**：每次发版须同时完成 **GitHub Releases**、**官网展示页（`docs/` → GitHub Pages）** 以及 **自建 OTA 服务器（`https://editer.660304.xyz/releases/`）** 三处同步。界面有可见改动时，需同步更新 [docs/index.html](index.html)、[docs/scripts/main.js](scripts/main.js) 及受影响的 `docs/*.png` 截图；推送到自建 OTA 服务器后需核验 `https://editer.660304.xyz/releases/android.json` 与对应 `yejian-<code >.apk` 可正常访问（`publish.py` 已内置 SSH 瞬断自动重试）。
 
 在 `app/build.gradle.kts` 递增 versionCode 并修改 versionName。应用发布签名已固化为独立永久密钥库，不再依赖构建环境的默认 `debug.keystore`：
 
