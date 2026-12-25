@@ -1,13 +1,53 @@
 'use strict'
 async function act(action, eventCover) {
-  const [key, val] = action.split(':'),
+  const parts = action.split(':'),
+    [key, val, extra] = parts,
     b = current(),
     v = Number(val)
-  if (!['openStyleMenu', 'openMdStyle', 'macMenu', 'toolsMenu'].includes(key)) closeMenu()
+  if (!['openStyleMenu', 'openMdStyle', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter'].includes(key)) closeMenu()
   switch (key) {
     case 'macMenu':
       openMacMenu(val, eventCover)
       break
+    case 'menuCat':
+      tab = 'parts'
+      category = val
+      drawLibrary()
+      if (menuAnchor) openMacMenu('parts', menuAnchor, true)
+      break
+    case 'menuFilter':
+      tab = 'themes'
+      group = val
+      drawLibrary()
+      if (menuAnchor) openMacMenu('themes', menuAnchor, true)
+      break
+    case 'addKind': {
+      const k = val,
+        variantIdx = Number(extra)
+      category = k
+      if (k === 'image') return pick('src', variantIdx)
+      change(() => {
+        const n = block(k, variantIdx)
+        n.number = String(
+          doc.blocks.slice(0, index + 1).filter((x) => x.kind === 'title').length + 1,
+        ).padStart(2, '0')
+        doc.blocks.splice(++index, 0, n)
+      }, true)
+      hideTools()
+      break
+    }
+    case 'insertSkinKind': {
+      const k = val,
+        skinId = parts.slice(2).join(':')
+      category = k
+      change(() => {
+        const n = skinBlock(block(k), bySkin.get(skinId))
+        n.ownAccent = true
+        doc.blocks.splice(++index, 0, n)
+      }, true)
+      hideTools()
+      break
+    }
     case 'saveNow':
       flushDraft()
       notify('已保存到本地')
@@ -197,12 +237,16 @@ async function act(action, eventCover) {
     case 'blockColor':
       change(() => (b.color = val))
       break
-    case 'market':
+    case 'market': {
+      const fromPanelStyle =
+        eventCover.closest('#panel') ||
+        (eventCover.closest('#menuLayer') && !$('menuLayer').classList.contains('fromBar'))
       closeMenu()
-      shopKind = b.art && (eventCover.closest('#panel') || eventCover.closest('#menuLayer')) ? b.kind : category
+      shopKind = b.art && fromPanelStyle ? b.kind : category
       shopSeries = 'all'
       market()
       break
+    }
     case 'artKind':
       shopKind = val
       market()
@@ -424,7 +468,10 @@ document.addEventListener('click', (e) => {
 $('bar').addEventListener('pointerenter', (e) => {
   if (e.pointerType !== 'mouse' || $('menuLayer').hidden || !menuAnchor?.closest('#bar')) return
   const btnEl = e.target.closest('[data-do^="macMenu:"]')
-  if (btnEl && btnEl !== menuAnchor) openMacMenu(btnEl.dataset.do.split(':')[1], btnEl)
+  if (btnEl && btnEl !== menuAnchor) {
+    menuHoverAt = Date.now()
+    openMacMenu(btnEl.dataset.do.split(':')[1], btnEl)
+  }
 }, true)
 window.addEventListener('resize', closeMenu)
 $('panel').addEventListener('scroll', closeMenu, { passive: true })

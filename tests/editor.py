@@ -107,6 +107,22 @@ def run(p):
     print("PASS cached article after its theme was removed")
     click("tab:themes")
     click("tab:parts")
+    # Verify top-bar Components & Templates menus (categorized parts including image + filtered templates)
+    click("macMenu:parts")
+    click("menuCat:image")
+    assert p.locator('#menuLayer [data-do="addKind:image:0"]').count() == 1
+    assert p.locator('#menuLayer [data-do="addKind:image:3"]').count() == 1
+    click("menuCat:quote")
+    before_cnt = count()
+    click("addKind:quote:1")
+    assert count() == before_cnt + 1
+    click("macMenu:themes")
+    click("menuFilter:插画")
+    assert p.locator('#menuLayer [data-do="inspect:art8"]').count() == 1
+    p.locator('#menuLayer [data-do="inspect:art8"]').click()
+    assert "红心向党" in p.locator("#dialog .heading").inner_text()
+    click("close")
+    click("tab:parts")
     for w,h in [(960,600),(820,1180),(390,810),(1280,752)]:
         p.set_viewport_size({"width":w,"height":h})
         assert p.evaluate("document.body.scrollWidth<=innerWidth")

@@ -10,7 +10,8 @@ let db,
   timer,
   photoTarget,
   toastId,
-  menuAnchor = null
+  menuAnchor = null,
+  menuHoverAt = 0
 const current = () => doc.blocks[index]
 const range = (key, l, v, min, max, step = 1, unit = '') =>
   '<label class="row"><span>' +
@@ -125,7 +126,8 @@ function drawHeader() {
     '</i><strong>页间</strong></button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:file" role="menuitem" aria-haspopup="menu" aria-expanded="false">文件</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:edit" role="menuitem" aria-haspopup="menu" aria-expanded="false">编辑</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:insert" role="menuitem" aria-haspopup="menu" aria-expanded="false">插入</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:parts" role="menuitem" aria-haspopup="menu" aria-expanded="false">组件</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:themes" role="menuitem" aria-haspopup="menu" aria-expanded="false">模板</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:style" role="menuitem" aria-haspopup="menu" aria-expanded="false">样式</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:color" role="menuitem" aria-haspopup="menu" aria-expanded="false">配色</button>' +
     '<em class="barSep" aria-hidden="true"></em>' +
@@ -158,9 +160,200 @@ function macMenuItem(action, ic, label, hint = '', extra = '') {
     '</button>'
   )
 }
-function openMacMenu(kind, anchor) {
+function buildPartsMenuContent() {
+  const catTabs =
+    '<div class="menuCatGrid">' +
+    Object.entries(categories)
+      .map(
+        ([k, l]) =>
+          '<button type="button" class="menuCatBtn ' +
+          (category === k ? 'active' : '') +
+          '" data-do="menuCat:' +
+          k +
+          '">' +
+          icon(k) +
+          '<span>' +
+          esc(l) +
+          '</span></button>',
+      )
+      .join('') +
+    '</div>'
+  const baseItems =
+    '<div class="menuGroup">基础' +
+    categories[category] +
+    ' · ' +
+    variants[category].length +
+    '</div>' +
+    variants[category]
+      .map((label, v) =>
+        macMenuItem(
+          'addKind:' + category + ':' + v,
+          category,
+          label,
+          category === 'image' ? '选图' : '插入',
+        ),
+      )
+      .join('')
+  const arts = artList(category)
+  const artItems = arts.length
+    ? '<div class="menuGroup">专题插画 · ' +
+      arts.length +
+      '</div>' +
+      arts
+        .map(
+          ({ t, type, id }) =>
+            '<button type="button" role="menuitem" class="menuItem" data-do="piece:' +
+            id +
+            '"><i class="menuDot" style="background:' +
+            t.ink +
+            '"></i><span>' +
+            esc(t.name) +
+            ' · ' +
+            esc(artLabels[type]) +
+            '</span><small class="menuHint">插入</small></button>',
+        )
+        .join('')
+    : ''
+  const skinList = skins[category] || []
+  const skinItems = skinList.length
+    ? '<div class="menuGroup">主题皮肤 · ' +
+      skinList.length +
+      '</div>' +
+      skinList
+        .map(
+          (t) =>
+            '<button type="button" role="menuitem" class="menuItem" data-do="insertSkinKind:' +
+            category +
+            ':' +
+            esc(t.id) +
+            '"><i class="menuDot" style="background:' +
+            t.primary +
+            '"></i><span>' +
+            esc(t.name) +
+            '</span><small class="menuHint">' +
+            esc(t.group) +
+            '</small></button>',
+        )
+        .join('')
+    : ''
+  const footer =
+    '<button type="button" class="menuAction" data-do="market">' +
+    icon('grid') +
+    '<span>打开插画组件馆（' +
+    artCount() +
+    ' 款）</span>' +
+    icon('arrowRight') +
+    '</button>'
+  return { body: catTabs + baseItems + artItems + skinItems, footer }
+}
+function buildThemesMenuContent() {
+  const filters = ['全部', '插画', '原创', '简约', '书卷', '杂志', '商务', '科技', '活力']
+  const filterRow =
+    '<div class="menuFilterRow">' +
+    filters
+      .map(
+        (g) =>
+          '<button type="button" class="menuFilterChip ' +
+          (group === g ? 'active' : '') +
+          '" data-do="menuFilter:' +
+          g +
+          '">' +
+          esc(g) +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  let items = ''
+  if (group === '全部' || group === '插画') {
+    items +=
+      '<div class="menuGroup">专题插画套系 · ' +
+      editions.length +
+      '</div>' +
+      editions
+        .map(
+          (t, i) =>
+            '<button type="button" role="menuitem" class="menuItem" data-do="inspect:art' +
+            i +
+            '"><i class="menuDot" style="background:' +
+            t.ink +
+            '"></i><span>' +
+            esc(t.name) +
+            '</span><small class="menuHint">' +
+            esc(t.subject) +
+            '</small></button>',
+        )
+        .join('')
+  }
+  if (group === '全部' || group === '原创') {
+    items +=
+      '<div class="menuGroup">经典原创 · ' +
+      themes.length +
+      '</div>' +
+      themes
+        .map(
+          ([n, title, c], i) =>
+            '<button type="button" role="menuitem" class="menuItem" data-do="inspect:base' +
+            i +
+            '"><i class="menuDot" style="background:' +
+            c +
+            '"></i><span>' +
+            esc(n) +
+            '</span><small class="menuHint">' +
+            esc(title.slice(0, 10)) +
+            '</small></button>',
+        )
+        .join('')
+  }
+  const matched = catalog
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => group === '全部' || group === t.group)
+  if (matched.length) {
+    items +=
+      '<div class="menuGroup">主题模板 · ' +
+      matched.length +
+      '</div>' +
+      matched
+        .map(
+          ({ t, i }) =>
+            '<button type="button" role="menuitem" class="menuItem" data-do="inspect:' +
+            i +
+            '"><i class="menuDot" style="background:' +
+            t.primary +
+            '"></i><span>' +
+            esc(t.name) +
+            '</span><small class="menuHint">' +
+            esc(t.tag) +
+            '</small></button>',
+        )
+        .join('')
+  }
+  const footer =
+    '<div class="menuFooterRow">' +
+    '<button type="button" class="menuAction" data-do="openTemplates">' +
+    icon('book') +
+    '<span>左侧展开（' +
+    (catalog.length + themes.length + editions.length) +
+    ' 套）</span>' +
+    icon('arrowRight') +
+    '</button>' +
+    '<button type="button" class="menuActionIcon" data-do="refresh" title="刷新模板与组件" aria-label="刷新模板与组件">' +
+    icon('refresh') +
+    '</button></div>'
+  return { body: filterRow + items, footer }
+}
+function openMacMenu(kind, anchor, refresh = false) {
   const s = articleStats()
   const b = current()
+  if (kind === 'parts') {
+    const { body, footer } = buildPartsMenuContent()
+    openMenu(anchor, { body, footer, minWidth: 316, offsetY: 5, refresh })
+    return
+  }
+  if (kind === 'themes') {
+    const { body, footer } = buildThemesMenuContent()
+    openMenu(anchor, { body, footer, minWidth: 320, offsetY: 5, refresh })
+    return
+  }
   if (kind === 'color') {
     const activeScheme = getActiveScheme()
     const allGroups = [
@@ -261,16 +454,6 @@ function openMacMenu(kind, anchor) {
       macMenuItem('down', 'down', '下移当前组件') +
       macMenuItem('copy', 'copy', '复制当前组件') +
       macMenuItem('del', 'del', '删除当前组件', '', 'danger'),
-    insert:
-      macMenuItem('quickAdd:title', 'title', '插入标题组件') +
-      macMenuItem('quickAdd:text', 'text', '插入正文段落') +
-      macMenuItem('quickAdd:image', 'image', '插入图片…') +
-      macMenuItem('quickAdd:quote', 'quote', '插入引用卡片') +
-      macMenuItem('quickAdd:line', 'line', '插入分隔线') +
-      macMenuItem('quickAdd:grid', 'grid', '插入图文布局') +
-      '<div class="menuSep"></div>' +
-      macMenuItem('market', 'grid', '插画组件馆…', artCount() + ' 款') +
-      macMenuItem('openTemplates', 'book', '全文模板库', catalog.length + themes.length + editions.length + ' 套'),
     style:
       macMenuItem('toggle:bold', 'bold', '文字加粗', b.bold ? '已开启' : '', b.bold ? 'active' : '') +
       macMenuItem('toggle:italic', 'italic', '文字斜体', b.italic ? '已开启' : '', b.italic ? 'active' : '') +
@@ -561,9 +744,29 @@ function openStyleMenu(anchor) {
     : ''
   openMenu(anchor, { body, footer, minWidth: Math.max(248, Math.round(anchor.getBoundingClientRect().width)) })
 }
-function openMenu(anchor, { body, footer = '', minWidth = 220, offsetY = 8 }) {
+function openMenu(anchor, { body, footer = '', minWidth = 220, offsetY = 8, refresh = false }) {
   const layer = $('menuLayer')
+  if (refresh && menuAnchor === anchor && !layer.hidden) {
+    const menu = layer.firstElementChild
+    if (menu) {
+      menu.querySelector('.menuBody').innerHTML = body
+      let foot = menu.querySelector('.menuFooter')
+      if (footer) {
+        if (!foot) {
+          foot = document.createElement('div')
+          foot.className = 'menuFooter'
+          menu.appendChild(foot)
+        }
+        foot.innerHTML = footer
+      } else if (foot) {
+        foot.remove()
+      }
+      menu.querySelector('.menuBody').scrollTop = 0
+      return
+    }
+  }
   if (menuAnchor === anchor && !layer.hidden) {
+    if (Date.now() - menuHoverAt < 400) return
     closeMenu()
     return
   }
