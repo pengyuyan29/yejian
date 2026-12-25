@@ -22,7 +22,9 @@ python scripts/publish.py resources yejian
 
 ## 更新 Android 应用
 
-> **发布约束：不要构建 Debug APK（`:app:assembleDebug`）。** 本地验证、交付与发布一律直接构建已签名的 Release 包（`:app:assembleRelease`），更新完成后直接完成签名校验与上传发布，避免产生或误分发 Debug 包。
+> **发布约束：**
+> 1. **不要构建 Debug APK（`:app:assembleDebug`）**：本地验证、交付与发布一律直接构建已签名的 Release 包（`:app:assembleRelease`），避免产生或误分发 Debug 包。
+> 2. **发版必须同步更新官网（`docs/`）**：每次发布新版本前，需同步更新 [docs/index.html](index.html) 的版本号、更新摘要与功能描述、[docs/scripts/main.js](scripts/main.js) 的 `FALLBACK_VERSION`，以及界面变动对应的实景截图（如 `docs/pad.png`、`docs/glass.png`、`docs/markdown.png`、`docs/md-tablet.png` 等），随发版提交一并推送到 `main` 分支触发 GitHub Pages 自动部署。
 
 在 `app/build.gradle.kts` 递增 versionCode 并修改 versionName。应用发布签名已固化为独立永久密钥库，不再依赖构建环境的默认 `debug.keystore`：
 
