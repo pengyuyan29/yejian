@@ -1,0 +1,742 @@
+'use strict'
+// 全局统一 macOS Finder 风格文件选择器 + 原生表格插入器。
+// 所有选图、换图、选封面、导入 Markdown/文本及后续文件选择入口均通过 openFilePicker() 复用。
+
+let finderState = null
+const recentPickedImages = []
+const recentPickedDocs = []
+
+const builtInSampleDocs = [
+  {
+    id: 'sample-spring',
+    name: '春日观察手记.md',
+    source: '内置示例',
+    size: 268,
+    date: Date.now(),
+    text: '# 校园里的春天\n\n## 去操场寻找春色\n\n今天的自然课从一张 **观察清单** 开始。\n\n- 记录一种新芽\n- 画下叶子的形状\n\n> 从一片叶子开始，认识整个春天。\n\n---\n\n## 分享观察笔记\n\n周五下午，我们在图书馆见。',
+  },
+  {
+    id: 'sample-meeting',
+    name: '部门周会纪要.md',
+    source: '内置示例',
+    size: 312,
+    date: Date.now() - 86400000,
+    text: '# 本周工作复盘与下周计划\n\n## 一、核心进展\n\n本周已完成 **新版本界面优化** 与线上发布核验，整体反馈良好。\n\n- 完成顶部菜单栏重构\n- 上线写实专题插画热加载\n\n> 先把高频路径做顺，再扩展长尾能力。\n\n## 二、下周安排\n\n重点推进排版组件库与多端协同体验。',
+  },
+  {
+    id: 'sample-notice',
+    name: '活动通知模板.md',
+    source: '内置示例',
+    size: 245,
+    date: Date.now() - 172800000,
+    text: '# 周末读书分享会通知\n\n## 活动信息\n\n- 时间：本周六下午 14:30\n- 地点：图书馆二楼阅读厅\n- 主题：在日常里发现好文字\n\n> 欢迎带上一本最近读完的书与一段喜欢的摘录。\n\n## 报名方式\n\n请在周五前回复确认人数。',
+  },
+]
+
+function rememberPickedImage(item) {
+  if (!item?.src) return
+  const idx = recentPickedImages.findIndex((x) => x.src === item.src)
+  if (idx >= 0) recentPickedImages.splice(idx, 1)
+  recentPickedImages.unshift({
+    id: 'recent-img-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    name: item.name || '最近图片.jpg',
+    source: '最近使用',
+    size: item.size || 0,
+    date: Date.now(),
+    width: item.width || 0,
+    height: item.height || 0,
+    thumb: item.thumb || item.src,
+    src: item.src,
+  })
+  if (recentPickedImages.length > 24) recentPickedImages.length = 24
+}
+
+function rememberPickedDoc(item) {
+  if (!item?.text) return
+  const idx = recentPickedDocs.findIndex((x) => x.name === item.name)
+  if (idx >= 0) recentPickedDocs.splice(idx, 1)
+  recentPickedDocs.unshift({
+    id: 'recent-doc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    name: item.name || '未命名文档.md',
+    source: '最近打开',
+    size: item.text.length,
+    date: Date.now(),
+    text: item.text,
+  })
+  if (recentPickedDocs.length > 12) recentPickedDocs.length = 12
+}
+
+function formatBytes(n) {
+  if (!n || n <= 0) return ''
+  if (n < 1024) return n + ' B'
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'
+  return (n / 1048576).toFixed(1) + ' MB'
+}
+
+function formatShortDate(ms) {
+  if (!ms) return ''
+  try {
+    return new Date(ms).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+  } catch {
+    return ''
+  }
+}
+
+function collectArticleImages() {
+  const seen = new Set()
+  const out = []
+  if (!doc) return out
+  doc.blocks.forEach((b, i) => {
+    for (const k of ['src', 'src2']) {
+      const s = b[k]
+      if (!s || seen.has(s) || !hasPhoto(b)) continue
+      seen.add(s)
+      out.push({
+        id: 'doc-img-' + i + '-' + k,
+        name: b.art ? b.art.name + '封面' : '本文图片 ' + (out.length + 1),
+        source: '本文图片',
+        size: s.startsWith('data:') ? Math.round((s.length * 3) / 4) : 0,
+        date: doc.updated || Date.now(),
+        thumb: s,
+        src: s,
+      })
+    }
+  })
+  return out
+}
+
+function collectBuiltInImages() {
+  const base = [
+    { id: 'builtin-coast', name: '海岸灯塔.svg', source: '内置插画', thumb: 'coast.svg', src: 'coast.svg' },
+    { id: 'builtin-hill', name: '青山晨雾.svg', source: '内置插画', thumb: 'hill.svg', src: 'hill.svg' },
+    { id: 'builtin-dusk', name: '暮色远帆.svg', source: '内置插画', thumb: 'dusk.svg', src: 'dusk.svg' },
+  ]
+  const artCovers = (editions || []).map((t) => {
+    const uri = artwork(t.motif, t.ink, t.accent, 'cover')
+    return {
+      id: 'builtin-art-' + t.motif,
+      name: t.name + ' · 专题封面',
+      source: '内置插画',
+      thumb: uri,
+      src: uri,
+    }
+  })
+  return base.concat(artCovers)
+}
+
+function loadDeviceMedia(bucket = 'all', query = '') {
+  if (!window.Yejian?.listMedia) return { supported: false, granted: false, buckets: [], items: [] }
+  try {
+    const res = JSON.parse(window.Yejian.listMedia(bucket || 'all', query || ''))
+    return { supported: true, ...res }
+  } catch {
+    return { supported: true, granted: false, buckets: [], items: [] }
+  }
+}
+
+function openFilePicker(opts) {
+  closeMenu()
+  const mode = opts.mode === 'document' ? 'document' : 'image'
+  const device = mode === 'image' ? loadDeviceMedia('all', '') : { supported: false, granted: false, buckets: [], items: [] }
+  const defaultLoc =
+    mode === 'image'
+      ? device.supported && device.granted && device.items.length
+        ? 'device:all'
+        : recentPickedImages.length
+          ? 'recent'
+          : 'builtin'
+      : recentPickedDocs.length
+        ? 'recent'
+        : 'samples'
+  finderState = {
+    mode,
+    title: opts.title || (mode === 'image' ? '选择图片' : '选择文件'),
+    confirmLabel: opts.confirmLabel || (mode === 'image' ? '使用所选图片' : '打开文档'),
+    variant: opts.variant ?? -1,
+    showVariantBar: !!opts.showVariantBar,
+    onSelect: opts.onSelect,
+    view: localStorage.finderView === 'list' ? 'list' : 'grid',
+    loc: defaultLoc,
+    query: '',
+    selectedId: '',
+    device,
+    items: [],
+  }
+  $('finderOverlay').hidden = false
+  renderFinder()
+}
+
+function closeFilePicker() {
+  const ov = $('finderOverlay')
+  if (!ov || ov.hidden) return
+  ov.hidden = true
+  $('finderDialog').innerHTML = ''
+  finderState = null
+}
+
+function finderResolveItems() {
+  const st = finderState
+  if (!st) return []
+  const q = st.query.trim().toLowerCase()
+  let list = []
+  if (st.mode === 'image') {
+    if (st.loc.startsWith('device:')) {
+      const bucket = st.loc.slice(7)
+      st.device = loadDeviceMedia(bucket, st.query)
+      list = (st.device.items || []).map((it) => ({ ...it, source: it.bucket || '本机相册' }))
+    } else if (st.loc === 'recent') {
+      list = recentPickedImages.slice()
+    } else if (st.loc === 'article') {
+      list = collectArticleImages()
+    } else {
+      list = collectBuiltInImages()
+    }
+  } else {
+    if (st.loc === 'recent') list = recentPickedDocs.slice()
+    else list = builtInSampleDocs.slice()
+  }
+  if (q && !st.loc.startsWith('device:')) {
+    list = list.filter((it) => (it.name + ' ' + (it.source || '')).toLowerCase().includes(q))
+  }
+  st.items = list
+  if (!list.some((x) => x.id === st.selectedId)) {
+    st.selectedId = list[0]?.id || ''
+  }
+  return list
+}
+
+function finderBreadcrumb() {
+  const st = finderState
+  if (!st) return ''
+  if (st.mode === 'document') {
+    return st.loc === 'recent' ? '文稿 › 最近打开' : '文稿 › 内置示例'
+  }
+  if (st.loc.startsWith('device:')) {
+    const b = st.loc.slice(7)
+    return '平板相册 › ' + (b === 'all' ? '全部照片' : b)
+  }
+  return { recent: '收藏夹 › 最近使用', article: '收藏夹 › 本文图片', builtin: '收藏夹 › 内置插画' }[st.loc] || '图片'
+}
+
+function renderFinder() {
+  const st = finderState
+  if (!st) return
+  const items = finderResolveItems()
+  const sel = items.find((x) => x.id === st.selectedId) || null
+  const isImage = st.mode === 'image'
+
+  // Left macOS Finder sidebar
+  let side = '<div class="finderSideGroup">收藏夹</div>'
+  if (isImage) {
+    side +=
+      finderSideBtn('recent', 'clock', '最近使用', recentPickedImages.length) +
+      finderSideBtn('article', 'image', '本文图片', collectArticleImages().length) +
+      finderSideBtn('builtin', 'grid', '内置插画', collectBuiltInImages().length)
+    if (st.device.supported) {
+      side += '<div class="finderSideGroup">平板相册</div>'
+      if (st.device.granted && st.device.buckets?.length) {
+        side += st.device.buckets
+          .map((b) => finderSideBtn('device:' + b.id, 'folder', b.name, b.count))
+          .join('')
+      } else {
+        side += finderSideBtn('device:all', 'folder', '全部照片', '')
+      }
+    }
+  } else {
+    side +=
+      finderSideBtn('recent', 'clock', '最近打开', recentPickedDocs.length) +
+      finderSideBtn('samples', 'docFile', '内置示例', builtInSampleDocs.length)
+  }
+  side +=
+    '<div class="finderSideGroup">位置</div>' +
+    '<button type="button" class="finderSideItem" data-do="finder:system">' +
+    icon('device') +
+    '<span>本机文件…</span></button>'
+
+  // Main file pane
+  let mainHtml = ''
+  if (isImage && st.loc.startsWith('device:') && st.device.supported && !st.device.granted) {
+    mainHtml =
+      '<div class="finderEmpty">' +
+      '<div class="finderEmptyIcon">' +
+      icon('image') +
+      '</div>' +
+      '<strong>需要相册读取权限</strong>' +
+      '<p>授权后可直接在 macOS 风格窗口中按相册浏览平板照片，或点击下方使用系统文件浏览器导入。</p>' +
+      '<div class="finderEmptyOps">' +
+      btn('finder:grant', 'check', '允许访问平板相册', 'primary') +
+      btn('finder:system', 'folder', '从系统文件浏览…', 'bubble') +
+      '</div></div>'
+  } else if (!items.length) {
+    mainHtml =
+      '<div class="finderEmpty">' +
+      '<div class="finderEmptyIcon">' +
+      icon(isImage ? 'image' : 'docFile') +
+      '</div>' +
+      '<strong>' +
+      (st.query ? '未找到匹配文件' : '此位置暂无文件') +
+      '</strong>' +
+      '<p>' +
+      (isImage
+        ? '可点击下方「从本机文件浏览…」挑选照片，或将图片直接拖入此窗口。'
+        : '可点击下方「从本机文件浏览…」打开 .md / .txt 文件，或拖入此窗口。') +
+      '</p>' +
+      '<div class="finderEmptyOps">' +
+      btn('finder:system', 'folder', '从本机文件浏览…', 'primary') +
+      '</div></div>'
+  } else if (st.view === 'grid') {
+    mainHtml =
+      '<div class="finderGrid">' +
+      items
+        .map((it) => {
+          const on = it.id === st.selectedId
+          const visual = isImage
+            ? '<div class="finderThumb"><img loading="lazy" src="' + esc(it.thumb || it.src) + '" alt=""></div>'
+            : '<div class="finderDocThumb">' +
+              icon('docFile') +
+              '<small>' +
+              esc((it.name.split('.').pop() || 'MD').toUpperCase()) +
+              '</small></div>'
+          return (
+            '<button type="button" class="finderTile ' +
+            (on ? 'selected' : '') +
+            '" data-do="finder:pick:' +
+            esc(it.id) +
+            '" data-finder-id="' +
+            esc(it.id) +
+            '">' +
+            visual +
+            '<span class="finderTileName">' +
+            esc(it.name) +
+            '</span>' +
+            '<small class="finderTileMeta">' +
+            esc(it.width && it.height ? it.width + '×' + it.height : formatBytes(it.size) || it.source || '') +
+            '</small></button>'
+          )
+        })
+        .join('') +
+      '</div>'
+  } else {
+    mainHtml =
+      '<div class="finderList"><div class="finderListHead"><span>名称</span><span>位置</span><span>规格</span></div>' +
+      items
+        .map((it) => {
+          const on = it.id === st.selectedId
+          const meta =
+            it.width && it.height
+              ? it.width + '×' + it.height
+              : formatBytes(it.size) || formatShortDate(it.date) || '—'
+          return (
+            '<button type="button" class="finderRow ' +
+            (on ? 'selected' : '') +
+            '" data-do="finder:pick:' +
+            esc(it.id) +
+            '" data-finder-id="' +
+            esc(it.id) +
+            '">' +
+            '<span class="finderRowName">' +
+            (isImage
+              ? '<img class="finderMiniImg" src="' + esc(it.thumb || it.src) + '" alt="">'
+              : icon('docFile')) +
+            '<b>' +
+            esc(it.name) +
+            '</b></span><span class="finderRowSrc">' +
+            esc(it.source || '') +
+            '</span><span class="finderRowMeta">' +
+            esc(meta) +
+            '</span></button>'
+          )
+        })
+        .join('') +
+      '</div>'
+  }
+
+  // Right Quick Look inspector column
+  let previewHtml = '<div class="finderInspectEmpty"><small>选择文件查看详情</small></div>'
+  if (sel) {
+    if (isImage) {
+      previewHtml =
+        '<div class="finderPreviewImg"><img src="' +
+        esc(sel.thumb || sel.src) +
+        '" alt=""></div>' +
+        '<div class="finderMetaTitle">' +
+        esc(sel.name) +
+        '</div><dl class="finderMetaList">' +
+        '<div><dt>来源</dt><dd>' +
+        esc(sel.source || '图片') +
+        '</dd></div>' +
+        (sel.width && sel.height ? '<div><dt>尺寸</dt><dd>' + sel.width + ' × ' + sel.height + '</dd></div>' : '') +
+        (sel.size ? '<div><dt>大小</dt><dd>' + formatBytes(sel.size) + '</dd></div>' : '') +
+        (sel.date ? '<div><dt>日期</dt><dd>' + formatShortDate(sel.date) + '</dd></div>' : '') +
+        '</dl>'
+    } else {
+      previewHtml =
+        '<div class="finderPreviewDoc"><pre>' +
+        esc((sel.text || '').slice(0, 320)) +
+        '</pre></div>' +
+        '<div class="finderMetaTitle">' +
+        esc(sel.name) +
+        '</div><dl class="finderMetaList">' +
+        '<div><dt>来源</dt><dd>' +
+        esc(sel.source || '文档') +
+        '</dd></div>' +
+        '<div><dt>字数</dt><dd>' +
+        (sel.text || '').length +
+        ' 字符</dd></div></dl>'
+    }
+  }
+
+  // Optional image-style selector in footer when inserting a new image block
+  const variantBar =
+    isImage && st.showVariantBar
+      ? '<div class="finderVariantSeg">' +
+        variants.image
+          .map(
+            (l, i) =>
+              '<button type="button" class="finderSegBtn ' +
+              (st.variant === i ? 'active' : '') +
+              '" data-do="finder:variant:' +
+              i +
+              '">' +
+              esc(l.replace('图片', '').replace('卡片', '') || l) +
+              '</button>',
+          )
+          .join('') +
+        '</div>'
+      : ''
+
+  $('finderDialog').innerHTML =
+    '<div class="finderChrome">' +
+    '<div class="trafficLights"><button type="button" class="tl tlRed" data-do="finder:close" title="关闭" aria-label="关闭"></button><i class="tl tlYellow"></i><i class="tl tlGreen"></i></div>' +
+    '<div class="finderTitleWrap"><strong>' +
+    esc(st.title) +
+    '</strong><small>' +
+    esc(finderBreadcrumb()) +
+    '</small></div>' +
+    '<div class="finderViewSeg">' +
+    '<button type="button" class="' +
+    (st.view === 'grid' ? 'active' : '') +
+    '" data-do="finder:view:grid" title="图标视图" aria-label="图标视图">' +
+    icon('grid') +
+    '</button>' +
+    '<button type="button" class="' +
+    (st.view === 'list' ? 'active' : '') +
+    '" data-do="finder:view:list" title="列表视图" aria-label="列表视图">' +
+    icon('list') +
+    '</button></div>' +
+    '<label class="finderSearch">' +
+    icon('search') +
+    '<input type="search" id="finderSearchInput" placeholder="搜索文件名" value="' +
+    esc(st.query) +
+    '"></label>' +
+    '</div>' +
+    '<div class="finderBody">' +
+    '<aside class="finderSidebar">' +
+    side +
+    '</aside>' +
+    '<section class="finderMain" id="finderDropZone">' +
+    mainHtml +
+    '</section>' +
+    '<aside class="finderInspector">' +
+    previewHtml +
+    '</aside>' +
+    '</div>' +
+    '<div class="finderFooter">' +
+    '<button type="button" class="bubble finderSysBtn" data-do="finder:system">' +
+    icon('folder') +
+    '<span>本机文件…</span></button>' +
+    variantBar +
+    '<div class="spacer"></div>' +
+    btn('finder:close', '', '取消', 'bubble') +
+    '<button type="button" class="primary" data-do="finder:confirm"' +
+    (sel ? '' : ' disabled') +
+    '>' +
+    icon('check') +
+    '<span>' +
+    esc(st.confirmLabel) +
+    '</span></button>' +
+    '</div>'
+
+  const searchInput = $('finderSearchInput')
+  if (searchInput) {
+    searchInput.oninput = () => {
+      if (!finderState) return
+      finderState.query = searchInput.value
+      const pos = searchInput.selectionStart
+      renderFinder()
+      const next = $('finderSearchInput')
+      if (next) {
+        next.focus()
+        next.setSelectionRange(pos, pos)
+      }
+    }
+  }
+  const zone = $('finderDropZone')
+  if (zone) {
+    zone.ondragover = (e) => {
+      e.preventDefault()
+      zone.classList.add('dragOver')
+    }
+    zone.ondragleave = () => zone.classList.remove('dragOver')
+    zone.ondrop = async (e) => {
+      e.preventDefault()
+      zone.classList.remove('dragOver')
+      const f = e.dataTransfer?.files?.[0]
+      if (f) await finderHandleNativeFile(f)
+    }
+  }
+  $('finderDialog').querySelectorAll('[data-finder-id]').forEach((el) => {
+    el.ondblclick = () => finderConfirmSelection()
+  })
+}
+
+function finderSideBtn(loc, ic, label, count) {
+  const on = finderState?.loc === loc
+  return (
+    '<button type="button" class="finderSideItem ' +
+    (on ? 'active' : '') +
+    '" data-do="finder:loc:' +
+    esc(loc) +
+    '">' +
+    icon(ic) +
+    '<span>' +
+    esc(label) +
+    '</span>' +
+    (count !== '' && count !== undefined ? '<small>' + count + '</small>' : '') +
+    '</button>'
+  )
+}
+
+async function finderHandleNativeFile(file) {
+  const st = finderState
+  if (!st || !file) return
+  if (st.mode === 'image') {
+    if (!/^image\/(jpeg|png|webp|avif|heic|heif|svg\+xml)$/i.test(file.type)) {
+      return notify('请选择照片或 PNG、JPEG、WebP、SVG 图片')
+    }
+    const obj = URL.createObjectURL(file)
+    try {
+      const data = await jpeg(obj)
+      const picked = { name: file.name, size: file.size, src: data, thumb: data, variant: st.variant }
+      rememberPickedImage(picked)
+      const cb = st.onSelect
+      closeFilePicker()
+      await cb?.(picked)
+    } catch {
+      notify('无法读取此图片，请换一张照片')
+    } finally {
+      URL.revokeObjectURL(obj)
+    }
+  } else {
+    if (file.size > 400000) return notify('文件过大，请控制在 400 KB 以内')
+    try {
+      const text = await file.text()
+      const picked = { name: file.name, size: file.size, text }
+      rememberPickedDoc(picked)
+      const cb = st.onSelect
+      closeFilePicker()
+      await cb?.(picked)
+    } catch {
+      notify('无法读取该文本文件')
+    }
+  }
+}
+
+async function finderConfirmSelection() {
+  const st = finderState
+  if (!st) return
+  const sel = st.items.find((x) => x.id === st.selectedId)
+  if (!sel) return
+  const cb = st.onSelect
+  const variant = st.variant
+  if (st.mode === 'image') {
+    let finalSrc = sel.src
+    if (finalSrc.startsWith('media/full/')) {
+      try {
+        finalSrc = await jpeg(finalSrc)
+      } catch {
+        return notify('无法读取此图片，请换一张照片')
+      }
+    }
+    const picked = { ...sel, src: finalSrc, thumb: finalSrc, variant }
+    rememberPickedImage(picked)
+    closeFilePicker()
+    await cb?.(picked)
+  } else {
+    rememberPickedDoc(sel)
+    closeFilePicker()
+    await cb?.(sel)
+  }
+}
+
+function handleFinderAction(parts) {
+  const [, sub, ...rest] = parts
+  const val = rest.join(':')
+  if (!finderState) return
+  if (sub === 'close') return closeFilePicker()
+  if (sub === 'loc') {
+    finderState.loc = val
+    finderState.selectedId = ''
+    return renderFinder()
+  }
+  if (sub === 'view') {
+    finderState.view = val === 'list' ? 'list' : 'grid'
+    localStorage.finderView = finderState.view
+    return renderFinder()
+  }
+  if (sub === 'pick') {
+    finderState.selectedId = val
+    return renderFinder()
+  }
+  if (sub === 'variant') {
+    finderState.variant = Number(val)
+    return renderFinder()
+  }
+  if (sub === 'grant') {
+    if (window.Yejian?.requestMediaPermission) window.Yejian.requestMediaPermission()
+    else notify('请在平板应用内授权相册权限')
+    return
+  }
+  if (sub === 'system') {
+    if (finderState.mode === 'image') {
+      $('file').value = ''
+      $('file').click()
+    } else {
+      $('markdownFile').value = ''
+      $('markdownFile').click()
+    }
+    return
+  }
+  if (sub === 'confirm') {
+    return finderConfirmSelection()
+  }
+}
+
+window.onFinderPermission = (granted) => {
+  if (!finderState || finderState.mode !== 'image') return
+  if (granted) {
+    finderState.loc = 'device:all'
+    finderState.device = loadDeviceMedia('all', finderState.query)
+    notify('已连接平板相册')
+  } else {
+    notify('未授予相册权限，可使用「本机文件…」或内置插画')
+  }
+  renderFinder()
+}
+
+// =========================================================================
+// 原生表格插入器（顶部「插入 → 插入表格…」）
+// =========================================================================
+let tableBuilder = { rows: 3, cols: 3, variant: 0, preset: '' }
+
+const tablePresets = {
+  standard: {
+    name: '标准表 3×3',
+    rows: [
+      ['项目', '说明', '状态'],
+      ['排版规范', '统一字号与行距', '已完成'],
+      ['配图核对', '替换高清封面图', '进行中'],
+    ],
+  },
+  compare: {
+    name: '对比表 4×3',
+    rows: [
+      ['维度', '方案 A', '方案 B'],
+      ['视觉风格', '简约留白', '专题插画'],
+      ['适用场景', '深度长文', '活动推文'],
+      ['制作耗时', '约 5 分钟', '约 8 分钟'],
+    ],
+  },
+  schedule: {
+    name: '日程表 4×3',
+    rows: [
+      ['时间', '环节', '地点'],
+      ['09:00', '签到入场', '一楼大厅'],
+      ['09:30', '主题分享', '主报告厅'],
+      ['11:00', '互动交流', '茶歇区'],
+    ],
+  },
+}
+
+function showTableDialog() {
+  closeMenu()
+  tableBuilder = { rows: 3, cols: 3, variant: 0, preset: 'standard' }
+  renderTableDialog()
+}
+
+function buildTableDialogRows() {
+  if (tableBuilder.preset && tablePresets[tableBuilder.preset]) {
+    return tablePresets[tableBuilder.preset].rows.map((r) => [...r])
+  }
+  return makeTableRows(tableBuilder.rows, tableBuilder.cols)
+}
+
+function renderTableDialog() {
+  const previewBlock = { ...block('table', tableBuilder.variant), rows: buildTableDialogRows() }
+  const cells = []
+  for (let r = 1; r <= 6; r++) {
+    for (let c = 1; c <= 6; c++) {
+      const lit = r <= tableBuilder.rows && c <= tableBuilder.cols
+      cells.push(
+        '<button type="button" class="tbCell ' +
+          (lit ? 'lit' : '') +
+          '" data-do="tableGrid:' +
+          r +
+          ':' +
+          c +
+          '" aria-label="' +
+          r +
+          '行' +
+          c +
+          '列"></button>',
+      )
+    }
+  }
+  const presetsHtml = Object.entries(tablePresets)
+    .map(
+      ([id, p]) =>
+        '<button type="button" class="toneChip ' +
+        (tableBuilder.preset === id ? 'active' : '') +
+        '" data-do="tablePreset:' +
+        id +
+        '">' +
+        esc(p.name) +
+        '</button>',
+    )
+    .join('')
+  const styleHtml = variants.table
+    .map(
+      (name, i) =>
+        '<button type="button" class="toneChip ' +
+        (tableBuilder.variant === i ? 'active' : '') +
+        '" data-do="tableVariant:' +
+        i +
+        '">' +
+        esc(name) +
+        '</button>',
+    )
+    .join('')
+  showDialog(
+    '插入表格 <small>' + tableBuilder.rows + ' 行 × ' + tableBuilder.cols + ' 列</small>',
+    '<div class="tableBuilderTop">' +
+      '<div class="tbGridBox"><div class="tbLabel">点击选择行列</div><div class="tbGrid">' +
+      cells.join('') +
+      '</div></div>' +
+      '<div class="tbOptions">' +
+      '<div class="tbSection"><b>快捷预设</b><div class="toneRow">' +
+      presetsHtml +
+      '</div></div>' +
+      '<div class="tbSection"><b>表格样式</b><div class="toneRow">' +
+      styleHtml +
+      '</div></div>' +
+      '</div></div>' +
+      '<div class="tbPreviewWrap"><div class="tbLabel">实时预览（插入后双击任意单元格即可编辑）</div><div class="tbPreview">' +
+      render(previewBlock, doc.theme, false) +
+      '</div></div>' +
+      '<div class="dialogActions">' +
+      btn('close', '', '取消', 'bubble') +
+      btn('confirmTable', 'table', '插入表格', 'primary') +
+      '</div>',
+    'tableSheet',
+  )
+}

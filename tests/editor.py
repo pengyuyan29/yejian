@@ -122,6 +122,32 @@ def run(p):
     p.locator('#menuLayer [data-do="inspect:art8"]').click()
     assert "红心向党" in p.locator("#dialog .heading").inner_text()
     click("close")
+    # Verify top-bar Insert menu: macOS Finder file picker (image + document) & editable native Table
+    click("macMenu:insert")
+    click("quickAdd:image")
+    p.wait_for_selector("#finderDialog .finderChrome")
+    assert p.locator("#finderDialog .finderTile").count() >= 3
+    click("finder:variant:1")
+    before_img = count()
+    p.locator('#finderDialog [data-do="finder:confirm"]').click()
+    assert count() == before_img + 1
+    assert p.evaluate("current().kind === 'image' && current().variant === 1")
+    click("macMenu:insert")
+    click("insertTable")
+    p.wait_for_selector("#dialog .tbGrid")
+    click("tablePreset:compare")
+    click("tableVariant:1")
+    before_tbl = count()
+    click("confirmTable")
+    assert count() == before_tbl + 1
+    assert p.evaluate("current().kind === 'table' && current().rows.length === 4 && current().rows[0].length === 3")
+    click("tableOp:addRow")
+    assert p.evaluate("current().rows.length === 5")
+    click("tableOp:addCol")
+    assert p.evaluate("current().rows[0].length === 4")
+    p.locator('.selected [data-key="cell-0-0"]').dblclick()
+    p.locator('.selected [data-key="cell-0-0"]').fill("评估项")
+    assert p.evaluate("current().rows[0][0]") == "评估项"
     click("tab:parts")
     for w,h in [(960,600),(820,1180),(390,810),(1280,752)]:
         p.set_viewport_size({"width":w,"height":h})
@@ -187,7 +213,7 @@ def run(p):
             body.onpaste=e=>{
                 e.preventDefault()
                 if(mode==='image_error')return
-                if(e.clipboardData.files.length===1)body.innerHTML='<img src="https://mmbiz.qpic.cn/test">'
+                if(e.clipboardData.files.length===1){window.__imgN=(window.__imgN||0)+1;body.insertAdjacentHTML('beforeend','<img src="https://mmbiz.qpic.cn/test-'+window.__imgN+'">')}
             }
             if(!window.oldTimeout)window.oldTimeout=window.setTimeout
             window.setTimeout=(cb,t)=>window.oldTimeout(cb,t===250||t===500?1:t)

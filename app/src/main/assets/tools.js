@@ -5,7 +5,10 @@ let findState = { query: '', cursor: -1 }
 
 function articleStats(d = doc) {
   if (!d) return { chars: 0, words: 0, images: 0, titles: 0, minutes: 1, titleLen: 0 }
-  const texts = [d.title, ...d.blocks.flatMap((b) => [b.text, b.other])].join('\n')
+  const texts = [
+    d.title,
+    ...d.blocks.flatMap((b) => (b.rows ? b.rows.flat() : [b.text, b.other])),
+  ].join('\n')
   const cjk = (texts.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) || []).length
   const latin = (texts.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length
   const words = cjk + latin
@@ -410,6 +413,12 @@ function docToMarkdown(d = doc) {
     } else if (b.kind === 'image') {
       const cap = b.variant === 3 && b.text?.trim() ? b.text.trim() : '图片'
       lines.push('![' + cap + '](' + (b.src?.startsWith('data:') ? 'local-image.jpg' : b.src || '') + ')', '')
+    } else if (b.kind === 'table' && Array.isArray(b.rows) && b.rows.length) {
+      const clean = (s) => String(s || '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|')
+      const head = '| ' + b.rows[0].map(clean).join(' | ') + ' |'
+      const sep = '| ' + b.rows[0].map(() => '---').join(' | ') + ' |'
+      const bodyRows = b.rows.slice(1).map((r) => '| ' + r.map(clean).join(' | ') + ' |')
+      lines.push(head, sep, ...bodyRows, '')
     } else if (b.kind === 'grid') {
       const parts = [b.text, b.other].map((s) => (s || '').trim()).filter(Boolean)
       if (parts.length) lines.push(parts.join('\n\n'), '')

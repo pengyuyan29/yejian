@@ -386,7 +386,11 @@ function pastePlain() {
 $('markdownFile').onchange = async (e) => {
   const f = e.target.files[0],
     state = mdSession
-  if (!f || !state) return
+  if (!f) return
+  if (typeof finderState !== 'undefined' && finderState && finderState.mode === 'document') {
+    return finderHandleNativeFile(f)
+  }
+  if (!state) return
   try {
     if (f.size > 500000) throw Error('文件过大，请分段导入。')
     const source = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer())

@@ -1,18 +1,29 @@
 package studio.yejian.pad
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
+import android.util.Size
 import android.view.*
 import android.webkit.*
 import android.widget.*
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -53,6 +64,16 @@ class MainActivity : Activity() {
                 val url = request.url.toString()
                 val name = request.url.lastPathSegment.orEmpty()
                 val ext = name.substringAfterLast('.')
+                if (url.startsWith(LOCAL + "media/thumb/") && name.matches(Regex("[0-9]+"))) {
+                    val bytes = loadMediaThumb(name.toLong())
+                    return WebResourceResponse("image/jpeg", null, bytes?.let { ByteArrayInputStream(it) })
+                }
+                if (url.startsWith(LOCAL + "media/full/") && name.matches(Regex("[0-9]+"))) {
+                    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, name.toLong())
+                    val mime = contentResolver.getType(uri) ?: "image/jpeg"
+                    val stream = runCatching { contentResolver.openInputStream(uri) }.getOrNull()
+                    return WebResourceResponse(mime, null, stream)
+                }
                 if (url == LOCAL + "art/" + name && name.matches(Regex("[a-z0-9_-]+[.](svg|webp|png)"))) {
                     val mime = when (ext) {
                         "svg" -> "image/svg+xml"
@@ -134,6 +155,19 @@ class MainActivity : Activity() {
             @JavascriptInterface fun refreshPack(local: Int) = updates.library(local,true)
             @JavascriptInterface fun updates() = updates.check(true)
             @JavascriptInterface fun installUpdate() = updates.installPending()
+            @JavascriptInterface fun hasMediaPermission() = hasImageReadPermission()
+            @JavascriptInterface fun requestMediaPermission() {
+                runOnUiThread {
+                    if (hasImageReadPermission()) {
+                        editor.evaluateJavascript("window.onFinderPermission && onFinderPermission(true)", null)
+                    } else {
+                        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
+                        else Manifest.permission.READ_EXTERNAL_STORAGE
+                        requestPermissions(arrayOf(perm), 22)
+                    }
+                }
+            }
+            @JavascriptInterface fun listMedia(bucket: String, query: String): String = queryDeviceImages(bucket, query)
             @JavascriptInterface fun paired() = drafts.paired()
             @JavascriptInterface fun draft(action: String, input: String) {
                 drafts.execute(action, input) { result ->
@@ -432,6 +466,112 @@ class MainActivity : Activity() {
         remote?.destroy()
         remote = null
         portal = null
+    }
+
+    private fun hasImageReadPermission(): Boolean {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+        return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun loadMediaThumb(id: Long): ByteArray? {
+        if (!hasImageReadPermission()) return null
+        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+        return runCatching {
+            val bmp: Bitmap? = if (Build.VERSION.SDK_INT >= 29) {
+                contentResolver.loadThumbnail(uri, Size(320, 320), null)
+            } else {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                val sample = maxOf(1, maxOf(opts.outWidth, opts.outHeight) / 320)
+                val dec = BitmapFactory.Options().apply { inSampleSize = sample }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, dec) }
+            }
+            if (bmp == null) return@runCatching null
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            bmp.recycle()
+            out.toByteArray()
+        }.getOrNull()
+    }
+
+    private fun queryDeviceImages(bucket: String, query: String): String {
+        val granted = hasImageReadPermission()
+        val root = JSONObject().put("granted", granted)
+        val bucketsArr = JSONArray()
+        val itemsArr = JSONArray()
+        if (!granted) {
+            return root.put("buckets", bucketsArr).put("items", itemsArr).toString()
+        }
+        val counts = LinkedHashMap<String, Int>()
+        var total = 0
+        val kw = query.trim().lowercase()
+        val proj = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.DATE_MODIFIED,
+            MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT,
+            MediaStore.Images.Media.MIME_TYPE,
+        )
+        runCatching {
+            contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                proj,
+                null,
+                null,
+                MediaStore.Images.Media.DATE_MODIFIED + " DESC",
+            )?.use { c ->
+                val iId = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val iName = c.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                val iBucket = c.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+                val iSize = c.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
+                val iDate = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
+                val iW = c.getColumnIndexOrThrow(MediaStore.Images.Media.WIDTH)
+                val iH = c.getColumnIndexOrThrow(MediaStore.Images.Media.HEIGHT)
+                val iMime = c.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
+                while (c.moveToNext()) {
+                    val mime = c.getString(iMime) ?: "image/jpeg"
+                    if (!mime.startsWith("image/")) continue
+                    val bName = c.getString(iBucket)?.takeIf { it.isNotBlank() } ?: "其他相册"
+                    total++
+                    counts[bName] = (counts[bName] ?: 0) + 1
+                    if (itemsArr.length() >= 180) continue
+                    if (bucket.isNotBlank() && bucket != "all" && bName != bucket) continue
+                    val dName = c.getString(iName) ?: "image.jpg"
+                    if (kw.isNotEmpty() && !dName.lowercase().contains(kw) && !bName.lowercase().contains(kw)) continue
+                    val id = c.getLong(iId)
+                    itemsArr.put(
+                        JSONObject()
+                            .put("id", id.toString())
+                            .put("name", dName)
+                            .put("bucket", bName)
+                            .put("size", c.getLong(iSize))
+                            .put("date", c.getLong(iDate) * 1000L)
+                            .put("width", c.getInt(iW))
+                            .put("height", c.getInt(iH))
+                            .put("mime", mime)
+                            .put("thumb", "media/thumb/" + id)
+                            .put("src", "media/full/" + id),
+                    )
+                }
+            }
+        }
+        bucketsArr.put(JSONObject().put("id", "all").put("name", "全部照片").put("count", total))
+        for ((bName, cnt) in counts.entries.sortedByDescending { it.value }.take(12)) {
+            bucketsArr.put(JSONObject().put("id", bName).put("name", bName).put("count", cnt))
+        }
+        return root.put("buckets", bucketsArr).put("items", itemsArr).toString()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 22) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            editor.evaluateJavascript("window.onFinderPermission && onFinderPermission($ok)", null)
+        }
     }
 
     override fun onPause() {

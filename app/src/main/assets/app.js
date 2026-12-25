@@ -126,6 +126,7 @@ function drawHeader() {
     '</i><strong>页间</strong></button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:file" role="menuitem" aria-haspopup="menu" aria-expanded="false">文件</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:edit" role="menuitem" aria-haspopup="menu" aria-expanded="false">编辑</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:insert" role="menuitem" aria-haspopup="menu" aria-expanded="false">插入</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:parts" role="menuitem" aria-haspopup="menu" aria-expanded="false">组件</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:themes" role="menuitem" aria-haspopup="menu" aria-expanded="false">模板</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:style" role="menuitem" aria-haspopup="menu" aria-expanded="false">样式</button>' +
@@ -454,6 +455,18 @@ function openMacMenu(kind, anchor, refresh = false) {
       macMenuItem('down', 'down', '下移当前组件') +
       macMenuItem('copy', 'copy', '复制当前组件') +
       macMenuItem('del', 'del', '删除当前组件', '', 'danger'),
+    insert:
+      '<div class="menuGroup">媒体与结构</div>' +
+      macMenuItem('quickAdd:image', 'image', '插入图片…', '文件选择器') +
+      macMenuItem('insertTable', 'table', '插入表格…', '可编辑') +
+      macMenuItem('quickAdd:grid', 'grid', '插入图文双栏') +
+      '<div class="menuGroup">内容元素</div>' +
+      macMenuItem('quickAdd:title', 'title', '插入小节标题') +
+      macMenuItem('quickAdd:text', 'text', '插入正文段落') +
+      macMenuItem('quickAdd:quote', 'quote', '插入引用卡片') +
+      macMenuItem('quickAdd:line', 'line', '插入分隔线') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('insertDoc', 'docFile', '导入 Markdown / 文本…', '文件选择器'),
     style:
       macMenuItem('toggle:bold', 'bold', '文字加粗', b.bold ? '已开启' : '', b.bold ? 'active' : '') +
       macMenuItem('toggle:italic', 'italic', '文字斜体', b.italic ? '已开启' : '', b.italic ? 'active' : '') +
@@ -600,7 +613,7 @@ function drawPanel() {
     styleInfo = currentStyleSummary(b),
     styleTotal = (variants[b.kind]?.length || 0) + (skins[b.kind]?.length || 0)
   let h =
-    '<div class="heading">' + icon('style') + '样式调整<small>' + categories[b.kind] + '</small></div>'
+    '<div class="heading">' + icon('style') + '样式调整<small>' + kindLabel(b.kind) + '</small></div>'
   h +=
     '<div class="group"><b>当前样式</b>' +
     '<button type="button" id="stylePickerBtn" class="pickerBtn" data-do="openStyleMenu" aria-haspopup="listbox" aria-expanded="false">' +
@@ -662,6 +675,21 @@ function drawPanel() {
       range('leading', '行距', b.leading, 1, 3, 0.05) +
       range('spacing', '字距', b.spacing, 0, 8, 0.5) +
       '</div>'
+  }
+  if (b.kind === 'table') {
+    const rCnt = b.rows?.length || 0,
+      cCnt = b.rows?.[0]?.length || 0
+    h +=
+      '<div class="group"><b>表格结构 <small>' +
+      rCnt +
+      ' 行 × ' +
+      cCnt +
+      ' 列</small></b><div class="tableOpsGrid">' +
+      btn('tableOp:addRow', 'add', '加一行', 'bubble') +
+      btn('tableOp:delRow', 'minus', '删末行', 'bubble') +
+      btn('tableOp:addCol', 'add', '加一列', 'bubble') +
+      btn('tableOp:delCol', 'minus', '删末列', 'bubble') +
+      '</div></div>'
   }
   if (hasPhoto(b)) {
     h +=
@@ -732,7 +760,7 @@ function openStyleMenu(anchor) {
       })
       .join('')
   }
-  const canArt = !(b.kind === 'grid' && [2, 3].includes(b.variant))
+  const canArt = b.kind !== 'table' && !(b.kind === 'grid' && [2, 3].includes(b.variant))
   const footer = canArt
     ? '<button type="button" class="menuAction" data-do="market">' +
       icon('grid') +
@@ -882,6 +910,10 @@ function goBack() {
     closeMenu()
     return true
   }
+  if ($('finderOverlay') && !$('finderOverlay').hidden) {
+    closeFilePicker()
+    return true
+  }
   if (!$('overlay').hidden) {
     closeDialog()
     return true
@@ -989,6 +1021,29 @@ function applyGlass() {
 }
 function pick(key, insert = -1) {
   photoTarget = { key, id: current().id, insert, doc: doc.id }
+  if (typeof openFilePicker === 'function') {
+    const isInsert = insert >= 0
+    openFilePicker({
+      mode: 'image',
+      title: isInsert ? '插入图片' : '选择图片',
+      confirmLabel: isInsert ? '插入图片' : '替换图片',
+      variant: isInsert ? insert : -1,
+      showVariantBar: isInsert,
+      onSelect: async (picked) => {
+        const target = photoTarget
+        const i = doc.blocks.findIndex((b) => b.id === target.id)
+        if (i < 0 || doc.id !== target.doc) return
+        const useVariant = picked.variant >= 0 ? picked.variant : target.insert
+        change(() => {
+          index = i
+          if (target.insert >= 0) doc.blocks.splice(++index, 0, block('image', useVariant))
+          current()[target.key] = picked.src
+        }, true)
+        hideTools()
+      },
+    })
+    return
+  }
   $('file').value = ''
   $('file').click()
 }
@@ -1014,6 +1069,9 @@ $('file').onchange = async (e) => {
   const file = e.target.files[0],
     target = photoTarget
   if (!file) return
+  if (typeof finderState !== 'undefined' && finderState && finderState.mode === 'image') {
+    return finderHandleNativeFile(file)
+  }
   if (!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type))
     return notify('请选择手机照片或 PNG、JPEG、WebP 图片')
   const src = URL.createObjectURL(file)
@@ -1035,7 +1093,7 @@ $('file').onchange = async (e) => {
 }
 async function sync() {
   if (!doc.title.trim()) return notify('请先填写文章标题')
-  if (!doc.blocks.some((b) => b.text.trim() || b.other.trim() || hasPhoto(b)))
+  if (!doc.blocks.some((b) => b.text.trim() || b.other.trim() || hasPhoto(b) || b.kind === 'table'))
     return notify('请添加正文或图片')
   if (!window.Yejian) return notify('请在安卓应用内打开公众号')
   flushDraft()

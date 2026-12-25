@@ -47,6 +47,10 @@ const paths = {
   download: 'M12 3v12m-5-5 5 5 5-5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3',
   brush: 'M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3zM9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7',
   palette: 'M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3zm-4.5 7.5h.01M9.5 7h.01M14.5 7h.01M17 10.5h.01',
+  table: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm0 5h18M3 15h18M9 3v18M15 3v18',
+  clock: 'M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+  docFile: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm0 0v6h6M8 13h8M8 17h5',
+  device: 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm4 16h8M12 17v4',
 }
 const icon = (name) =>
   name === 'logo'
@@ -140,13 +144,27 @@ const variants = {
   quote: ['引言卡片', '左线引用', '居中金句', '杂志双线'],
   line: ['菱形分隔', '渐隐横线', '圆点分隔', '结束标记'],
   grid: ['左图右文', '左文右图', '双栏文字', '双图并排'],
+  table: ['主题表头', '斑马条纹', '全框表格', '极简三线'],
 }
+const kindLabel = (k) => categories[k] || (k === 'table' ? '表格' : k)
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9)
 // 组件属性都是基本类型。历史记录复用图片字符串，避免每次编辑都复制整篇图片数据。
-const clone = (d) => ({ ...d, blocks: d.blocks.map((b) => ({ ...b })) })
+const clone = (d) => ({
+  ...d,
+  blocks: d.blocks.map((b) => ({
+    ...b,
+    ...(b.rows ? { rows: b.rows.map((r) => [...r]) } : {}),
+  })),
+})
+function makeTableRows(r = 3, c = 3) {
+  return Array.from({ length: r }, (_, ri) =>
+    Array.from({ length: c }, (_, ci) => (ri === 0 ? '表头 ' + (ci + 1) : '内容 ' + ri + '-' + (ci + 1))),
+  )
+}
 function block(kind, variant = 0, text) {
   const title = kind === 'title',
-    grid = kind === 'grid'
+    grid = kind === 'grid',
+    table = kind === 'table'
   return {
     id: uid(),
     kind,
@@ -161,12 +179,13 @@ function block(kind, variant = 0, text) {
       }[kind] ||
         ''),
     other: grid && variant === 2 ? '右栏文字' : '',
+    ...(table ? { rows: makeTableRows(3, 3) } : {}),
     src: 'coast.svg',
     src2: 'coast.svg',
-    size: title ? 20 : grid ? 14 : 16,
+    size: title ? 20 : grid || table ? 14 : 16,
     space: 18,
-    leading: title ? 1.5 : 1.85,
-    spacing: 1,
+    leading: title ? 1.5 : table ? 1.6 : 1.85,
+    spacing: table ? 0 : 1,
     align: (title && variant >= 2) || (kind === 'quote' && variant === 2) ? 'center' : 'left',
     bold: title,
     italic: false,
@@ -367,6 +386,72 @@ function render(b, c, edit = false) {
       )
       .join('')
     extra = 'letter-spacing:0'
+  }
+  if (k === 'table') {
+    const rows = Array.isArray(b.rows) && b.rows.length ? b.rows : makeTableRows(3, 3)
+    const borderCol = c + '38'
+    const softRow = c + '0d'
+    const cellSpan = (val, ri, ci) =>
+      '<span style="display:block;min-width:0;overflow-wrap:anywhere"' +
+      (edit ? ' data-key="cell-' + ri + '-' + ci + '" contenteditable="false" spellcheck="false"' : '') +
+      '>' +
+      esc(val).replace(/\n/g, '<br>') +
+      '</span>'
+    const trs = rows
+      .map((row, ri) => {
+        const isHead = ri === 0
+        const rowBg = isHead
+          ? v === 0
+            ? c
+            : v === 3
+              ? 'transparent'
+              : c + '16'
+          : v === 1 && ri % 2 === 0
+            ? softRow
+            : '#ffffff'
+        const cellColor = isHead ? (v === 0 ? '#ffffff' : c) : b.color || '#313944'
+        const cellBorder =
+          v === 2
+            ? 'border:1px solid ' + borderCol + ';'
+            : v === 3
+              ? isHead
+                ? 'border-top:2px solid ' + c + ';border-bottom:1.5px solid ' + c + ';'
+                : ri === rows.length - 1
+                  ? 'border-bottom:2px solid ' + c + ';'
+                  : 'border-bottom:1px solid ' + c + '1f;'
+              : 'border-bottom:1px solid ' + borderCol + ';'
+        const tds = row
+          .map(
+            (val, ci) =>
+              '<section style="display:table-cell;padding:9px 10px;vertical-align:middle;background:' +
+              rowBg +
+              ';color:' +
+              cellColor +
+              ';font-weight:' +
+              (isHead ? 700 : b.bold ? 700 : 400) +
+              ';text-align:' +
+              b.align +
+              ';' +
+              cellBorder +
+              '">' +
+              cellSpan(val, ri, ci) +
+              '</section>',
+          )
+          .join('')
+        return '<section style="display:table-row">' + tds + '</section>'
+      })
+      .join('')
+    const tableBorder =
+      v === 3
+        ? 'border-collapse:collapse;'
+        : 'border-collapse:collapse;border:1px solid ' + borderCol + ';border-radius:8px;overflow:hidden;'
+    content =
+      '<section style="display:table;width:100%;table-layout:fixed;' +
+      tableBorder +
+      'font-size:inherit;line-height:inherit;letter-spacing:inherit">' +
+      trs +
+      '</section>'
+    extra = 'overflow-x:auto'
   }
   if (k === 'line') {
     extra = 'color:' + c + ';text-align:center;letter-spacing:4px;font:14px Georgia'

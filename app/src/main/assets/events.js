@@ -4,8 +4,78 @@ async function act(action, eventCover) {
     [key, val, extra] = parts,
     b = current(),
     v = Number(val)
-  if (!['openStyleMenu', 'openMdStyle', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter'].includes(key)) closeMenu()
+  if (!['openStyleMenu', 'openMdStyle', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter', 'finder'].includes(key))
+    closeMenu()
   switch (key) {
+    case 'finder':
+      await handleFinderAction(parts)
+      break
+    case 'insertTable':
+      showTableDialog()
+      break
+    case 'tableGrid':
+      tableBuilder.rows = Math.max(2, Math.min(8, Number(val) || 3))
+      tableBuilder.cols = Math.max(2, Math.min(6, Number(extra) || 3))
+      tableBuilder.preset = ''
+      renderTableDialog()
+      break
+    case 'tablePreset':
+      if (tablePresets[val]) {
+        tableBuilder.preset = val
+        tableBuilder.rows = tablePresets[val].rows.length
+        tableBuilder.cols = tablePresets[val].rows[0].length
+        renderTableDialog()
+      }
+      break
+    case 'tableVariant':
+      tableBuilder.variant = Number(val) || 0
+      renderTableDialog()
+      break
+    case 'confirmTable': {
+      const rows = buildTableDialogRows()
+      const variant = tableBuilder.variant
+      closeDialog()
+      change(() => {
+        const tb = block('table', variant)
+        tb.rows = rows
+        doc.blocks.splice(++index, 0, tb)
+      }, true)
+      hideTools()
+      break
+    }
+    case 'tableOp':
+      if (b.kind !== 'table') break
+      change(() => {
+        if (!Array.isArray(b.rows) || !b.rows.length) b.rows = makeTableRows(3, 3)
+        const cols = b.rows[0].length
+        if (val === 'addRow' && b.rows.length < 16) {
+          b.rows.push(Array.from({ length: cols }, (_, ci) => '内容 ' + b.rows.length + '-' + (ci + 1)))
+        } else if (val === 'delRow' && b.rows.length > 2) {
+          b.rows.pop()
+        } else if (val === 'addCol' && cols < 6) {
+          b.rows.forEach((row, ri) => row.push(ri === 0 ? '列 ' + (cols + 1) : '内容'))
+        } else if (val === 'delCol' && cols > 2) {
+          b.rows.forEach((row) => row.pop())
+        }
+      })
+      break
+    case 'insertDoc':
+      openFilePicker({
+        mode: 'document',
+        title: '导入 Markdown / 文本文件',
+        confirmLabel: '导入并预览',
+        onSelect: async (picked) => {
+          showMarkdown()
+          if (mdSession && $('mdInput')) {
+            mdSession.filename = (picked.name || '').replace(/\.(md|markdown|txt)$/i, '')
+            mdSession.reuse = false
+            $('dialog').querySelector('[data-do="mdInsert"] span').textContent = '插入本文'
+            $('mdInput').value = picked.text || ''
+            previewMarkdown()
+          }
+        },
+      })
+      break
     case 'macMenu':
       openMacMenu(val, eventCover)
       break
@@ -139,8 +209,24 @@ async function act(action, eventCover) {
       showMarkdown()
       break
     case 'mdFile':
-      $('markdownFile').value = ''
-      $('markdownFile').click()
+      if (typeof openFilePicker === 'function') {
+        openFilePicker({
+          mode: 'document',
+          title: '打开 Markdown / 文本文件',
+          confirmLabel: '导入文档',
+          onSelect: async (picked) => {
+            if (!mdSession || !$('mdInput')) return
+            mdSession.filename = (picked.name || '').replace(/\.(md|markdown|txt)$/i, '')
+            mdSession.reuse = false
+            $('dialog').querySelector('[data-do="mdInsert"] span').textContent = '插入本文'
+            $('mdInput').value = picked.text || ''
+            previewMarkdown()
+          },
+        })
+      } else {
+        $('markdownFile').value = ''
+        $('markdownFile').click()
+      }
       break
     case 'mdExample':
       $('mdInput').value =
@@ -431,8 +517,29 @@ async function act(action, eventCover) {
       selectCover(eventCover)
       break
     case 'pickCover':
-      $('coverFile').value = ''
-      $('coverFile').click()
+      if (typeof openFilePicker === 'function') {
+        openFilePicker({
+          mode: 'image',
+          title: '选择公众号封面',
+          confirmLabel: '设为封面',
+          onSelect: async (picked) => {
+            if (!$('covers') || sending) return
+            const data = picked.src.startsWith('data:image/jpeg;') ? picked.src : await jpeg(picked.src)
+            $('customCover')?.remove()
+            $('covers').insertAdjacentHTML(
+              'afterbegin',
+              '<button class="thumb" id="customCover" data-do="cover"><img alt="相册封面" src="' +
+                data +
+                '"></button>',
+            )
+            selectCover($('customCover'))
+            $('covers').scrollLeft = 0
+          },
+        })
+      } else {
+        $('coverFile').value = ''
+        $('coverFile').click()
+      }
       break
     case 'sendDraft':
       await sendDraft()
@@ -461,6 +568,10 @@ document.addEventListener('click', (e) => {
   }
   const el = e.target.closest('[data-do]')
   if (el) act(el.dataset.do, el).catch(() => notify('操作失败，请检查本地存储'))
+  if (e.target === $('finderOverlay')) {
+    closeFilePicker()
+    return
+  }
   if (e.target === $('overlay')) closeDialog()
   if (e.target === $('veil')) hideTools()
   handlePaperTap(e)
@@ -492,6 +603,7 @@ $('paper').addEventListener('paste', (e) => {
 })
 $('paper').addEventListener('drop', (e) => e.preventDefault())
 $('paper').addEventListener('beforeinput', (e) => {
+  if (e.target.dataset.key?.startsWith('cell-')) return
   if (
     e.inputType === 'insertParagraph' ||
     (e.target.dataset.key === 'title' && e.inputType === 'insertLineBreak')
@@ -499,6 +611,7 @@ $('paper').addEventListener('beforeinput', (e) => {
     newParagraph(e)
 })
 $('paper').addEventListener('keydown', (e) => {
+  if (e.target.dataset.key?.startsWith('cell-')) return
   if (e.key === 'Enter') newParagraph(e)
 })
 $('paper').addEventListener('input', (e) => {
@@ -511,7 +624,11 @@ $('paper').addEventListener('input', (e) => {
   }
   const value = el.innerText.replace(/\r/g, '').replace(/\n$/, '')
   if (key === 'title') doc.title = value.replace(/\n/g, ' ')
-  else {
+  else if (key.startsWith('cell-')) {
+    const [, rs, cs] = key.split('-')
+    const b = doc.blocks[Number(el.closest('.block').dataset.index)]
+    if (b?.rows?.[Number(rs)]) b.rows[Number(rs)][Number(cs)] = value
+  } else {
     const b = doc.blocks[Number(el.closest('.block').dataset.index)]
     if (key === 'text') reviseText(b, value)
     else b[key] = value
@@ -542,7 +659,8 @@ document.addEventListener('change', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') goBack()
-  if (e.target.matches('input,textarea,select') || !$('overlay').hidden) return
+  if (e.target.matches('input,textarea,select') || !$('overlay').hidden || ($('finderOverlay') && !$('finderOverlay').hidden))
+    return
   if (e.ctrlKey || e.metaKey) {
     if (e.key === 's') {
       e.preventDefault()
