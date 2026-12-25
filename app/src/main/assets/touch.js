@@ -6,7 +6,9 @@ function selectTitle() {
   $('panel').innerHTML =
     '<div class="heading">' +
     icon('title') +
-    '文章标题</div><div class="group">双击标题即可修改，按回车进入正文。</div><div class="group"><b>全文配色</b>' +
+    '文章标题</div><div class="group">双击标题即可修改，按回车进入正文。</div><div class="group"><div class="groupHead"><b>全文配色</b><button type="button" class="schemeLink" data-do="colorStudio">' +
+    esc(getActiveScheme().name) +
+    ' ▾</button></div>' +
     palette(doc.theme, 'themeColor') +
     '</div>'
 }

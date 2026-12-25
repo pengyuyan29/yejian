@@ -12,6 +12,66 @@ async function act(action, eventCover) {
       flushDraft()
       notify('已保存到本地')
       break
+    case 'quickAdd':
+      if (val === 'image') return pick('src', 0)
+      if (val === 'text') return addParagraph(false)
+      change(() => {
+        const n = block(val, 0)
+        if (val === 'title') {
+          n.number = String(
+            doc.blocks.slice(0, index + 1).filter((x) => x.kind === 'title').length + 1,
+          ).padStart(2, '0')
+        }
+        doc.blocks.splice(++index, 0, n)
+      }, true)
+      hideTools()
+      break
+    case 'openTemplates':
+      tab = 'themes'
+      drawLibrary()
+      if (innerWidth < 960) document.body.classList.add('left')
+      break
+    case 'fontSize':
+      change(() => {
+        b.size = Math.max(12, Math.min(36, (b.size || 16) + Number(val)))
+      })
+      break
+    case 'setScheme': {
+      setColorScheme(val)
+      if ($('dialog')?.classList.contains('colorStudio') && !$('overlay').hidden) {
+        showColorStudio(studioHex())
+      } else {
+        notify('已切换色系：' + getActiveScheme().name)
+      }
+      break
+    }
+    case 'colorStudio':
+      showColorStudio()
+      break
+    case 'studioPick':
+      pickStudioColor(val)
+      break
+    case 'pinStudioColor':
+      pinFavoriteColor(studioHex())
+      showColorStudio(studioHex())
+      break
+    case 'applyStudioTheme': {
+      const hex = studioHex()
+      closeDialog()
+      change(() => {
+        doc.theme = hex
+        for (const x of doc.blocks) x.ownAccent = false
+      })
+      notify('已设为全文配色 ' + hex.toUpperCase())
+      break
+    }
+    case 'applyStudioBlock': {
+      const hex = studioHex()
+      closeDialog()
+      change(() => (current().color = hex))
+      notify('已设为当前块文字色 ' + hex.toUpperCase())
+      break
+    }
     case 'left':
     case 'right':
       hideTools()

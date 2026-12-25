@@ -540,3 +540,189 @@ async function duplicateDoc(id) {
   await docs()
   notify('已复制文章副本')
 }
+
+// 自由调色盘与色系管理（零原生 <input type="color"> 系统白框）
+let studioHsv = { h: 213, s: 0.7, v: 0.58 }
+function hexToRgb(hex) {
+  const m = String(hex || '').trim().match(/^#?([0-9a-f]{6})$/i)
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
+}
+function rgbToHex(r, g, b) {
+  return (
+    '#' +
+    [r, g, b]
+      .map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0'))
+      .join('')
+  )
+}
+function rgbToHsv(r, g, b) {
+  r /= 255
+  g /= 255
+  b /= 255
+  const max = Math.max(r, g, b),
+    min = Math.min(r, g, b),
+    d = max - min
+  let h = 0
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6
+    else if (max === g) h = (b - r) / d + 2
+    else h = (r - g) / d + 4
+    h = h * 60
+    if (h < 0) h += 360
+  }
+  return { h, s: max ? d / max : 0, v: max }
+}
+function hsvToRgb(h, s, v) {
+  const c = v * s,
+    x = c * (1 - Math.abs(((h / 60) % 2) - 1)),
+    m = v - c
+  let r = 0,
+    g = 0,
+    b = 0
+  if (h < 60) [r, g, b] = [c, x, 0]
+  else if (h < 120) [r, g, b] = [x, c, 0]
+  else if (h < 180) [r, g, b] = [0, c, x]
+  else if (h < 240) [r, g, b] = [0, x, c]
+  else if (h < 300) [r, g, b] = [x, 0, c]
+  else [r, g, b] = [c, 0, x]
+  return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) }
+}
+function studioHex() {
+  const { r, g, b } = hsvToRgb(studioHsv.h, studioHsv.s, studioHsv.v)
+  return rgbToHex(r, g, b)
+}
+function setColorScheme(id) {
+  localStorage.colorScheme = id
+  if ($('paper').querySelector('.articleTitle.selected')) selectTitle()
+  else drawPanel()
+}
+function pinFavoriteColor(hex) {
+  const clean = String(hex || '').toLowerCase()
+  if (!/^#[0-9a-f]{6}$/.test(clean)) return
+  const next = [clean, ...getFavColors().filter((x) => x.toLowerCase() !== clean)].slice(0, 6)
+  localStorage.favColors = JSON.stringify(next)
+  localStorage.colorScheme = 'custom'
+  if ($('paper').querySelector('.articleTitle.selected')) selectTitle()
+  else drawPanel()
+  notify('已加入我的常用色，并同步到右侧配色栏')
+}
+function syncStudioVisual() {
+  const pad = $('svPad')
+  if (!pad) return
+  const hex = studioHex()
+  const { r, g, b } = hsvToRgb(studioHsv.h, studioHsv.s, studioHsv.v)
+  pad.style.background = `hsl(${studioHsv.h} 100% 50%)`
+  const knob = $('svKnob')
+  knob.style.left = Math.round(studioHsv.s * 1000) / 10 + '%'
+  knob.style.top = Math.round((1 - studioHsv.v) * 1000) / 10 + '%'
+  knob.style.background = hex
+  const hueSlider = $('hueSlider')
+  if (hueSlider) hueSlider.value = String(Math.round(studioHsv.h))
+  const preview = $('studioSwatch')
+  if (preview) preview.style.background = hex
+  const hexInput = $('studioHexInput')
+  if (hexInput && document.activeElement !== hexInput) hexInput.value = hex.toUpperCase()
+  const rgbEl = $('studioRgb')
+  if (rgbEl) rgbEl.textContent = `RGB ${r}, ${g}, ${b}`
+}
+function pickStudioColor(hex) {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return
+  studioHsv = rgbToHsv(rgb.r, rgb.g, rgb.b)
+  syncStudioVisual()
+}
+function showColorStudio(initialHex = '') {
+  closeMenu()
+  const start = initialHex || doc.theme || '#2d5b94'
+  const rgb = hexToRgb(start) || { r: 45, g: 91, b: 148 }
+  studioHsv = rgbToHsv(rgb.r, rgb.g, rgb.b)
+  const allGroups = [
+    ...colorSchemes,
+    { id: 'custom', name: '常用色', colors: getFavColors(), names: getFavColors().map(() => '常用色') },
+  ]
+  const activeId = getColorSchemeId()
+  showDialog(
+    '调色盘与色系',
+    '<div class="studioTop">' +
+      '<div id="svPad" class="svPad"><div class="svWhite"></div><div class="svBlack"></div><span id="svKnob" class="svKnob"></span></div>' +
+      '<div class="hueWrap"><span>色相</span><input type="range" id="hueSlider" class="hueSlider" min="0" max="359" value="' +
+      Math.round(studioHsv.h) +
+      '"></div>' +
+      '<div class="studioReadout">' +
+      '<span id="studioSwatch" class="studioSwatch"></span>' +
+      '<input id="studioHexInput" class="studioHex" maxlength="7" spellcheck="false" aria-label="HEX 色值" value="' +
+      esc(start.toUpperCase()) +
+      '">' +
+      '<small id="studioRgb"></small>' +
+      btn('pinStudioColor', 'add', '存为常用色', 'bubble studioPin') +
+      '</div></div>' +
+      '<div class="settingsCard studioSchemes">' +
+      '<div class="cardTop"><div><strong>精选色系</strong><small>点击色系名称同步到右侧栏，点色块载入调色盘</small></div></div>' +
+      allGroups
+        .map(
+          (g) =>
+            '<div class="schemeRow ' +
+            (g.id === activeId ? 'active' : '') +
+            '"><button type="button" class="schemePick" data-do="setScheme:' +
+            g.id +
+            '"><span>' +
+            esc(g.name) +
+            '</span>' +
+            (g.id === activeId ? icon('check') : '') +
+            '</button><div class="schemeDots">' +
+            g.colors
+              .map(
+                (c, i) =>
+                  '<button type="button" class="schemeDot" title="' +
+                  esc(g.names[i] || c) +
+                  '" data-do="studioPick:' +
+                  c +
+                  '" style="background:' +
+                  c +
+                  '"></button>',
+              )
+              .join('') +
+            '</div></div>',
+        )
+        .join('') +
+      '</div>' +
+      '<div class="dialogActions">' +
+      btn('applyStudioBlock', '', '设为当前块文字色', 'bubble') +
+      btn('applyStudioTheme', 'check', '设为全文配色', 'primary') +
+      '</div>',
+    'colorStudio',
+  )
+  const pad = $('svPad')
+  const moveAt = (e) => {
+    const rect = pad.getBoundingClientRect()
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    studioHsv.s = x
+    studioHsv.v = 1 - y
+    syncStudioVisual()
+  }
+  pad.addEventListener('pointerdown', (e) => {
+    pad.setPointerCapture(e.pointerId)
+    moveAt(e)
+  })
+  pad.addEventListener('pointermove', (e) => {
+    if (e.buttons || e.pointerType !== 'mouse') {
+      if (pad.hasPointerCapture(e.pointerId)) moveAt(e)
+    }
+  })
+  $('hueSlider').addEventListener('input', (e) => {
+    studioHsv.h = Number(e.target.value)
+    syncStudioVisual()
+  })
+  $('studioHexInput').addEventListener('input', (e) => {
+    const rgbVal = hexToRgb(e.target.value)
+    if (rgbVal) {
+      studioHsv = rgbToHsv(rgbVal.r, rgbVal.g, rgbVal.b)
+      syncStudioVisual()
+    }
+  })
+  syncStudioVisual()
+}
+

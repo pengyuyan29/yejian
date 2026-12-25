@@ -125,7 +125,9 @@ function drawHeader() {
     '</i><strong>页间</strong></button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:file" role="menuitem" aria-haspopup="menu" aria-expanded="false">文件</button>' +
     '<button type="button" class="menuBtn" data-do="macMenu:edit" role="menuitem" aria-haspopup="menu" aria-expanded="false">编辑</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:format" role="menuitem" aria-haspopup="menu" aria-expanded="false">排版</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:insert" role="menuitem" aria-haspopup="menu" aria-expanded="false">插入</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:style" role="menuitem" aria-haspopup="menu" aria-expanded="false">样式</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:color" role="menuitem" aria-haspopup="menu" aria-expanded="false">配色</button>' +
     '<em class="barSep" aria-hidden="true"></em>' +
     '<button type="button" id="undo" class="menuBtn iconOnly" data-do="undo" title="撤销 (Ctrl+Z)" aria-label="撤销">' +
     icon('undo') +
@@ -133,11 +135,13 @@ function drawHeader() {
     '<button type="button" id="redo" class="menuBtn iconOnly" data-do="redo" title="重做 (Ctrl+Y)" aria-label="重做">' +
     icon('redo') +
     '</button>' +
-    '<em class="barSep" aria-hidden="true"></em>' +
-    '<button type="button" class="menuBtn" data-do="preview" role="menuitem">预览</button>' +
-    '<button type="button" class="menuBtn menuCta" data-do="sync" role="menuitem">' +
+    '<div class="barSpacer"></div>' +
+    '<button type="button" class="menuBtn iconAction" data-do="preview" role="menuitem" title="手机预览" aria-label="预览">' +
+    icon('eye') +
+    '</button>' +
+    '<button type="button" class="menuBtn syncIcon" data-do="sync" role="menuitem" title="同步公众号" aria-label="同步公众号">' +
     icon('send') +
-    '<span>同步公众号</span></button>'
+    '</button>'
 }
 function macMenuItem(action, ic, label, hint = '', extra = '') {
   return (
@@ -156,6 +160,83 @@ function macMenuItem(action, ic, label, hint = '', extra = '') {
 }
 function openMacMenu(kind, anchor) {
   const s = articleStats()
+  const b = current()
+  if (kind === 'color') {
+    const activeScheme = getActiveScheme()
+    const allGroups = [
+      ...colorSchemes,
+      { id: 'custom', name: '我的常用色', colors: getFavColors(), names: getFavColors().map(() => '常用色') },
+    ]
+    const body =
+      '<div class="menuGroup">当前色系 · ' +
+      esc(activeScheme.name) +
+      '</div><div class="colorQuickBar">' +
+      activeScheme.colors
+        .map(
+          (x, i) =>
+            '<button type="button" class="quickDot ' +
+            (x.toLowerCase() === (doc.theme || '').toLowerCase() ? 'chosen' : '') +
+            '" title="' +
+            esc(activeScheme.names[i] || x) +
+            '" data-do="themeColor:' +
+            x +
+            '" style="background:' +
+            x +
+            '">' +
+            (x.toLowerCase() === (doc.theme || '').toLowerCase() ? icon('check') : '') +
+            '</button>',
+        )
+        .join('') +
+      '</div><div class="menuGroup">切换色系（同步右侧栏）</div>' +
+      allGroups
+        .map((g) => {
+          const on = g.id === activeScheme.id
+          return (
+            '<button type="button" class="menuItem colorMenuRow ' +
+            (on ? 'active' : '') +
+            '" data-do="setScheme:' +
+            g.id +
+            '"><span>' +
+            esc(g.name) +
+            '</span><span class="miniDots">' +
+            g.colors.map((c) => '<i style="background:' + c + '"></i>').join('') +
+            '</span>' +
+            (on ? icon('check') : '') +
+            '</button>'
+          )
+        })
+        .join('') +
+      '<div class="menuGroup">当前块文字色</div><div class="toneRow menuTones">' +
+      [
+        ['', '默认', ''],
+        ['#1c1c1e', '墨黑', '#1c1c1e'],
+        [doc.theme, '主题', doc.theme],
+        ['#c93b47', '强调', '#c93b47'],
+        ['#6e7a8a', '柔灰', '#6e7a8a'],
+      ]
+        .map(
+          ([val, label, dot]) =>
+            '<button type="button" class="toneChip ' +
+            ((b.color || '') === val ? 'active' : '') +
+            '" data-do="blockColor:' +
+            val +
+            '">' +
+            (dot ? '<i class="menuDot" style="background:' + dot + '"></i>' : '') +
+            '<span>' +
+            label +
+            '</span></button>',
+        )
+        .join('') +
+      '</div>'
+    const footer =
+      '<button type="button" class="menuAction" data-do="colorStudio">' +
+      icon('palette') +
+      '<span>打开自由调色盘与自定义色…</span>' +
+      icon('arrowRight') +
+      '</button>'
+    openMenu(anchor, { body, footer, minWidth: 280, offsetY: 5 })
+    return
+  }
   const menus = {
     app:
       macMenuItem('appearance', 'glass', '外观与玻璃设置…') +
@@ -172,20 +253,42 @@ function openMacMenu(kind, anchor) {
       '<div class="menuSep"></div>' +
       macMenuItem('saveNow', 'save', '立即保存', 'Ctrl+S'),
     edit:
-      macMenuItem('paragraph', 'add', '插入正文') +
+      macMenuItem('paragraph', 'add', '插入正文段落') +
       macMenuItem('findTool', 'search', '查找与替换…', 'Ctrl+F') +
+      macMenuItem('brush', 'brush', styleBrush ? '应用格式刷（刷样式）' : '复制当前样式（格式刷）', '', styleBrush ? 'active' : '') +
       '<div class="menuSep"></div>' +
-      macMenuItem('brush', 'brush', styleBrush ? '应用格式刷（刷样式）' : '复制当前样式（格式刷）', '', styleBrush ? 'active' : ''),
-    format:
+      macMenuItem('up', 'up', '上移当前组件') +
+      macMenuItem('down', 'down', '下移当前组件') +
+      macMenuItem('copy', 'copy', '复制当前组件') +
+      macMenuItem('del', 'del', '删除当前组件', '', 'danger'),
+    insert:
+      macMenuItem('quickAdd:title', 'title', '插入标题组件') +
+      macMenuItem('quickAdd:text', 'text', '插入正文段落') +
+      macMenuItem('quickAdd:image', 'image', '插入图片…') +
+      macMenuItem('quickAdd:quote', 'quote', '插入引用卡片') +
+      macMenuItem('quickAdd:line', 'line', '插入分隔线') +
+      macMenuItem('quickAdd:grid', 'grid', '插入图文布局') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('market', 'grid', '插画组件馆…', artCount() + ' 款') +
+      macMenuItem('openTemplates', 'book', '全文模板库', catalog.length + themes.length + editions.length + ' 套'),
+    style:
+      macMenuItem('toggle:bold', 'bold', '文字加粗', b.bold ? '已开启' : '', b.bold ? 'active' : '') +
+      macMenuItem('toggle:italic', 'italic', '文字斜体', b.italic ? '已开启' : '', b.italic ? 'active' : '') +
+      macMenuItem('toggle:under', 'under', '文字下划线', b.under ? '已开启' : '', b.under ? 'active' : '') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('align:left', 'left', '左对齐', '', b.align === 'left' ? 'active' : '') +
+      macMenuItem('align:center', 'center', '居中对齐', '', b.align === 'center' ? 'active' : '') +
+      macMenuItem('align:right', 'right', '右对齐', '', b.align === 'right' ? 'active' : '') +
+      macMenuItem('fontSize:+1', 'add', '字号加大', b.size + 'px') +
+      macMenuItem('fontSize:-1', 'minus', '字号减小') +
+      '<div class="menuSep"></div>' +
       macMenuItem('formatTool', 'wand', '一键排版与洗版…') +
       macMenuItem('outlineTool', 'list', '大纲与字数统计…', s.words + '字') +
-      macMenuItem('market', 'grid', '插画组件馆…', artCount() + ' 款') +
-      '<div class="menuSep"></div>' +
       macMenuItem('copyRich', 'clipboard', '一键复制排版（富文本）'),
   }
   const body = menus[kind]
   if (!body) return
-  openMenu(anchor, { body, minWidth: 224, offsetY: 5 })
+  openMenu(anchor, { body, minWidth: 232, offsetY: 5 })
 }
 function drawLibrary() {
   let html =
@@ -263,14 +366,16 @@ function drawPaper() {
     '</div>'
 }
 function palette(c, act) {
+  const scheme = getActiveScheme()
+  const cur = (c || '').toLowerCase()
   return (
-    '<div class="swatches">' +
-    colors
-      .concat(colors.includes(c) ? [] : [c])
-      .map(
-        (x) =>
-          '<button title="' +
-          (colorNames[colors.indexOf(x)] || '当前配色') +
+    '<div class="swatches oneRow">' +
+    scheme.colors
+      .map((x, i) => {
+        const on = x.toLowerCase() === cur
+        return (
+          '<button type="button" title="' +
+          esc(scheme.names[i] || x) +
           '" aria-label="颜色 ' +
           x +
           '" data-do="' +
@@ -280,11 +385,12 @@ function palette(c, act) {
           '" style="background:' +
           x +
           '" class="' +
-          (x === c ? 'chosen' : '') +
+          (on ? 'chosen' : '') +
           '">' +
-          (x === c ? icon('check') : '') +
-          '</button>',
-      )
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
       .join('') +
     '</div>'
   )
@@ -326,7 +432,12 @@ function drawPanel() {
     ' 款</small>' +
     icon('down') +
     '</span></button></div>'
-  h += '<div class="group"><b>全文配色</b>' + palette(doc.theme, 'themeColor') + '</div>'
+  h +=
+    '<div class="group"><div class="groupHead"><b>全文配色</b><button type="button" class="schemeLink" data-do="colorStudio">' +
+    esc(getActiveScheme().name) +
+    ' ▾</button></div>' +
+    palette(doc.theme, 'themeColor') +
+    '</div>'
   if (isText) {
     const blockTones = [
       ['', '默认', ''],

@@ -1,6 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <path fill="#2D5B94" d="M22,0H86Q108,0 108,22V86Q108,108 86,108H22Q0,108 0,86V22Q0,0 22,0Z"/>
-  <path fill="#A5D3FF" d="M23,34L42,40V83L23,76Z"/>
-  <path fill="#FFFFFF" d="M47,34L84,23V73L47,84Z"/>
-  <path stroke="#2D5B94" stroke-width="4" stroke-linecap="round" d="M55,46L76,40M55,56L69,52"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="sq">
+      <path d="M 84,0 L 172,0 C 208,0 222.4,0 239.2,16.8 C 256,33.6 256,48 256,84 L 256,172 C 256,208 256,222.4 239.2,239.2 C 222.4,256 208,256 172,256 L 84,256 C 48,256 33.6,256 16.8,239.2 C 0,222.4 0,208 0,172 L 0,84 C 0,48 0,33.6 16.8,16.8 C 33.6,0 48,0 84,0 Z"/>
+    </clipPath>
+    <linearGradient id="pl" x1="16%" y1="0%" x2="86%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="56%" stop-color="#F4F6FA"/>
+      <stop offset="100%" stop-color="#E4E9F2"/>
+    </linearGradient>
+    <radialGradient id="sh" cx="26%" cy="14%" r="64%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cv" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#2D3442"/>
+      <stop offset="52%" stop-color="#191E28"/>
+      <stop offset="100%" stop-color="#0E1118"/>
+    </linearGradient>
+    <linearGradient id="lp" x1="0%" y1="22%" x2="100%" y2="28%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="76%" stop-color="#F1F4F9"/>
+      <stop offset="100%" stop-color="#D7DFE9"/>
+    </linearGradient>
+    <linearGradient id="rp" x1="0%" y1="22%" x2="100%" y2="28%">
+      <stop offset="0%" stop-color="#DDE4EE"/>
+      <stop offset="13%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F6F8FC"/>
+    </linearGradient>
+    <linearGradient id="rb" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FF6F47"/>
+      <stop offset="52%" stop-color="#EE4424"/>
+      <stop offset="100%" stop-color="#C92A14"/>
+    </linearGradient>
+    <linearGradient id="ik" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1A1F2B"/>
+      <stop offset="100%" stop-color="#2E3648"/>
+    </linearGradient>
+    <linearGradient id="rm" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#9BA7BC" stop-opacity="0.28"/>
+    </linearGradient>
+    <filter id="bs" x="-22%" y="-18%" width="144%" height="152%">
+      <feDropShadow dx="0" dy="12" stdDeviation="11" flood-color="#141C2B" flood-opacity="0.20"/>
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#141C2B" flood-opacity="0.14"/>
+    </filter>
+    <filter id="rs" x="-35%" y="-18%" width="170%" height="156%">
+      <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#7A1A0B" flood-opacity="0.24"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="256" height="256" fill="url(#pl)"/>
+    <rect width="256" height="256" fill="url(#sh)"/>
+    <g filter="url(#bs)">
+      <path d="M 128,80 C 105,67 70,63 39,71 C 34,72.5 31,77 31,82.5 L 31,182.5 C 31,188.5 35.8,193 41.8,191.5 C 72,184 103,187 124,199.5 C 126.5,201 129.5,201 132,199.5 C 153,187 184,184 214.2,191.5 C 220.2,193 225,188.5 225,182.5 L 225,82.5 C 225,77 222,72.5 217,71 C 186,63 151,67 128,80 Z" fill="url(#cv)"/>
+      <path d="M 41,179 C 72,171 103,174 128,188 C 153,174 184,171 215,179 L 215,185 C 184,177 153,181 128,194 C 103,181 72,177 41,185 Z" fill="#DCE3EE"/>
+      <path d="M 128,73 C 106,60 74,56.5 46,64.5 C 41.5,65.8 39,69.8 39,74.5 L 39,173.5 C 39,178.5 43.2,182.2 48,180.8 C 76,173 106,176 128,189.5 Z" fill="url(#lp)" stroke="#D4DCE8" stroke-opacity="0.65" stroke-width="1"/>
+      <path d="M 128,73 C 150,60 182,56.5 210,64.5 C 214.5,65.8 217,69.8 217,74.5 L 217,173.5 C 217,178.5 212.8,182.2 208,180.8 C 180,173 150,176 128,189.5 Z" fill="url(#rp)" stroke="#D4DCE8" stroke-opacity="0.65" stroke-width="1"/>
+      <path d="M 128,73 L 128,189.5" stroke="#C6D0DF" stroke-width="1.4"/>
+      <path d="M 129.5,73.8 L 129.5,188.5" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="1.3"/>
+    </g>
+    <g filter="url(#rs)">
+      <path d="M 67,60.3 C 74.5,59 82,59 88.5,59.8 L 88.5,115.5 C 88.5,118 85.7,119.3 83.7,117.7 L 77.75,112.6 L 71.8,117.7 C 69.8,119.3 67,118 67,115.5 Z" fill="url(#rb)"/>
+      <path d="M 68.5,61.6 C 75,60.5 81.5,60.5 87,61.2" stroke="#FFD0BE" stroke-opacity="0.65" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+    </g>
+    <path d="M 146,101 C 161,97 176,97 190,99.5" stroke="url(#ik)" stroke-width="9" stroke-linecap="round" fill="none"/>
+    <path d="M 146,124.5 C 163,120 182,120 197,123" stroke="#8F9BAD" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+    <path d="M 146,144.5 C 160,140.5 174,140.5 185,142.5" stroke="#BCC5D4" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+    <path d="M 84,0 L 172,0 C 208,0 222.4,0 239.2,16.8 C 256,33.6 256,48 256,84 L 256,172 C 256,208 256,222.4 239.2,239.2 C 222.4,256 208,256 172,256 L 84,256 C 48,256 33.6,256 16.8,239.2 C 0,222.4 0,208 0,172 L 0,84 C 0,48 0,33.6 16.8,16.8 C 33.6,0 48,0 84,0 Z" fill="none" stroke="url(#rm)" stroke-width="3"/>
+    <path d="M 84,0 L 172,0 C 208,0 222.4,0 239.2,16.8 C 256,33.6 256,48 256,84 L 256,172 C 256,208 256,222.4 239.2,239.2 C 222.4,256 208,256 172,256 L 84,256 C 48,256 33.6,256 16.8,239.2 C 0,222.4 0,208 0,172 L 0,84 C 0,48 0,33.6 16.8,16.8 C 33.6,0 48,0 84,0 Z" fill="none" stroke="#182234" stroke-opacity="0.10" stroke-width="2"/>
+  </g>
 </svg>

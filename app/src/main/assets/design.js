@@ -7,7 +7,7 @@ const esc = (s) =>
   )
 const paths = {
   update: 'M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5',
-  logo: 'M2 6l6 2v13l-6-2zm10 0 10-3v15l-10 3zm3 4 4-1m-4 5 3-1',
+  logo: 'M12 6.8C9.8 5.2 6.5 4.8 3.6 5.8a1 1 0 0 0-.7.95v10.6a1 1 0 0 0 1.3.95c2.7-.8 5.8-.5 7.8 1.1 2-1.6 5.1-1.9 7.8-1.1a1 1 0 0 0 1.3-.95V6.75a1 1 0 0 0-.7-.95c-2.9-1-6.2-.6-8.4 1zM12 6.8v12.6M14.7 10.2h3.5M14.7 13.4h3.2',
   folder: 'M2 6a2 2 0 012-2h5l3 3h8a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2z',
   add: 'M12 5v14M5 12h14',
   undo: 'M9 5 3 11l6 6M3 11h11q7 0 7 8',
@@ -46,11 +46,19 @@ const paths = {
   clipboard: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2m1-1h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
   download: 'M12 3v12m-5-5 5 5 5-5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3',
   brush: 'M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3zM9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7',
+  palette: 'M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3zm-4.5 7.5h.01M9.5 7h.01M14.5 7h.01M17 10.5h.01',
 }
 const icon = (name) =>
-  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
-  paths[name] +
-  '"/></svg>'
+  name === 'logo'
+    ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M12 6.8C9.8 5.2 6.5 4.8 3.6 5.8a1 1 0 0 0-.7.95v10.6a1 1 0 0 0 1.3.95c2.7-.8 5.8-.5 7.8 1.1 2-1.6 5.1-1.9 7.8-1.1a1 1 0 0 0 1.3-.95V6.75a1 1 0 0 0-.7-.95c-2.9-1-6.2-.6-8.4 1z" fill="#FFFFFF" stroke="#1A202C" stroke-width="1.75" stroke-linejoin="round"/>' +
+      '<path d="M12 6.8v12.6" stroke="#1A202C" stroke-width="1.35" stroke-linecap="round"/>' +
+      '<path d="M6.4 5.5v6.4l1.5-1.1 1.5 1.1V5.3" fill="#EE4424"/>' +
+      '<path d="M14.7 10.2h3.5M14.7 13.4h3.2" stroke="#1A202C" stroke-width="1.4" stroke-linecap="round"/>' +
+      '</svg>'
+    : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+      paths[name] +
+      '"/></svg>'
 const btn = (action, name, label, cls = '', hide = false) =>
   '<button type="button" data-do="' +
   action +
@@ -65,46 +73,65 @@ const btn = (action, name, label, cls = '', hide = false) =>
   (hide ? '' : '<span>' + esc(label) + '</span>') +
   '</button>'
 const mini = (a, i, l, c = '') => btn(a, i, l, c + ' square', true)
-const colors = [
-  '#2d5b94',
-  '#278477',
-  '#bc6948',
-  '#946097',
-  '#c24f69',
-  '#263140',
-  '#1466d4',
-  '#03859e',
-  '#207053',
-  '#72852f',
-  '#b77913',
-  '#da5827',
-  '#bc283c',
-  '#ac397b',
-  '#6b49bc',
-  '#4643a2',
-  '#765346',
-  '#55697e',
+const colorSchemes = [
+  {
+    id: 'classic',
+    name: '经典精选',
+    colors: ['#2d5b94', '#278477', '#bc6948', '#946097', '#c24f69', '#263140'],
+    names: ['海蓝', '松石', '陶土', '丁香', '蔷薇', '墨黑'],
+  },
+  {
+    id: 'macaron',
+    name: '马卡龙',
+    colors: ['#f29cb8', '#f4b97c', '#e5c85c', '#6ec9a8', '#77b4e8', '#b39ddb'],
+    names: ['樱花粉', '奶油杏', '柠檬黄', '薄荷绿', '冰川蓝', '香芋紫'],
+  },
+  {
+    id: 'morandi',
+    name: '莫兰迪',
+    colors: ['#6b849e', '#b8868b', '#7c9687', '#b59e85', '#8b7e96', '#5c646d'],
+    names: ['雾霾蓝', '豆沙粉', '鼠尾草', '燕麦驼', '烟灰紫', '暖炭灰'],
+  },
+  {
+    id: 'oriental',
+    name: '东方国风',
+    colors: ['#2c4c70', '#2f6f68', '#b63a3a', '#b87a28', '#734263', '#353b42'],
+    names: ['黛蓝', '石青', '朱砂', '琥珀', '绛紫', '松烟'],
+  },
+  {
+    id: 'vivid',
+    name: '清新活力',
+    colors: ['#1976d2', '#2e9e68', '#e86a33', '#d83c66', '#6b49bc', '#0097a7'],
+    names: ['晴空蓝', '青柠绿', '落日橘', '莓果红', '藤紫', '青碧'],
+  },
 ]
-const colorNames = [
-  '海蓝',
-  '松石',
-  '陶土',
-  '丁香',
-  '蔷薇',
-  '墨黑',
-  '钴蓝',
-  '湖蓝',
-  '竹青',
-  '橄榄',
-  '琥珀',
-  '橘红',
-  '朱砂',
-  '莓果',
-  '藤紫',
-  '靛青',
-  '咖啡',
-  '雾灰',
-]
+const defaultFavColors = ['#2d5b94', '#f29cb8', '#6ec9a8', '#6b849e', '#b63a3a', '#6b49bc']
+function getFavColors() {
+  try {
+    const parsed = JSON.parse(localStorage.favColors || '[]')
+    if (Array.isArray(parsed) && parsed.length) {
+      const valid = parsed.filter((x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x))
+      if (valid.length) return valid.slice(0, 6)
+    }
+  } catch {
+    // ignore
+  }
+  return defaultFavColors.slice()
+}
+function getColorSchemeId() {
+  const id = localStorage.colorScheme || 'classic'
+  return id === 'custom' || colorSchemes.some((s) => s.id === id) ? id : 'classic'
+}
+function getActiveScheme() {
+  const id = getColorSchemeId()
+  if (id === 'custom') {
+    const fav = getFavColors()
+    return { id: 'custom', name: '常用色', colors: fav, names: fav.map(() => '常用色') }
+  }
+  return colorSchemes.find((s) => s.id === id) || colorSchemes[0]
+}
+const colors = colorSchemes[0].colors
+const colorNames = colorSchemes[0].names
 const categories = { title: '标题', text: '正文', image: '图片', quote: '引用', line: '分隔', grid: '布局' }
 const variants = {
   title: ['序号标题', '左侧色条', '胶囊标题', '居中短线', '双线标题', '章节标记'],

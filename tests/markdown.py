@@ -66,6 +66,8 @@ with sync_playwright() as pw:
     click('paragraph')
     p.keyboard.insert_text('试试')
     assert ev('current().text')=='试试'
+    click('macMenu:color')
+    click('setScheme:vivid')
     click('themeColor:#6b49bc')
     assert ev('doc.theme')=='#6b49bc'
     click('macMenu:file')
