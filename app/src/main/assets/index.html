@@ -11,10 +11,21 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header class="glass" id="bar"></header>
+    <header class="menubar" id="bar" role="menubar"></header>
     <main>
       <aside class="glass" id="library"></aside>
-      <div id="stage"><article id="paper"></article></div>
+      <div id="stageWrap">
+        <div id="stage"><article id="paper"></article></div>
+        <button
+          type="button"
+          id="status"
+          class="glass statusPill"
+          data-do="outlineTool"
+          data-state="saved"
+          title="大纲与字数统计"
+          aria-label="大纲与字数统计"
+        ></button>
+      </div>
       <aside class="glass" id="panel"></aside>
     </main>
     <div id="veil"></div>

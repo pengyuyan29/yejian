@@ -3,7 +3,15 @@ async function act(action, eventCover) {
   const [key, val] = action.split(':'),
     b = current(),
     v = Number(val)
+  if (!['openStyleMenu', 'openMdStyle', 'macMenu', 'toolsMenu'].includes(key)) closeMenu()
   switch (key) {
+    case 'macMenu':
+      openMacMenu(val, eventCover)
+      break
+    case 'saveNow':
+      flushDraft()
+      notify('已保存到本地')
+      break
     case 'left':
     case 'right':
       hideTools()
@@ -353,6 +361,11 @@ document.addEventListener('click', (e) => {
   if (e.target === $('veil')) hideTools()
   handlePaperTap(e)
 })
+$('bar').addEventListener('pointerenter', (e) => {
+  if (e.pointerType !== 'mouse' || $('menuLayer').hidden || !menuAnchor?.closest('#bar')) return
+  const btnEl = e.target.closest('[data-do^="macMenu:"]')
+  if (btnEl && btnEl !== menuAnchor) openMacMenu(btnEl.dataset.do.split(':')[1], btnEl)
+}, true)
 window.addEventListener('resize', closeMenu)
 $('panel').addEventListener('scroll', closeMenu, { passive: true })
 $('paper').addEventListener('focusin', (e) => {

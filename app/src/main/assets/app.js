@@ -46,9 +46,18 @@ function dbStore(mode = 'readonly') {
 }
 function status(s) {
   const el = $('status')
-  if (el) el.innerHTML = icon('save') + '<span>' + s + (doc ? ' · ' + statsLabel() : '') + '</span>'
-  $('undo').disabled = !historyStack.length
-  $('redo').disabled = !future.length
+  if (el) {
+    el.dataset.state = s === '保存中' ? 'saving' : s === '未保存' ? 'error' : 'saved'
+    el.innerHTML =
+      '<i class="statusDot" aria-hidden="true"></i><span>' +
+      s +
+      (doc ? ' · ' + statsLabel() : '') +
+      '</span>'
+  }
+  const undoBtn = $('undo')
+  const redoBtn = $('redo')
+  if (undoBtn) undoBtn.disabled = !historyStack.length
+  if (redoBtn) redoBtn.disabled = !future.length
 }
 function flushDraft() {
   if (!doc || !db) return
@@ -110,22 +119,72 @@ function openDoc(d, create = false) {
 }
 function drawHeader() {
   $('bar').innerHTML =
-    '<div class="brand"><i>' +
+    '<button type="button" class="menuBtn appMenu" data-do="macMenu:app" role="menuitem" aria-haspopup="menu" aria-expanded="false"><i>' +
     icon('logo') +
-    '</i>页间</div><em></em>' +
-    btn('docs', 'folder', '文章库', 'nav') +
-    mini('new', 'add', '新建文章', 'bubble') +
-    btn('paragraph', 'add', '插入正文', 'insertText bubble') +
-    '<button class="mdBtn" data-do="markdown" title="Markdown 自动排版" aria-label="Markdown 自动排版">MD</button>' +
-    '<button type="button" id="status" data-do="outlineTool" title="大纲与字数统计" aria-label="大纲与字数统计"></button><div class="spacer"></div><div class="history">' +
-    mini('undo', 'undo', '撤销') +
-    mini('redo', 'redo', '重做') +
-    '</div><em></em>' +
-    mini('toolsMenu', 'wand', '排版工具') +
-    mini('appearance', 'glass', '外观与设置') +
-    btn('preview', 'eye', '预览', 'bubble') +
-    btn('sync', 'send', '同步公众号', 'primary')
-  for (const id of ['undo', 'redo']) document.querySelector('[data-do=' + id + ']').id = id
+    '</i><strong>页间</strong></button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:file" role="menuitem" aria-haspopup="menu" aria-expanded="false">文件</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:edit" role="menuitem" aria-haspopup="menu" aria-expanded="false">编辑</button>' +
+    '<button type="button" class="menuBtn" data-do="macMenu:format" role="menuitem" aria-haspopup="menu" aria-expanded="false">排版</button>' +
+    '<em class="barSep" aria-hidden="true"></em>' +
+    '<button type="button" id="undo" class="menuBtn iconOnly" data-do="undo" title="撤销 (Ctrl+Z)" aria-label="撤销">' +
+    icon('undo') +
+    '</button>' +
+    '<button type="button" id="redo" class="menuBtn iconOnly" data-do="redo" title="重做 (Ctrl+Y)" aria-label="重做">' +
+    icon('redo') +
+    '</button>' +
+    '<em class="barSep" aria-hidden="true"></em>' +
+    '<button type="button" class="menuBtn" data-do="preview" role="menuitem">预览</button>' +
+    '<button type="button" class="menuBtn menuCta" data-do="sync" role="menuitem">' +
+    icon('send') +
+    '<span>同步公众号</span></button>'
+}
+function macMenuItem(action, ic, label, hint = '', extra = '') {
+  return (
+    '<button type="button" role="menuitem" class="menuItem ' +
+    extra +
+    '" data-do="' +
+    action +
+    '">' +
+    (ic ? icon(ic) : '') +
+    '<span>' +
+    esc(label) +
+    '</span>' +
+    (hint ? '<small class="menuHint">' + esc(hint) + '</small>' : '') +
+    '</button>'
+  )
+}
+function openMacMenu(kind, anchor) {
+  const s = articleStats()
+  const menus = {
+    app:
+      macMenuItem('appearance', 'glass', '外观与玻璃设置…') +
+      macMenuItem('update', 'update', '检查应用更新…') +
+      macMenuItem('refresh', 'refresh', '刷新模板与组件') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('credits', 'book', '主题来源与许可'),
+    file:
+      macMenuItem('new', 'add', '新建文章') +
+      macMenuItem('docs', 'folder', '文章库…') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('markdown', 'text', 'Markdown 自动排版…') +
+      macMenuItem('exportMd', 'download', '导出为 Markdown…') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('saveNow', 'save', '立即保存', 'Ctrl+S'),
+    edit:
+      macMenuItem('paragraph', 'add', '插入正文') +
+      macMenuItem('findTool', 'search', '查找与替换…', 'Ctrl+F') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('brush', 'brush', styleBrush ? '应用格式刷（刷样式）' : '复制当前样式（格式刷）', '', styleBrush ? 'active' : ''),
+    format:
+      macMenuItem('formatTool', 'wand', '一键排版与洗版…') +
+      macMenuItem('outlineTool', 'list', '大纲与字数统计…', s.words + '字') +
+      macMenuItem('market', 'grid', '插画组件馆…', artCount() + ' 款') +
+      '<div class="menuSep"></div>' +
+      macMenuItem('copyRich', 'clipboard', '一键复制排版（富文本）'),
+  }
+  const body = menus[kind]
+  if (!body) return
+  openMenu(anchor, { body, minWidth: 224, offsetY: 5 })
 }
 function drawLibrary() {
   let html =
@@ -390,7 +449,7 @@ function openStyleMenu(anchor) {
     : ''
   openMenu(anchor, { body, footer, minWidth: Math.max(248, Math.round(anchor.getBoundingClientRect().width)) })
 }
-function openMenu(anchor, { body, footer = '', minWidth = 220 }) {
+function openMenu(anchor, { body, footer = '', minWidth = 220, offsetY = 8 }) {
   const layer = $('menuLayer')
   if (menuAnchor === anchor && !layer.hidden) {
     closeMenu()
@@ -401,6 +460,7 @@ function openMenu(anchor, { body, footer = '', minWidth = 220 }) {
   anchor.classList.add('open')
   anchor.setAttribute('aria-expanded', 'true')
   layer.hidden = false
+  layer.classList.toggle('fromBar', !!anchor.closest('#bar'))
   layer.innerHTML =
     '<div class="popoverMenu" role="listbox"><div class="menuBody">' +
     body +
@@ -422,12 +482,12 @@ function openMenu(anchor, { body, footer = '', minWidth = 220 }) {
   const avail = Math.max(150, Math.min(390, openUp ? spaceAbove : spaceBelow))
   menu.style.maxHeight = Math.round(avail) + 'px'
   if (openUp) {
-    menu.style.bottom = Math.round(innerHeight - rect.top + 8) + 'px'
+    menu.style.bottom = Math.round(innerHeight - rect.top + offsetY) + 'px'
     menu.style.top = 'auto'
     menu.classList.add('open-up')
     anchor.classList.add('opened-up')
   } else {
-    menu.style.top = Math.round(rect.bottom + 8) + 'px'
+    menu.style.top = Math.round(rect.bottom + offsetY) + 'px'
     menu.style.bottom = 'auto'
     menu.classList.add('open-down')
   }
@@ -437,6 +497,7 @@ function closeMenu() {
   const layer = $('menuLayer')
   if (!layer || layer.hidden) return
   layer.hidden = true
+  layer.classList.remove('fromBar')
   layer.innerHTML = ''
   if (menuAnchor) {
     menuAnchor.classList.remove('open', 'opened-up')

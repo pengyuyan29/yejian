@@ -28,7 +28,7 @@ body {
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: 16px var(--gap) 0;
+  padding: 0;
   overflow: hidden;
   user-select: none;
 }
@@ -124,34 +124,105 @@ nav {
   display: flex;
   align-items: center;
 }
-header.glass {
-  min-height: 64px;
-  padding: 9px 12px 9px 18px;
-  border-radius: 34px;
-  gap: 8px;
-  z-index: 3;
+header.menubar {
+  position: relative;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  z-index: 7;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(var(--alpha) * 1.15 + 0.44)),
+    rgba(247, 250, 254, calc(var(--alpha) * 0.95 + 0.34))
+  );
+  backdrop-filter: blur(var(--blur)) saturate(1.42);
+  border-bottom: 1px solid rgba(28, 28, 30, 0.08);
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.52),
+    0 4px 16px -8px rgba(15, 23, 42, 0.12);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
-.brand {
-  gap: 10px;
-  font-size: 21px;
+.menuBtn {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  gap: 6px;
+  white-space: nowrap;
+}
+.menuBtn:hover {
+  background: rgba(28, 28, 30, 0.065);
+}
+.menuBtn.open {
+  background: rgba(45, 91, 148, 0.14);
+  color: var(--blue);
+}
+.menuBtn.appMenu {
+  padding: 0 10px 0 6px;
   font-weight: 700;
-  letter-spacing: 1px;
+  letter-spacing: 0.4px;
 }
-.brand i {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
+.menuBtn.appMenu i {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
   background: linear-gradient(140deg, #517db2, #224777);
-  color: white;
+  color: #fff;
   display: grid;
   place-items: center;
   box-shadow:
-    inset 0 1px 2px #ffffff88,
-    0 3px 6px #2d5b9430;
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 2px 5px rgba(34, 71, 119, 0.28);
 }
-.brand svg {
-  width: 24px;
-  height: 24px;
+.menuBtn.appMenu svg {
+  width: 13px;
+  height: 13px;
+}
+.menuBtn.iconOnly {
+  width: 28px;
+  padding: 0;
+  color: #364152;
+}
+.menuBtn.iconOnly svg {
+  width: 16px;
+  height: 16px;
+}
+.barSep {
+  display: block;
+  width: 1px;
+  height: 14px;
+  background: rgba(28, 28, 30, 0.14);
+  margin: 0 6px;
+  flex-shrink: 0;
+}
+.menuBtn.menuCta {
+  height: 28px;
+  padding: 0 12px;
+  margin-left: 2px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(155deg, #4777ad, #234f87);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.42),
+    0 2px 6px rgba(33, 68, 111, 0.24);
+}
+.menuBtn.menuCta:hover {
+  background: linear-gradient(155deg, #5284bd, #2a5a96);
+}
+.menuBtn.menuCta svg {
+  width: 14px;
+  height: 14px;
 }
 em {
   display: block;
@@ -189,22 +260,67 @@ em {
     inset 0 1px 2px #ffffff6e,
     0 3px 8px #21446f33;
 }
-#status {
-  margin-left: 8px;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
+#stageWrap {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
-#status:hover {
-  background: rgba(255, 255, 255, 0.7);
+#status.statusPill {
+  position: absolute;
+  right: 16px;
+  bottom: 18px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, calc(var(--alpha) * 1.4 + 0.56)),
+    rgba(246, 249, 254, calc(var(--alpha) * 1.1 + 0.44))
+  );
+  backdrop-filter: blur(var(--blur)) saturate(1.32);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 8px 22px -8px rgba(15, 23, 42, 0.24),
+    0 1px 4px rgba(15, 23, 42, 0.08);
+  transition:
+    transform 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out);
+}
+#status.statusPill:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 10px 26px -8px rgba(15, 23, 42, 0.28),
+    0 2px 6px rgba(15, 23, 42, 0.1);
   color: var(--blue);
 }
-#status svg {
-  width: 16px;
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #42bd8a;
+  box-shadow: 0 0 0 2px rgba(66, 189, 138, 0.22);
+  flex-shrink: 0;
+}
+#status[data-state='saving'] .statusDot {
+  background: #e59b32;
+  box-shadow: 0 0 0 2px rgba(229, 155, 50, 0.24);
+}
+#status[data-state='error'] .statusDot {
+  background: var(--danger);
+  box-shadow: 0 0 0 2px rgba(201, 59, 71, 0.24);
 }
 main {
   flex: 1;
@@ -212,7 +328,7 @@ main {
   display: grid;
   grid-template-columns: clamp(240px, 21.6vw, 326px) minmax(0, 1fr) clamp(256px, 22vw, 338px);
   gap: var(--gap);
-  padding-top: 16px;
+  padding: 12px var(--gap) 0;
 }
 aside {
   min-height: 0;
@@ -328,8 +444,10 @@ button.active,
 }
 #stage {
   position: relative;
+  flex: 1;
+  min-height: 0;
   scroll-padding-block: 20px;
-  padding-bottom: 80px;
+  padding-bottom: 84px;
 }
 #paper {
   background: white;
@@ -736,46 +854,39 @@ body:has(.appearance) #overlay {
     padding: 6px;
     background-color: #ffffff66;
   }
-  #status {
-    display: none;
+  #status.statusPill {
+    right: 12px;
+    bottom: 72px;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+  #stage {
+    padding-bottom: 126px;
   }
   .mobileOnly {
     display: inline-flex;
   }
 }
 @media (max-width: 650px) {
-  body {
-    padding: 8px 7px 0;
-  }
-  header.glass {
+  header.menubar {
+    padding: 0 8px;
     gap: 1px;
-    min-height: 52px;
-    padding: 6px;
   }
-  header .brand {
-    font-size: 0;
-    gap: 0;
+  .menuBtn {
+    padding: 0 7px;
+    font-size: 12.5px;
   }
-  header button {
-    padding: 0;
-    min-width: 36px;
-  }
-  header em,
-  header button span {
-    display: none;
-  }
-  header .primary {
-    padding: 0 11px;
-  }
-  header .primary span {
-    display: inline;
+  .menuBtn.menuCta {
+    padding: 0 10px;
     font-size: 12px;
   }
-  header .square {
-    width: 36px;
+  .barSep {
+    margin: 0 3px;
   }
   main {
-    padding-top: 9px;
+    padding: 9px 7px 0;
   }
   #paper {
     padding: 20px;
@@ -785,18 +896,38 @@ body:has(.appearance) #overlay {
     max-width: 90%;
   }
 }
-@media (max-width: 380px) {
-  header .brand {
+@media (max-width: 460px) {
+  header.menubar {
+    padding: 0 6px;
+  }
+  .menuBtn {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .menuBtn.appMenu {
+    padding: 0 4px;
+  }
+  .menuBtn.appMenu strong {
+    display: none;
+  }
+  .menuBtn.iconOnly {
+    width: 24px;
+  }
+  .menuBtn.menuCta {
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+  .menuBtn.menuCta svg {
     display: none;
   }
 }
 @media (max-height: 560px) {
-  body {
-    padding-top: 5px;
+  header.menubar {
+    height: 38px;
+    min-height: 38px;
   }
-  header.glass {
-    min-height: 48px;
-    padding-block: 4px;
+  #menuLayer.fromBar {
+    top: 38px;
   }
   main {
     padding-top: 6px;
@@ -1350,36 +1481,12 @@ body:has(.appearance) #overlay {
 #mdPreview p {
   color: #78879a;
 }
-@media (max-width: 1099px) {
-  header.glass {
-    gap: 4px;
-  }
-  header #status {
-    display: none;
-  }
-}
 @media (max-width: 959px) {
-  .insertText {
-    display: none;
-  }
-  header.glass {
-    gap: 2px;
-  }
-  header button {
-    padding: 0 9px;
-  }
   .mdPages {
     gap: 8px;
   }
 }
 @media (max-width: 720px) {
-  header .brand,
-  header .updateBtn {
-    display: none;
-  }
-  header button {
-    padding: 0 5px;
-  }
   #dialog.markdown {
     padding: 12px;
     height: 94dvh;
@@ -1404,22 +1511,6 @@ body:has(.appearance) #overlay {
   }
 }
 @media (max-width: 440px) {
-  header.glass {
-    gap: 0;
-    padding: 3px 5px;
-  }
-  header button {
-    min-width: 32px;
-  }
-  header .square {
-    width: 32px;
-  }
-  header .primary {
-    padding: 0 9px;
-  }
-  .mdBtn {
-    padding: 0 4px;
-  }
   .mdBottom button {
     padding: 0 8px;
   }
@@ -1428,12 +1519,6 @@ body:has(.appearance) #overlay {
   }
 }
 @media (max-width: 370px) {
-  header .primary span {
-    display: none;
-  }
-  header .primary {
-    padding: 0 6px;
-  }
   .mdBottom .spacer {
     display: none;
   }
@@ -1565,6 +1650,9 @@ body:has(.appearance) #overlay {
   inset: 0;
   z-index: 16;
 }
+#menuLayer.fromBar {
+  top: 42px;
+}
 .popoverMenu {
   position: fixed;
   display: flex;
@@ -1599,6 +1687,11 @@ body:has(.appearance) #overlay {
   font-weight: 700;
   letter-spacing: 0.3px;
   color: var(--muted);
+}
+.menuSep {
+  height: 1px;
+  background: var(--rule);
+  margin: 5px 8px;
 }
 .menuGroup:not(:first-child) {
   margin-top: 4px;

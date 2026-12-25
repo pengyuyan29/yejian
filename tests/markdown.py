@@ -42,7 +42,9 @@ with sync_playwright() as pw:
     click=lambda k:p.locator('[data-do="'+k+'"]').first.click()
     ev=p.evaluate
     p.wait_for_selector('.selected')
+    click('macMenu:file')
     click('new')
+    click('macMenu:edit')
     click('paragraph')
     p.keyboard.insert_text('第一段第三段')
     p.keyboard.press('Home')
@@ -60,11 +62,13 @@ with sync_playwright() as pw:
     click('undo')
     assert ev('doc.blocks.length')==4
     click('cat:text')
+    click('macMenu:edit')
     click('paragraph')
     p.keyboard.insert_text('试试')
     assert ev('current().text')=='试试'
     click('themeColor:#6b49bc')
     assert ev('doc.theme')=='#6b49bc'
+    click('macMenu:file')
     click('markdown')
     p.locator('#markdownFile').set_input_files({'name':'春日.md','mimeType':'text/markdown','buffer':source.encode()})
     p.wait_for_selector('#mdPreview h2')
@@ -100,6 +104,7 @@ with sync_playwright() as pw:
     assert '<img src=x' not in payload['html'] and 'font-weight:700">田野' in payload['html']
     subprocess.run(['node','tests/packet.mjs'],input=json.dumps(payload).encode(),check=True)
     click('close')
+    click('macMenu:file')
     click('new')
     p.locator('.block [data-key=text]').dblclick()
     def paste(text):
@@ -113,12 +118,14 @@ with sync_playwright() as pw:
     paste('**原文**')
     click('mdPlain')
     assert ev("current().text")=='**原文**'
+    click('macMenu:file')
     click('markdown')
     click('mdInsert')
     assert ev("current().text")=='原文'
     for w,h in [(1280,752),(960,600),(820,1180),(650,420),(390,810),(360,740)]:
         p.set_viewport_size({'width':w,'height':h})
         assert ev("document.body.scrollWidth<=innerWidth"),(w,ev('document.body.scrollWidth'))
+        click('macMenu:file')
         click('markdown')
         click('mdExample')
         assert ev("$('dialog').getBoundingClientRect().right<=innerWidth")

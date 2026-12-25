@@ -49,6 +49,7 @@ def run(p):
     assert p.locator(".preview").get_by_text("正文 & 符号").count() == 1
     assert p.evaluate("document.getElementById('dialog').getBoundingClientRect().bottom<=innerHeight")
     click("close")
+    click("macMenu:app")
     click("appearance")
     p.locator("[data-range=opacity]").fill("68")
     assert p.evaluate("localStorage.opacity") == "68"
@@ -58,6 +59,7 @@ def run(p):
     click("inspect:base1")
     click("create:base1")
     assert p.locator(".articleTitle").inner_text().startswith("去山里")
+    click("macMenu:file")
     click("docs")
     p.wait_for_selector(".doc")
     assert p.locator(".doc").count() == 2
