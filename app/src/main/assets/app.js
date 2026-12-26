@@ -434,7 +434,8 @@ function openMacMenu(kind, anchor, refresh = false) {
   }
   const menus = {
     app:
-      macMenuItem('appearance', 'glass', '外观与玻璃设置…') +
+      macMenuItem('appearance', 'glass', '外观与设置…') +
+      macMenuItem('helpDoc', 'book', '帮助文档…') +
       macMenuItem('update', 'update', '检查应用更新…') +
       macMenuItem('refresh', 'refresh', '刷新模板与组件') +
       '<div class="menuSep"></div>' +
@@ -959,14 +960,164 @@ function appearance() {
     'appearance',
   )
 }
+function renderSafeMarkdown(raw) {
+  const src = String(raw || '').trim()
+  if (!src) return ''
+  let html = ''
+  if (typeof window.marked?.parse === 'function') {
+    try {
+      html = window.marked.parse(src, { gfm: true, breaks: true })
+    } catch {
+      html = ''
+    }
+  }
+  if (!html) {
+    const lines = src.split(/\r?\n/)
+    let inList = false
+    const out = []
+    for (const line of lines) {
+      const t = line.trim()
+      if (!t) {
+        if (inList) { out.push('</ul>'); inList = false }
+        continue
+      }
+      const fmt = (s) =>
+        esc(s)
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      if (/^#{1,4}\s+/.test(t)) {
+        if (inList) { out.push('</ul>'); inList = false }
+        const lvl = Math.min(4, Math.max(3, t.match(/^#+/)[0].length))
+        out.push('<h' + lvl + '>' + fmt(t.replace(/^#+\s+/, '')) + '</h' + lvl + '>')
+      } else if (/^[-*•·]\s+/.test(t)) {
+        if (!inList) { out.push('<ul>'); inList = true }
+        out.push('<li>' + fmt(t.replace(/^[-*•·]\s+/, '')) + '</li>')
+      } else {
+        if (inList) { out.push('</ul>'); inList = false }
+        out.push('<p>' + fmt(t) + '</p>')
+      }
+    }
+    if (inList) out.push('</ul>')
+    html = out.join('')
+  }
+  return html
+    .replace(/<(script|iframe|object|embed|form|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|iframe|object|embed|form|style)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '')
+}
+
+const HELP_DOCS = {
+  start: `# 快速上手与排版
+
+## 1. 三栏画布编辑
+- **左侧栏**：切换「组件」与「模板」，点击样式即可在当前选中块下方插入；内置 14 套原创与专题插画系列（共 112 款插画组件）。
+- **中间画布**：单击选中组件，双击文字直接原地编辑，双击图片打开内置文件选择器换图。
+- **右侧栏**：实时调整当前样式、全文配色、单块文字强调色、字号、行距、字距、段后距，支持上移、下移、复制、格式刷与删除。
+
+## 2. Markdown、表格与一键排版
+- **Markdown 自动排版**：在「文件 → Markdown 自动排版」或「插入 → 导入 Markdown / 文本」中粘贴或打开 \`.md\` 文件，一键拆解为独立可编辑组件。
+- **原生表格**：通过「插入 → 插入表格」选择行列数，支持 4 套微信兼容表格样式，双击编辑任意单元格，右键可增删行列。
+- **一键排版**：顶栏点击「一键排版」可自动补齐中英文空格、清理多余空行并重新整理小节编号。
+
+## 3. 常用快捷键
+- \`Ctrl+Z\` / \`Ctrl+Y\`：撤销 / 重做
+- \`Ctrl+S\`：立即保存当前文章
+- \`Ctrl+F\`：查找与替换
+- 编辑器画布支持右键菜单快速操作组件`,
+
+  mcp: `# MCP 接入与自制组件
+
+## 1. 本机 AI Agent 一键接入（桌面端）
+1. 点击顶栏右侧 **\`● MCP\`** 按钮，程序会自动扫描本机已安装的 Antigravity、Claude Code、Codex、Claude Desktop、Cursor、Windsurf、VS Code、Cline、Roo Code、Trae、Kiro、OpenCode、Gemini CLI 等客户端。
+2. 点击对应 Agent 旁的 **「一键接入」** 即可自动无损写入配置，顶栏会实时显示当前接入的 Agent 名称。
+3. 如使用其他 MCP 客户端，可直接复制面板中的 \`stdio\` 或 \`Streamable HTTP\` 配置手动接入。
+
+## 2. 自制组件与装饰导入
+- 在顶栏 **「插入」菜单** 中打开 **「自制组件 / 装饰库…」** 或 **「导入组件 / 装饰文件…」**，支持导入 \`.json\` 组件包、\`.svg\` 装饰与 \`.html\` 片段。
+- 支持动态模板变量：\`{{text}}\`（画布支持双击改字）、\`{{theme}}\`（跟随文章主色）、\`{{accent}}\`（点缀色）、\`{{number}}\`（编号）、\`{{label}}\`（英文眉标）。
+- 已接入的 AI Agent 可直接调用 \`get_agent_guide\` 阅读规范，并调用 \`import_custom_component\` 将新设计的微信安全组件直接导入你的组件库并插入画布。`,
+
+  sync: `# 公众号一键导入与自建同步服务
+
+页间完全离线运行，不连接任何第三方或作者私有服务器。如需一键推送文章到微信公众号草稿箱，可在你自己的 Linux 服务器上 3 分钟部署开源同步服务。
+
+## 五步完成配置
+1. **公众号后台配置**：登录微信公众平台 → **设置与开发 → 开发接口管理 → 基本配置**，记下 \`AppID\` 与 \`AppSecret\`，并将服务器公网出口 IP 加入 **IP 白名单**。
+2. **准备域名与环境**：将域名（如 \`sync.example.com\`）A 记录解析到服务器 IP，放行 \`80 / 443\` 端口，确保安装 Node.js 20+、Nginx 与 Certbot。
+3. **部署开源服务端**：在服务器执行以下命令（零 npm 依赖）：
+
+\`\`\`bash
+git clone https://github.com/pengyuyan29/yejian.git
+cd yejian/server
+sudo bash install.sh
+sudo bash https.sh sync.example.com
+sudo /opt/yejian/configure.sh
+curl -fsS https://sync.example.com/healthz
+\`\`\`
+
+4. **获取连接码**：\`configure.sh\` 会交互录入 \`AppID\` / \`AppSecret\`（仅存于服务器 \`/etc/yejian/sync.env\`），并生成客户端连接码。
+5. **填入页间**：在 **「首选项…」** 或 **「公众号连接」** 中填写 \`https://你的域名\` 与连接码，测试通过后即可一键创建微信草稿（仅存草稿箱，不会自动发布）。
+
+## 常见错误码
+- \`401\`：连接码不匹配，在服务器运行 \`sudo /opt/yejian/configure.sh show\` 核对。
+- \`40164\`：服务器出口 IP 未加入微信公众平台 IP 白名单。
+- \`48001\`：当前公众号缺少草稿箱或素材接口权限。`,
+
+  data: `# 数据目录、皮肤与更新说明
+
+## 1. 本地存储与自定义文章库
+- 所有文章、偏好设置与素材缓存默认保存在程序本地目录（桌面端位于程序同级 \`data/\`，不写入 C 盘）。
+- 在桌面端 **「首选项… → 文章库存放位置」** 中，可自由选择任意磁盘目录存放文章库，并支持一键迁移已有文章。
+
+## 2. 外观皮肤与托盘（桌面端）
+- 支持浅色 / 深色 / 跟随系统切换，内置 **海雾琉璃、极简白、暖纸米白、午夜黑、深空曜石、松烟墨绿** 6 套皮肤。
+- 支持上传本地图片或纯色/渐变作为自定义背景，并可设置点击关闭按钮时收进系统托盘以保持 MCP 后台常驻。
+
+## 3. GitHub 自动更新与素材热更新
+- **应用更新**：打开应用时自动从 GitHub Releases 检查新版，支持核验 SHA-256 后覆盖升级，保留原有文章与配置。
+- **模板与组件热更新**：内置全量模板与 14 套插画，点击「刷新模板与组件」可从 GitHub 仓库拉取最新扩展素材。`,
+}
+
+function openHelpDialog(activeTab = 'start') {
+  const tabs = [
+    ['start', '快速上手'],
+    ['mcp', 'MCP 与自制组件'],
+    ['sync', '公众号一键导入'],
+    ['data', '数据与更新'],
+  ]
+  const tabBar =
+    '<div class="helpTabBar">' +
+    tabs
+      .map(
+        ([id, label]) =>
+          '<button type="button" class="helpTabBtn ' +
+          (activeTab === id ? 'is-active' : '') +
+          '" data-do="helpTab:' +
+          id +
+          '">' +
+          esc(label) +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  const md = HELP_DOCS[activeTab] || HELP_DOCS.start
+  showDialog(
+    '帮助文档',
+    tabBar +
+      '<div class="helpContent mdView">' +
+      renderSafeMarkdown(md) +
+      '</div>' +
+      btn('close', '', '完成', 'primary wide'),
+    'helpSheet',
+  )
+}
+
 function showUpdateDialog(raw) {
   const info = typeof raw === 'string' ? JSON.parse(raw) : raw
   if (!info || !info.version) return
-  const lines = String(info.notes || '')
-    .split(/\r?\n|；/)
-    .map((s) => s.replace(/^[•·\-*\s]+/, '').trim())
-    .filter(Boolean)
-  const list = lines.length ? lines : ['包含界面体验优化与稳定性提升，建议升级至最新版本。']
+  const notesRaw = String(info.notes || '').trim() || '- 包含界面体验优化与稳定性提升，建议升级至最新版本。'
   const currentVer = info.current ? 'v' + esc(info.current) : ''
   showDialog(
     '发现新版本',
@@ -980,9 +1131,9 @@ function showUpdateDialog(raw) {
       '<span class="accentVer">v' +
       esc(info.version) +
       '</span></div></div></div>' +
-      '<div class="updateNotes"><b>更新内容</b><ul>' +
-      list.map((line) => '<li>' + esc(line) + '</li>').join('') +
-      '</ul><small>安装后保留本机文章和连接设置。</small></div>' +
+      '<div class="updateNotes"><b>更新内容</b><div class="mdView">' +
+      renderSafeMarkdown(notesRaw) +
+      '</div><small>安装后保留本机文章和连接设置。</small></div>' +
       '<div id="updateProgressBox" class="updateProgress" hidden>' +
       '<div class="progressTop"><span id="updateProgressText">正在准备下载…</span><strong id="updateProgressPct">0%</strong></div>' +
       '<div class="progressTrack"><i id="updateProgressBar" style="width:0%"></i></div></div>' +
@@ -1030,6 +1181,8 @@ function updateProgress(pct, text, failed = false) {
 window.notify = notify
 window.showUpdateDialog = showUpdateDialog
 window.updateProgress = updateProgress
+window.renderSafeMarkdown = renderSafeMarkdown
+window.openHelpDialog = openHelpDialog
 function applyGlass() {
   document.documentElement.style.setProperty('--alpha', Number(localStorage.opacity || 25) / 100)
   document.documentElement.style.setProperty('--blur', (localStorage.blur || 22) + 'px')
@@ -1110,7 +1263,7 @@ async function sync() {
   if (!doc.title.trim()) return notify('请先填写文章标题')
   if (!doc.blocks.some((b) => b.text.trim() || b.other.trim() || hasPhoto(b) || b.kind === 'table'))
     return notify('请添加正文或图片')
-  if (!window.Yejian) return notify('请在安卓应用内打开公众号')
+  if (!window.Yejian) return notify('当前环境暂不支持打开网页同步')
   flushDraft()
   const send = clone(doc)
   showDialog('同步公众号', '<p>正在整理图片…</p>')

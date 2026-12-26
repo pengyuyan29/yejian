@@ -259,7 +259,7 @@ function finderBreadcrumb() {
   }
   if (st.loc.startsWith('device:')) {
     const b = st.loc.slice(7)
-    return '平板相册 › ' + (b === 'all' ? '全部照片' : b)
+    return '本地相册 › ' + (b === 'all' ? '全部照片' : b)
   }
   return { recent: '收藏夹 › 最近使用', article: '收藏夹 › 本文图片', builtin: '收藏夹 › 内置插画' }[st.loc] || '图片'
 }
@@ -318,7 +318,7 @@ function renderFinder() {
       finderSideBtn('article', 'image', '本文图片', collectArticleImages().length) +
       finderSideBtn('builtin', 'grid', '内置插画', collectBuiltInImages().length)
     if (st.device.supported) {
-      side += '<div class="finderSideGroup">平板相册</div>'
+      side += '<div class="finderSideGroup">本地相册</div>'
       if (st.device.granted && st.device.buckets?.length) {
         side += st.device.buckets.map((b) => finderSideBtn('device:' + b.id, 'folder', b.name, b.count)).join('')
       } else {
@@ -359,7 +359,7 @@ function renderFinder() {
       '<p>授权后可直接在页间窗口内浏览内部存储、下载、微信文件与文档目录，无需跳转系统文件管理器。</p>' +
       '<div class="finderEmptyOps">' +
       btn('finder:grantStorage', 'check', '允许访问本机文件', 'primary') +
-      (isImage && st.device.supported ? btn('finder:loc:device:all', 'image', '改用平板相册', 'bubble') : '') +
+      (isImage && st.device.supported ? btn('finder:loc:device:all', 'image', '改用本地相册', 'bubble') : '') +
       '</div></div>'
   } else if (isImage && st.loc.startsWith('device:') && st.device.supported && !st.device.granted) {
     mainHtml =
@@ -368,9 +368,9 @@ function renderFinder() {
       icon('image') +
       '</div>' +
       '<strong>需要相册读取权限</strong>' +
-      '<p>授权后可直接在页间窗口内按相册浏览平板照片，无需跳转外部应用。</p>' +
+      '<p>授权后可直接在页间窗口内按相册浏览本机照片，无需跳转外部应用。</p>' +
       '<div class="finderEmptyOps">' +
-      btn('finder:grant', 'check', '允许访问平板相册', 'primary') +
+      btn('finder:grant', 'check', '允许访问本地相册', 'primary') +
       (st.fs.supported ? btn('finder:loc:fs:', 'folder', '浏览本机存储', 'bubble') : '') +
       '</div></div>'
   } else {
@@ -794,12 +794,12 @@ function handleFinderAction(parts) {
   }
   if (sub === 'grant') {
     if (window.Yejian?.requestMediaPermission) window.Yejian.requestMediaPermission()
-    else notify('请在平板应用内授权相册权限')
+    else notify('请先授予本地相册访问权限')
     return
   }
   if (sub === 'grantStorage') {
     if (window.Yejian?.requestStoragePermission) window.Yejian.requestStoragePermission()
-    else notify('请在平板应用内授权本机文件访问权限')
+    else notify('请先授予本地文件访问权限')
     return
   }
   if (sub === 'system') {
@@ -827,7 +827,7 @@ window.onFinderPermission = (granted) => {
   if (granted) {
     finderState.loc = 'device:all'
     finderState.device = loadDeviceMedia('all', finderState.query)
-    notify('已连接平板相册')
+    notify('已连接本地相册')
   } else {
     notify('未授予相册权限，可在窗口内切换「本机存储」或内置插画')
   }

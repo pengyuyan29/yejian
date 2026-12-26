@@ -28,6 +28,8 @@ pub struct Preferences {
     pub dark_soft_paper: bool,
     #[serde(default)]
     pub sync_server_url: String,
+    #[serde(default)]
+    pub articles_dir: String,
 }
 
 fn default_theme_mode() -> String {
@@ -62,6 +64,7 @@ impl Default for Preferences {
             custom_bg_dim: default_bg_dim(),
             dark_soft_paper: false,
             sync_server_url: String::new(),
+            articles_dir: String::new(),
         }
     }
 }

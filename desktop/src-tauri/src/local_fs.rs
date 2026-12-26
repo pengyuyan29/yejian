@@ -42,31 +42,75 @@ impl LocalFs {
             .unwrap_or(0)
     }
 
-    pub fn resolve_safe_file(&self, rel: &str) -> Option<PathBuf> {
-        let clean = rel.trim().trim_start_matches('/');
-        let home_canon = fs::canonicalize(&self.home_dir).unwrap_or_else(|_| self.home_dir.clone());
-        if clean.is_empty() {
-            return Some(home_canon);
+    fn is_drive_spec(s: &str) -> bool {
+        let b = s.as_bytes();
+        b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+    }
+
+    fn clean_canon(p: &Path) -> PathBuf {
+        let raw = p.to_string_lossy();
+        if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+            PathBuf::from(stripped)
+        } else {
+            p.to_path_buf()
         }
-        let target = home_canon.join(clean);
-        let canon = fs::canonicalize(&target).ok()?;
-        if canon == home_canon || canon.starts_with(&home_canon) {
-            Some(canon)
+    }
+
+    /// Safely resolves either home-relative paths (`Desktop`, `Pictures/a.png`)
+    /// or Windows drive paths (`D:`, `F:/Photos/a.png`) while rejecting `..` traversal.
+    pub fn resolve_safe_file(&self, rel: &str) -> Option<PathBuf> {
+        let trimmed = rel.trim().replace('\\', "/");
+        if trimmed.split('/').any(|seg| seg == "..") {
+            return None;
+        }
+        if trimmed.is_empty() {
+            return Some(self.home_dir.clone());
+        }
+        let candidate = if Self::is_drive_spec(&trimmed) {
+            let mut s = trimmed.clone();
+            if s.len() == 2 {
+                s.push('/');
+            }
+            PathBuf::from(s.replace('/', "\\"))
+        } else {
+            let clean = trimmed.trim_start_matches('/');
+            self.home_dir.join(clean.replace('/', "\\"))
+        };
+        if candidate.exists() {
+            Some(Self::clean_canon(&fs::canonicalize(&candidate).unwrap_or(candidate)))
         } else {
             None
         }
     }
 
     fn rel_of(&self, abs: &Path) -> String {
-        let home_canon = fs::canonicalize(&self.home_dir).unwrap_or_else(|_| self.home_dir.clone());
-        let abs_canon = fs::canonicalize(abs).unwrap_or_else(|_| abs.to_path_buf());
-        if abs_canon == home_canon {
+        let clean = Self::clean_canon(abs);
+        let home_clean = Self::clean_canon(&fs::canonicalize(&self.home_dir).unwrap_or_else(|_| self.home_dir.clone()));
+        if clean == home_clean {
             return String::new();
         }
-        abs_canon
-            .strip_prefix(&home_canon)
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default()
+        if let Ok(rel) = clean.strip_prefix(&home_clean) {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+        let s = clean.to_string_lossy().replace('\\', "/");
+        if s.len() == 3 && Self::is_drive_spec(&s) && s.ends_with('/') {
+            s[..2].to_string()
+        } else {
+            s.trim_end_matches('/').to_string()
+        }
+    }
+
+    fn parent_of(&self, norm_path: &str) -> String {
+        if norm_path.is_empty() {
+            return String::new();
+        }
+        if norm_path.len() == 2 && Self::is_drive_spec(norm_path) {
+            return String::new();
+        }
+        match norm_path.rfind('/') {
+            Some(pos) => norm_path[..pos].to_string(),
+            None => String::new(),
+        }
     }
 
     fn url_encode(s: &str) -> String {
@@ -84,7 +128,6 @@ impl LocalFs {
 
     fn shortcuts(&self) -> Vec<Value> {
         let candidates = [
-            ("", "主目录"),
             ("Desktop", "桌面"),
             ("Downloads", "下载"),
             ("Documents", "文档"),
@@ -99,6 +142,14 @@ impl LocalFs {
                 }
             }
         }
+        // Enumerate all available Windows drives (C:, D:, E:, F:, ...)
+        for letter in b'C'..=b'Z' {
+            let ch = letter as char;
+            let root = format!("{ch}:\\");
+            if Path::new(&root).is_dir() {
+                out.push(json!({ "path": format!("{ch}:"), "name": format!("本地磁盘 ({ch}:)") }));
+            }
+        }
         out
     }
 
@@ -108,10 +159,7 @@ impl LocalFs {
             .filter(|p| p.is_dir())
             .unwrap_or_else(|| self.home_dir.clone());
         let norm_path = self.rel_of(&dir);
-        let parent_path = match norm_path.rfind('/') {
-            Some(pos) => norm_path[..pos].to_string(),
-            None => String::new(),
-        };
+        let parent_path = self.parent_of(&norm_path);
         let allowed = if mode == "document" { DOC_EXTS } else { IMAGE_EXTS };
         let kw = query.trim().to_ascii_lowercase();
 
@@ -149,26 +197,18 @@ impl LocalFs {
             if let Ok(rd) = fs::read_dir(&dir) {
                 for ent in rd.flatten() {
                     let name = ent.file_name().to_string_lossy().to_string();
-                    if name.starts_with('.') {
+                    if name.starts_with('.') || name.starts_with('$') || name == "System Volume Information" {
                         continue;
                     }
                     let p = ent.path();
                     let Ok(md) = fs::metadata(&p) else { continue };
                     if md.is_dir() {
                         let rel_p = self.rel_of(&p);
-                        let count = fs::read_dir(&p)
-                            .map(|r| {
-                                r.flatten()
-                                    .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-                                    .count()
-                            })
-                            .unwrap_or(0);
                         dirs.push(json!({
                             "id": format!("fsdir:{rel_p}"),
                             "relPath": rel_p,
                             "name": name,
                             "date": Self::mtime_ms(&md),
-                            "count": count,
                             "isDir": true
                         }));
                     } else if md.is_file() && allowed.contains(&Self::ext(&p).as_str()) {
@@ -196,7 +236,7 @@ impl LocalFs {
                 let Ok(rd) = fs::read_dir(&cur) else { continue };
                 for ent in rd.flatten() {
                     let name = ent.file_name().to_string_lossy().to_string();
-                    if name.starts_with('.') || name == "node_modules" {
+                    if name.starts_with('.') || name.starts_with('$') || name == "node_modules" {
                         continue;
                     }
                     let p = ent.path();
@@ -228,8 +268,8 @@ impl LocalFs {
             }
         }
 
-        dirs.truncate(120);
-        files.truncate(200);
+        dirs.truncate(160);
+        files.truncate(240);
         json!({
             "granted": true,
             "rootName": "本机存储",

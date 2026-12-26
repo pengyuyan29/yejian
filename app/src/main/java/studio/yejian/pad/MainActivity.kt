@@ -236,6 +236,8 @@ class MainActivity : Activity() {
                 queryLocalDir(relPath, mode, query)
             @JavascriptInterface fun readLocalText(relPath: String): String = readLocalTextFile(relPath)
             @JavascriptInterface fun paired() = drafts.paired()
+            @JavascriptInterface fun getSyncServer(): String = drafts.getSyncServer()
+            @JavascriptInterface fun setSyncServer(url: String): Boolean = drafts.setSyncServer(url)
             @JavascriptInterface fun draft(action: String, input: String) {
                 drafts.execute(action, input) { result ->
                     runOnUiThread {

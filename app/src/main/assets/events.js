@@ -414,7 +414,7 @@ async function act(action, eventCover) {
       break
     case 'refresh':
       if (window.Yejian?.refreshPack) Yejian.refreshPack(packVersion)
-      else notify('请在安卓应用内刷新模板')
+      else notify('当前环境暂不支持刷新在线模板')
       break
     case 'filter':
       group = val
@@ -427,6 +427,13 @@ async function act(action, eventCover) {
     case 'create':
       useTemplate(val, key === 'create')
       break
+    case 'helpDoc':
+      closeMenu()
+      openHelpDialog('start')
+      break
+    case 'helpTab':
+      openHelpDialog(val || 'start')
+      break
     case 'credits':
       showDialog(
         '主题来源与许可',
@@ -436,7 +443,7 @@ async function act(action, eventCover) {
       )
       break
     case 'update':
-      if (!window.Yejian?.updates) return notify('请在安卓应用内检查更新')
+      if (!window.Yejian?.updates) return notify('当前环境暂不支持在线检查更新')
       flushDraft()
       window.Yejian.updates()
       break

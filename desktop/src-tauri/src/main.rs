@@ -24,12 +24,13 @@ use crate::prefs::{
     read_prefs, resolve_bg_file, save_custom_bg_data_url, write_prefs, Preferences,
 };
 use crate::store::{
-    clear_mcp_logs, delete_article, ensure_initial_articles, get_data_dir, get_port,
-    list_mcp_clients, read_state, save_article, set_active_article,
+    clear_mcp_logs, delete_article, ensure_initial_articles, get_articles_dir, get_data_dir,
+    get_port, list_mcp_clients, migrate_articles_dir, read_state, save_article, set_active_article,
 };
 use crate::updater::{check_github_update, download_and_launch_update, UpdateInfo, APP_VERSION};
-use axum::extract::{DefaultBodyLimit, Query, State as AxumState};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{DefaultBodyLimit, Query, Request, State as AxumState};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -193,6 +194,63 @@ fn cmd_disconnect_agent(core: State<'_, AppCore>, agent_id: String) -> Result<Va
 fn cmd_clear_mcp_logs() -> Value {
     clear_mcp_logs();
     json!({ "ok": true })
+}
+
+#[tauri::command]
+fn cmd_get_articles_dir() -> Value {
+    json!({
+        "articlesDir": get_articles_dir().to_string_lossy().to_string(),
+        "defaultDir": get_data_dir().join("articles").to_string_lossy().to_string(),
+        "isCustom": !read_prefs().articles_dir.trim().is_empty()
+    })
+}
+
+#[tauri::command]
+fn cmd_set_articles_dir(
+    app: tauri::AppHandle,
+    dir: String,
+    migrate: Option<bool>,
+) -> Result<Value, String> {
+    let (resolved, migrated) = migrate_articles_dir(&dir, migrate.unwrap_or(true))?;
+    let _ = ensure_initial_articles();
+    let _ = app.emit(
+        "yejian-sync",
+        json!({ "type": "article_updated", "source": "prefs", "summary": "文章库路径已切换" }),
+    );
+    Ok(json!({
+        "ok": true,
+        "articlesDir": resolved,
+        "migrated": migrated,
+        "prefs": read_prefs()
+    }))
+}
+
+#[tauri::command]
+fn cmd_pick_folder(initial: Option<String>) -> Result<Value, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let init_dir = initial
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| get_articles_dir().to_string_lossy().to_string());
+        let escaped = init_dir.replace('\'', "''");
+        let ps = format!(
+            "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '选择文章库存放文件夹'; $d.ShowNewFolderButton = $true; if (Test-Path '{escaped}') {{ $d.SelectedPath = '{escaped}' }}; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.SelectedPath }}"
+        );
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-STA", "-Command", &ps])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("无法打开文件夹选择器: {e}"))?;
+        let chosen = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok(json!({ "ok": !chosen.is_empty(), "path": chosen }))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = initial;
+        Ok(json!({ "ok": false, "path": "" }))
+    }
 }
 
 #[tauri::command]
@@ -522,6 +580,30 @@ async fn bg_agent_guide() -> Json<Value> {
     }))
 }
 
+async fn cors_layer(req: Request, next: Next) -> Response {
+    if req.method() == Method::OPTIONS {
+        return Response::builder()
+            .status(StatusCode::NO_CONTENT)
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, POST, DELETE, OPTIONS")
+            .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Content-Type, Authorization")
+            .body(axum::body::Body::empty())
+            .unwrap();
+    }
+    let mut resp = next.run(req).await;
+    let headers = resp.headers_mut();
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, DELETE, OPTIONS"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("Content-Type, Authorization"),
+    );
+    resp
+}
+
 fn start_bg_http_server(
     local_fs: Arc<LocalFs>,
     app_handle: Option<tauri::AppHandle>,
@@ -565,6 +647,7 @@ fn start_bg_http_server(
                 .route("/api/bridge/listLocalDir", get(bg_list_dir))
                 .route("/api/bridge/readLocalText", get(bg_read_text))
                 .route("/api/bridge/listMedia", get(bg_list_media))
+                .layer(middleware::from_fn(cors_layer))
                 .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
                 .with_state(bg);
             let _ = axum::serve(listener, app).await;
@@ -810,6 +893,9 @@ fn main() {
             cmd_connect_agent,
             cmd_disconnect_agent,
             cmd_clear_mcp_logs,
+            cmd_get_articles_dir,
+            cmd_set_articles_dir,
+            cmd_pick_folder,
             cmd_get_prefs,
             cmd_save_prefs,
             cmd_save_custom_bg,

@@ -154,11 +154,32 @@ html[data-mode='dark'] .settingsCard,
 html[data-mode='dark'] .mcpCard,
 html[data-mode='dark'] .mcpSubCard,
 html[data-mode='dark'] .prefSection,
-html[data-mode='dark'] .cpCard {
+html[data-mode='dark'] .cpCard,
+html[data-mode='dark'] .helpContent {
   background: rgba(255, 255, 255, 0.065) !important;
   border-color: rgba(255, 255, 255, 0.11) !important;
   color: #e9eff7 !important;
   box-shadow: none !important;
+}
+html[data-mode='dark'] .helpTabBtn {
+  background: rgba(255, 255, 255, 0.08);
+  color: #dbe4f2;
+}
+html[data-mode='dark'] .mdView pre {
+  background: rgba(0, 0, 0, 0.35);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+html[data-mode='dark'] #finderDialog {
+  background: rgba(20, 24, 34, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #edf2f8 !important;
+}
+html[data-mode='dark'] .finderSide,
+html[data-mode='dark'] .finderPreview,
+html[data-mode='dark'] .finderBar {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  color: #e6eef8 !important;
 }
 html[data-mode='dark'] .pickerBtn .pickerMain,
 html[data-mode='dark'] .pickerBtn .pickerMeta,

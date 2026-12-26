@@ -2,7 +2,7 @@
 let sending = false
 let coverSrc = ''
 function syncDialog() {
-  if (!window.Yejian?.draft) return notify('请在安卓应用内打开公众号同步')
+  if (!window.Yejian?.draft) return notify('当前环境暂不支持公众号同步')
   if (sending) return notify('正在同步，请稍候')
   if (!Yejian.paired()) return connectionDialog()
   if (!doc.title.trim()) return notify('请先填写文章标题')
@@ -49,16 +49,19 @@ function syncDialog() {
 }
 function connectionDialog(message = '') {
   const paired = Yejian.paired()
+  const savedHost = window.Yejian?.getSyncServer ? String(window.Yejian.getSyncServer() || '') : ''
   showDialog(
-    '公众号连接',
-    '<div class="endpoint">' +
-      icon('glass') +
-      ' editer.660304.xyz</div>' +
-      '<div class="hint">' +
-      (paired ? '已保存连接码，可直接测试或输入新码。' : '首次使用时，填写服务器为这台平板生成的连接码。') +
+    '公众号一键导入连接',
+    '<div class="hint">' +
+      (paired
+        ? '已保存连接设置，可直接测试或更新服务器地址与连接码。'
+        : '页间不连接任何第三方服务器，请填写你自建的同步服务器地址与连接码。') +
       '</div>' +
-      '<label>平板连接码<input id="pairKey" type="password" autocomplete="off" maxlength="128" spellcheck="false" placeholder="' +
-      (paired ? '留空沿用已保存的连接码' : '请输入连接码') +
+      '<label>自建同步服务器地址（HTTPS）<input id="syncServerUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://sync.example.com" value="' +
+      esc(savedHost) +
+      '"></label>' +
+      '<label>连接码<input id="pairKey" type="password" autocomplete="off" maxlength="128" spellcheck="false" placeholder="' +
+      (paired ? '留空沿用已保存的连接码' : '请输入服务器生成的连接码') +
       '"></label>' +
       '<div id="draftStatus" role="status">' +
       esc(message) +
@@ -67,7 +70,7 @@ function connectionDialog(message = '') {
       (paired
         ? btn('sync', 'send', '返回草稿设置', 'wide') + btn('unpair', '', '清除本机连接码', 'danger wide')
         : '') +
-      btn('legacy', 'book', '旧版网页写入（实验）', 'wide'),
+      btn('helpTab:sync', 'book', '公众号一键导入配置指引…', 'wide'),
     'draft',
   )
 }
@@ -86,8 +89,17 @@ function lockDraft(value) {
 }
 function connectDraft(action) {
   if (sending) return
+  const hostInput = $('syncServerUrl')
+  if (action === 'check' && hostInput) {
+    const hostVal = hostInput.value.trim().replace(/\/+$/, '')
+    if (!hostVal) return statusDraft('请先填写自建同步服务器地址（如 https://sync.example.com）', true)
+    if (!/^https:\/\//i.test(hostVal) && !/^http:\/\/(127\.0\.0\.1|localhost)/i.test(hostVal)) {
+      return statusDraft('同步服务器地址请以 https:// 开头', true)
+    }
+    if (window.Yejian?.setSyncServer) window.Yejian.setSyncServer(hostVal)
+  }
   const key = $('pairKey').value.trim()
-  if (action === 'check' && !key && !Yejian.paired()) return statusDraft('请填写平板连接码', true)
+  if (action === 'check' && !key && !Yejian.paired()) return statusDraft('请填写连接码', true)
   lockDraft(true)
   statusDraft('正在连接服务器并检查微信草稿读取权限…')
   Yejian.draft(action, key)

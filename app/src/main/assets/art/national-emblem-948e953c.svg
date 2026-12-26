@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="228" viewBox="0 0 240 228"><defs>
+    <linearGradient id="ne_tam_wall" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c9231e"/>
+      <stop offset="55%" stop-color="#a81815"/>
+      <stop offset="100%" stop-color="#7f100e"/>
+    </linearGradient>
+    <linearGradient id="ne_tam_roof" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe175"/>
+      <stop offset="42%" stop-color="#e8a725"/>
+      <stop offset="100%" stop-color="#b57111"/>
+    </linearGradient>
+    <linearGradient id="ne_tam_roof_dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d6911a"/>
+      <stop offset="100%" stop-color="#8c5308"/>
+    </linearGradient>
+    <linearGradient id="ne_tam_marble" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#ece5d7"/>
+      <stop offset="100%" stop-color="#c9beaa"/>
+    </linearGradient>
+    <linearGradient id="ne_tam_dougong" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#194a4f"/>
+      <stop offset="55%" stop-color="#28686d"/>
+      <stop offset="100%" stop-color="#14373c"/>
+    </linearGradient>
+    
+    <linearGradient id="ne_hbl_marble" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c9bea8"/>
+      <stop offset="22%" stop-color="#f7f2e8"/>
+      <stop offset="46%" stop-color="#fffdf8"/>
+      <stop offset="76%" stop-color="#e4dac7"/>
+      <stop offset="100%" stop-color="#b5a68c"/>
+    </linearGradient>
+    <linearGradient id="ne_hbl_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff0b8"/>
+      <stop offset="45%" stop-color="#e5b85c"/>
+      <stop offset="100%" stop-color="#ad7c24"/>
+    </linearGradient>
+    <linearGradient id="ne_hbl_stone_v" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#faf5eb"/>
+      <stop offset="60%" stop-color="#e6dcc8"/>
+      <stop offset="100%" stop-color="#bfb197"/>
+    </linearGradient>
+    <linearGradient id="ne_hbl_relief" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b59862"/>
+      <stop offset="50%" stop-color="#f7e7be"/>
+      <stop offset="100%" stop-color="#9e7f47"/>
+    </linearGradient>
+    
+    <linearGradient id="ne_hbr_marble" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c9bea8"/>
+      <stop offset="22%" stop-color="#f7f2e8"/>
+      <stop offset="46%" stop-color="#fffdf8"/>
+      <stop offset="76%" stop-color="#e4dac7"/>
+      <stop offset="100%" stop-color="#b5a68c"/>
+    </linearGradient>
+    <linearGradient id="ne_hbr_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff0b8"/>
+      <stop offset="45%" stop-color="#e5b85c"/>
+      <stop offset="100%" stop-color="#ad7c24"/>
+    </linearGradient>
+    <linearGradient id="ne_hbr_stone_v" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#faf5eb"/>
+      <stop offset="60%" stop-color="#e6dcc8"/>
+      <stop offset="100%" stop-color="#bfb197"/>
+    </linearGradient>
+    <linearGradient id="ne_hbr_relief" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b59862"/>
+      <stop offset="50%" stop-color="#f7e7be"/>
+      <stop offset="100%" stop-color="#9e7f47"/>
+    </linearGradient>
+    
+    <radialGradient id="ne_glow" cx="50%" cy="55%" r="50%">
+      <stop offset="0%" stop-color="#ffe7a3" stop-opacity="0.72"/>
+      <stop offset="75%" stop-color="#f7c85c" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    </defs><rect width="240" height="228" fill="#ffffff"/><circle cx="120" cy="126" r="94" fill="url(#ne_glow)"/><line x1="52.8" y1="56.0" x2="70.0" y2="56.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="70.0" cy="56.0" r="1.8" fill="#e8a825"/><line x1="52.5" y1="57.9" x2="62.6" y2="62.1" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="62.6" cy="62.1" r="1.2" fill="#d93225"/><line x1="51.4" y1="59.4" x2="63.6" y2="71.6" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="63.6" cy="71.6" r="1.8" fill="#e8a825"/><line x1="49.9" y1="60.5" x2="54.1" y2="70.6" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="54.1" cy="70.6" r="1.2" fill="#d93225"/><line x1="48.0" y1="60.8" x2="48.0" y2="78.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="48.0" cy="78.0" r="1.8" fill="#e8a825"/><line x1="46.1" y1="60.5" x2="41.9" y2="70.6" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="41.9" cy="70.6" r="1.2" fill="#d93225"/><line x1="44.6" y1="59.4" x2="32.4" y2="71.6" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="32.4" cy="71.6" r="1.8" fill="#e8a825"/><line x1="43.5" y1="57.9" x2="33.4" y2="62.1" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="33.4" cy="62.1" r="1.2" fill="#d93225"/><line x1="43.2" y1="56.0" x2="26.0" y2="56.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="26.0" cy="56.0" r="1.8" fill="#e8a825"/><line x1="43.5" y1="54.1" x2="33.4" y2="49.9" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="33.4" cy="49.9" r="1.2" fill="#d93225"/><line x1="44.6" y1="52.6" x2="32.4" y2="40.4" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="32.4" cy="40.4" r="1.8" fill="#e8a825"/><line x1="46.1" y1="51.5" x2="41.9" y2="41.4" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="41.9" cy="41.4" r="1.2" fill="#d93225"/><line x1="48.0" y1="51.2" x2="48.0" y2="34.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="48.0" cy="34.0" r="1.8" fill="#e8a825"/><line x1="49.9" y1="51.5" x2="54.1" y2="41.4" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="54.1" cy="41.4" r="1.2" fill="#d93225"/><line x1="51.4" y1="52.6" x2="63.6" y2="40.4" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="63.6" cy="40.4" r="1.8" fill="#e8a825"/><line x1="52.5" y1="54.1" x2="62.6" y2="49.9" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="62.6" cy="49.9" r="1.2" fill="#d93225"/><circle cx="48.0" cy="56.0" r="3.1" fill="#fff6cc"/><line x1="196.4" y1="52.0" x2="212.0" y2="52.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="212.0" cy="52.0" r="1.8" fill="#e8a825"/><line x1="196.1" y1="53.7" x2="205.3" y2="57.5" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="205.3" cy="57.5" r="1.2" fill="#d93225"/><line x1="195.1" y1="55.1" x2="206.1" y2="66.1" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="206.1" cy="66.1" r="1.8" fill="#e8a825"/><line x1="193.7" y1="56.1" x2="197.5" y2="65.3" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="197.5" cy="65.3" r="1.2" fill="#d93225"/><line x1="192.0" y1="56.4" x2="192.0" y2="72.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="192.0" cy="72.0" r="1.8" fill="#e8a825"/><line x1="190.3" y1="56.1" x2="186.5" y2="65.3" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="186.5" cy="65.3" r="1.2" fill="#d93225"/><line x1="188.9" y1="55.1" x2="177.9" y2="66.1" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="177.9" cy="66.1" r="1.8" fill="#e8a825"/><line x1="187.9" y1="53.7" x2="178.7" y2="57.5" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="178.7" cy="57.5" r="1.2" fill="#d93225"/><line x1="187.6" y1="52.0" x2="172.0" y2="52.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="172.0" cy="52.0" r="1.8" fill="#e8a825"/><line x1="187.9" y1="50.3" x2="178.7" y2="46.5" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="178.7" cy="46.5" r="1.2" fill="#d93225"/><line x1="188.9" y1="48.9" x2="177.9" y2="37.9" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="177.9" cy="37.9" r="1.8" fill="#e8a825"/><line x1="190.3" y1="47.9" x2="186.5" y2="38.7" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="186.5" cy="38.7" r="1.2" fill="#d93225"/><line x1="192.0" y1="47.6" x2="192.0" y2="32.0" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="192.0" cy="32.0" r="1.8" fill="#e8a825"/><line x1="193.7" y1="47.9" x2="197.5" y2="38.7" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="197.5" cy="38.7" r="1.2" fill="#d93225"/><line x1="195.1" y1="48.9" x2="206.1" y2="37.9" stroke="#e8a825" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/><circle cx="206.1" cy="37.9" r="1.8" fill="#e8a825"/><line x1="196.1" y1="50.3" x2="205.3" y2="46.5" stroke="#d93225" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><circle cx="205.3" cy="46.5" r="1.2" fill="#d93225"/><circle cx="192.0" cy="52.0" r="2.8" fill="#fff6cc"/>
+    <g transform="translate(120.0 198.0) scale(0.660)">
+      <!-- Jinshui River base strip -->
+      <rect x="-162" y="-5" width="324" height="7" rx="2" fill="#89a8b8" opacity="0.35"/>
+      <!-- Marble plinth base (城台汉白玉须弥座) -->
+      <path d="M-158 -10 L-152 -16 L152 -16 L158 -10 Z" fill="url(#ne_tam_marble)" stroke="#b8ab95" stroke-width="0.8"/>
+      <rect x="-158" y="-10" width="316" height="5" fill="#d9cebc"/>
+
+      <!-- Main Battered Crimson Rostrum Wall (天安门城台红墙) -->
+      <path d="M-152 -14 L-144 -61 L144 -61 L152 -14 Z" fill="url(#ne_tam_wall)" stroke="#6e0e0c" stroke-width="0.9"/>
+      <!-- Subtle horizontal stone coursing -->
+      <line x1="-149" y1="-34" x2="149" y2="-34" stroke="#6e0e0c" stroke-width="0.5" opacity="0.25"/>
+      <line x1="-146" y1="-50" x2="146" y2="-50" stroke="#6e0e0c" stroke-width="0.5" opacity="0.25"/>
+      <!-- Five Arched Portals -->
+      <path d="M-16 -14 V-28 A16 16 0 0 1 16 -28 V-14 Z" fill="#3d0908" stroke="#e5c89e" stroke-width="1.2"/><path d="M-13.8 -14 V-27 A13.8 13.8 0 0 1 13.8 -27 V-14 Z" fill="#5c0e0c"/><line x1="0" y1="-14" x2="0" y2="-41" stroke="#2b0404" stroke-width="0.8"/><path d="M-57.5 -14 V-26.5 A11.5 11.5 0 0 1 -34.5 -26.5 V-14 Z" fill="#3d0908" stroke="#e5c89e" stroke-width="1.2"/><path d="M-55.3 -14 V-25.5 A9.3 9.3 0 0 1 -36.7 -25.5 V-14 Z" fill="#5c0e0c"/><line x1="-46" y1="-14" x2="-46" y2="-35" stroke="#2b0404" stroke-width="0.8"/><path d="M34.5 -14 V-26.5 A11.5 11.5 0 0 1 57.5 -26.5 V-14 Z" fill="#3d0908" stroke="#e5c89e" stroke-width="1.2"/><path d="M36.7 -14 V-25.5 A9.3 9.3 0 0 1 55.3 -25.5 V-14 Z" fill="#5c0e0c"/><line x1="46" y1="-14" x2="46" y2="-35" stroke="#2b0404" stroke-width="0.8"/><path d="M-102.5 -14 V-25.5 A10.5 10.5 0 0 1 -81.5 -25.5 V-14 Z" fill="#3d0908" stroke="#e5c89e" stroke-width="1.2"/><path d="M-100.3 -14 V-24.5 A8.3 8.3 0 0 1 -83.7 -24.5 V-14 Z" fill="#5c0e0c"/><line x1="-92" y1="-14" x2="-92" y2="-33" stroke="#2b0404" stroke-width="0.8"/><path d="M81.5 -14 V-25.5 A10.5 10.5 0 0 1 102.5 -25.5 V-14 Z" fill="#3d0908" stroke="#e5c89e" stroke-width="1.2"/><path d="M83.7 -14 V-24.5 A8.3 8.3 0 0 1 100.3 -24.5 V-14 Z" fill="#5c0e0c"/><line x1="92" y1="-14" x2="92" y2="-33" stroke="#2b0404" stroke-width="0.8"/>
+      <!-- Decorative golden tablet frame over central arch (clean ceremonial motif, no text/faces) -->
+      <rect x="-13" y="-56" width="26" height="10" rx="1.5" fill="#9c1412" stroke="#f2c44e" stroke-width="1.2"/>
+      <polygon points="0.00,-54.80 0.88,-52.21 3.61,-52.17 1.43,-50.54 2.23,-47.93 0.00,-49.50 -2.23,-47.93 -1.43,-50.54 -3.61,-52.17 -0.88,-52.21" fill="#ffe37a"/>
+
+      <!-- Upper White Marble Terrace Balustrade -->
+      <rect x="-146" y="-64" width="292" height="4" fill="url(#ne_tam_marble)" stroke="#b8ab95" stroke-width="0.6"/>
+      <rect x="-142" y="-69" width="284" height="5" fill="#f7f2e8" opacity="0.88"/>
+      <rect x="-138.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-126.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-114.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-102.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-90.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-78.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-66.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-54.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-42.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-30.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-18.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="-6.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="6.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="18.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="30.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="42.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="54.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="66.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="78.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="90.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="102.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="114.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="126.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/><rect x="138.0" y="-69" width="2.4" height="8" fill="#f7f2e8"/>
+      <line x1="-142" y1="-69" x2="142" y2="-69" stroke="#cfc4b0" stroke-width="1.2"/>
+
+      <!-- Grand Palace Hall (城楼大殿九开间) -->
+      <rect x="-112" y="-101" width="224" height="32" fill="#7d1310"/>
+      <rect x="-100.0" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="-100.0" y1="-84" x2="-83.5" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="-91.8" y1="-95" x2="-91.8" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="-76.9" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="-76.9" y1="-84" x2="-60.4" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="-68.7" y1="-95" x2="-68.7" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="-53.8" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="-53.8" y1="-84" x2="-37.3" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="-45.6" y1="-95" x2="-45.6" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="-30.7" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="-30.7" y1="-84" x2="-14.2" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="-22.5" y1="-95" x2="-22.5" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="-7.6" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="-7.6" y1="-84" x2="8.9" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="0.6" y1="-95" x2="0.6" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="15.5" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="15.5" y1="-84" x2="32.0" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="23.7" y1="-95" x2="23.7" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="38.6" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="38.6" y1="-84" x2="55.1" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="46.8" y1="-95" x2="46.8" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="61.7" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="61.7" y1="-84" x2="78.2" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="69.9" y1="-95" x2="69.9" y2="-72" stroke="#e8b84b" stroke-width="0.6"/><rect x="84.8" y="-95" width="16.5" height="23" fill="#631311" stroke="#e8b84b" stroke-width="0.7"/><line x1="84.8" y1="-84" x2="101.3" y2="-84" stroke="#e8b84b" stroke-width="0.6"/><line x1="93.0" y1="-95" x2="93.0" y2="-72" stroke="#e8b84b" stroke-width="0.6"/>
+      <rect x="-106.2" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="-83.1" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="-60.0" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="-36.9" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="-13.8" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="9.3" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="32.4" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="55.5" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="78.6" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/><rect x="101.7" y="-100" width="4.4" height="31" fill="#c9211b" stroke="#6e0e0b" stroke-width="0.6"/>
+      <!-- Painted Green-Blue Dougong Bracket Frieze (青绿彩画斗拱) -->
+      <rect x="-120" y="-105" width="240" height="6" fill="url(#ne_tam_dougong)"/>
+      <line x1="-120" y1="-102" x2="120" y2="-102" stroke="#e5b84c" stroke-width="0.9" stroke-dasharray="4 3"/>
+      <g transform="translate(-92 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g><g transform="translate(-69 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g><g transform="translate(-46 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g><g transform="translate(-23 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g><g transform="translate(23 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g><g transform="translate(46 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g><g transform="translate(69 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g><g transform="translate(92 -93)"><line x1="0" y1="-6" x2="0" y2="8" stroke="#f5c74c" stroke-width="1"/><ellipse cx="0" cy="0" rx="4.2" ry="5.0" fill="#e61f19" stroke="#f7cb52" stroke-width="0.8"/><line x1="0" y1="5" x2="0" y2="10" stroke="#e61f19" stroke-width="1.3"/></g>
+
+      <!-- Lower Golden Glazed Eave Roof (下层重檐) -->
+      <path d="M-142 -99 Q-132 -103 -120 -114 L120 -114 Q132 -103 142 -99 Q126 -96 116 -100 L-116 -100 Q-126 -96 -142 -99 Z"
+            fill="url(#ne_tam_roof)" stroke="#9e620a" stroke-width="0.9"/>
+      <line x1="-118.0" y1="-114" x2="-132.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-109.5" y1="-114" x2="-122.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-101.0" y1="-114" x2="-113.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-92.5" y1="-114" x2="-103.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-84.0" y1="-114" x2="-94.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-75.5" y1="-114" x2="-84.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-67.0" y1="-114" x2="-75.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-58.5" y1="-114" x2="-65.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-50.0" y1="-114" x2="-56.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-41.5" y1="-114" x2="-46.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-33.0" y1="-114" x2="-37.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-24.5" y1="-114" x2="-27.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-16.0" y1="-114" x2="-18.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="-7.5" y1="-114" x2="-8.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="1.0" y1="-114" x2="1.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="9.5" y1="-114" x2="10.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="18.0" y1="-114" x2="20.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="26.5" y1="-114" x2="29.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="35.0" y1="-114" x2="39.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="43.5" y1="-114" x2="48.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="52.0" y1="-114" x2="58.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="60.5" y1="-114" x2="67.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="69.0" y1="-114" x2="77.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="77.5" y1="-114" x2="86.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="86.0" y1="-114" x2="96.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="94.5" y1="-114" x2="105.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="103.0" y1="-114" x2="115.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="111.5" y1="-114" x2="124.5" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/><line x1="120.0" y1="-114" x2="134.0" y2="-101" stroke="#a8650a" stroke-width="0.65" opacity="0.55"/>
+      <!-- Upper Attic & Dougong -->
+      <rect x="-98" y="-122" width="196" height="9" fill="url(#ne_tam_dougong)"/>
+      <line x1="-98" y1="-117.5" x2="98" y2="-117.5" stroke="#f0c85e" stroke-width="1" stroke-dasharray="5 3"/>
+
+      <!-- Upper Grand Double-Eave Glazed Roof (上层重檐歇山顶) -->
+      <path d="M-124 -119 Q-108 -124 -88 -142 L88 -142 Q108 -124 124 -119 Q106 -116 96 -121 L-96 -121 Q-106 -116 -124 -119 Z"
+            fill="url(#ne_tam_roof)" stroke="#9e620a" stroke-width="1.0"/>
+      <line x1="-86.0" y1="-142" x2="-108.0" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-78.2" y1="-142" x2="-98.2" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-70.4" y1="-142" x2="-88.4" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-62.6" y1="-142" x2="-78.6" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-54.8" y1="-142" x2="-68.8" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-47.0" y1="-142" x2="-59.0" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-39.2" y1="-142" x2="-49.2" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-31.4" y1="-142" x2="-39.4" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-23.6" y1="-142" x2="-29.6" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-15.8" y1="-142" x2="-19.8" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-8.0" y1="-142" x2="-10.0" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="-0.2" y1="-142" x2="-0.2" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="7.6" y1="-142" x2="9.6" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="15.4" y1="-142" x2="19.4" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="23.2" y1="-142" x2="29.2" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="31.0" y1="-142" x2="39.0" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="38.8" y1="-142" x2="48.8" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="46.6" y1="-142" x2="58.6" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="54.4" y1="-142" x2="68.4" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="62.2" y1="-142" x2="78.2" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="70.0" y1="-142" x2="88.0" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="77.8" y1="-142" x2="97.8" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/><line x1="85.6" y1="-142" x2="107.6" y2="-122" stroke="#a8650a" stroke-width="0.7" opacity="0.55"/>
+      <!-- Main Imperial Roof Ridge (正脊) & Chiwen Dragon Finials (鸱吻) -->
+      <rect x="-89" y="-146" width="178" height="4.5" rx="1.5" fill="#ffe68a" stroke="#9e620a" stroke-width="0.8"/>
+      <path d="M-90 -142 L-94 -151 Q-88 -153 -85 -146 Z M90 -142 L94 -151 Q88 -153 85 -146 Z"
+            fill="#f5be3d" stroke="#9e620a" stroke-width="0.7"/>
+      <!-- Sweeping Eave Ridge Lines -->
+      <path d="M-88 -142 Q-106 -126 -124 -119 M88 -142 Q106 -126 124 -119"
+            fill="none" stroke="#fff0b0" stroke-width="1.3"/>
+      <!-- Jinshui Marble Bridges -->
+      <path d="M-102 0 Q-84 -13 -66 0 L-69 2 Q-84 -8 -99 2 Z" fill="url(#ne_tam_marble)" stroke="#b5a68e" stroke-width="0.7"/><path d="M-60 0 Q-42 -13 -24 0 L-27 2 Q-42 -8 -57 2 Z" fill="url(#ne_tam_marble)" stroke="#b5a68e" stroke-width="0.7"/><path d="M-18 0 Q0 -13 18 0 L15 2 Q0 -8 -15 2 Z" fill="url(#ne_tam_marble)" stroke="#b5a68e" stroke-width="0.7"/><path d="M24 0 Q42 -13 60 0 L57 2 Q42 -8 27 2 Z" fill="url(#ne_tam_marble)" stroke="#b5a68e" stroke-width="0.7"/><path d="M66 0 Q84 -13 102 0 L99 2 Q84 -8 69 2 Z" fill="url(#ne_tam_marble)" stroke="#b5a68e" stroke-width="0.7"/>
+    </g>
+    
+    <g transform="translate(42.0 200.0) scale(0.480)">
+      <!-- Ground shadow -->
+      <ellipse cx="0" cy="1" rx="40" ry="4.5" fill="#000000" opacity="0.14"/>
+      <!-- Octagonal Sumeru Pedestal -->
+      <path d="M-24 -22 L-19 -33 L19 -33 L24 -22 Z" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.8"/>
+      <path d="M-20.0 -22 Q-16.7 -29 -13.4 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M-13.4 -22 Q-10.1 -29 -6.8 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M-6.8 -22 Q-3.5 -29 -0.2 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M-0.2 -22 Q3.1 -29 6.4 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M6.4 -22 Q9.7 -29 13.0 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M13.0 -22 Q16.3 -29 19.6 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/>
+      <rect x="-34" y="-12" width="68" height="12" rx="1.5" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.8"/><rect x="-38" y="-4" width="76" height="4" rx="1" fill="#bfb197"/><rect x="-30" y="-21" width="60" height="9" rx="1" fill="url(#ne_hbl_stone_v)" stroke="#b3a488" stroke-width="0.7"/><rect x="-31.2" y="-26" width="4.4" height="15" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="-29" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><rect x="-17.2" y="-26" width="4.4" height="15" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="-15" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><rect x="12.8" y="-26" width="4.4" height="15" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="15" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><rect x="26.8" y="-26" width="4.4" height="15" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="29" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><line x1="-29" y1="-21" x2="29" y2="-21" stroke="#c7baa2" stroke-width="1.6"/>
+      <!-- Pedestal collar -->
+      <rect x="-15" y="-37" width="30" height="4.5" rx="1.5" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.7"/>
+      <rect x="-12.5" y="-40.5" width="25" height="3.5" rx="1" fill="url(#ne_hbl_gold)" opacity="0.85"/>
+
+      <!-- Main Carved Marble Column -->
+      <path d="M-10.2 -40 L-9.0 -148 L9.0 -148 L10.2 -40 Z" fill="url(#ne_hbl_marble)" stroke="#a8997e" stroke-width="0.8"/>
+      <!-- Subtle flutes & relief dragon -->
+      <path d="M-9.5 -42 C-4 -49, 4 -49, 9.5 -53 L9.5 -48 C4 -44, -4 -44, -9.5 -37 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -45 C-2 -52, 5 -46, 9.5 -55 L9.5 -51 C5 -42, -2 -48, -9.5 -40.5 Z" fill="url(#ne_hbl_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M-7.5 -56 Q-4.5 -59 -1.5 -56" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -63 C-4 -70, 4 -70, 9.5 -74 L9.5 -69 C4 -65, -4 -65, -9.5 -58 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -66 C-2 -73, 5 -67, 9.5 -76 L9.5 -72 C5 -63, -2 -69, -9.5 -61.5 Z" fill="url(#ne_hbl_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M1.5 -77 Q4.5 -80 7.5 -77" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -84 C-4 -91, 4 -91, 9.5 -95 L9.5 -90 C4 -86, -4 -86, -9.5 -79 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -87 C-2 -94, 5 -88, 9.5 -97 L9.5 -93 C5 -84, -2 -90, -9.5 -82.5 Z" fill="url(#ne_hbl_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M-7.5 -98 Q-4.5 -101 -1.5 -98" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -105 C-4 -112, 4 -112, 9.5 -116 L9.5 -111 C4 -107, -4 -107, -9.5 -100 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -108 C-2 -115, 5 -109, 9.5 -118 L9.5 -114 C5 -105, -2 -111, -9.5 -103.5 Z" fill="url(#ne_hbl_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M1.5 -119 Q4.5 -122 7.5 -119" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -126 C-4 -133, 4 -133, 9.5 -137 L9.5 -132 C4 -128, -4 -128, -9.5 -121 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -129 C-2 -136, 5 -130, 9.5 -139 L9.5 -135 C5 -126, -2 -132, -9.5 -124.5 Z" fill="url(#ne_hbl_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M-7.5 -140 Q-4.5 -143 -1.5 -140" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/>
+      <!-- Sculpted Dragon Head near upper shaft -->
+      <path d="M-7 -128 Q0 -136 8 -129 Q4 -123 -3 -124 Z" fill="url(#ne_hbl_relief)" stroke="#9e8049" stroke-width="0.6"/>
+      <circle cx="3" cy="-129" r="1.1" fill="#7a5b24"/>
+
+      <!-- Symmetrical Carved Cloud-Board Wings (云板) piercing upper column -->
+      <g transform="translate(0 -138)">
+        <!-- Wing shadow -->
+        <path d="M-40 3 C-34 -7, -22 -10, -9 -4 L9 -4 C22 -10, 34 -7, 40 3 C33 10, 21 9, 9 4 L-9 4 C-21 9, -33 10, -40 3 Z"
+              fill="#9e8e73" opacity="0.35"/>
+        <!-- Main marble cloud wing -->
+        <path d="M-41 0 C-37 -10, -24 -12, -16 -6 C-12 -11, -6 -9, 0 -5 C6 -9, 12 -11, 16 -6 C24 -12, 37 -10, 41 0
+                 C36 8, 25 9, 17 4 C12 8, 6 6, 0 4 C-6 6, -12 8, -17 4 C-25 9, -36 8, -41 0 Z"
+              fill="url(#ne_hbl_marble)" stroke="#a8977a" stroke-width="0.9"/>
+        <!-- Inner ruyi cloud scroll carving -->
+        <path d="M-34 0 C-29 -5, -22 -5, -18 -1 C-14 3, -21 5, -24 2 M-14 -2 C-10 -5, -6 -4, -3 -1
+                 M34 0 C29 -5, 22 -5, 18 -1 C14 3, 21 5, 24 2 M14 -2 C10 -5, 6 -4, 3 -1"
+              fill="none" stroke="#b8985c" stroke-width="1.1" stroke-linecap="round"/>
+      </g>
+
+      <!-- Upper Column Collar & Lotus Capital Plate (承露盘) -->
+      <rect x="-11" y="-151" width="22" height="3.5" rx="1" fill="url(#ne_hbl_gold)"/>
+      <path d="M-19 -154 L-15 -151 L15 -151 L19 -154 Z" fill="#c7b89c" stroke="#9e8d70" stroke-width="0.6"/>
+      <ellipse cx="0" cy="-154.5" rx="20" ry="3.2" fill="url(#ne_hbl_marble)" stroke="#a8977a" stroke-width="0.8"/>
+      <ellipse cx="0" cy="-155.5" rx="17" ry="2.2" fill="#fffdf8" opacity="0.8"/>
+
+      <!-- Sculpted Squatting Beast Finial: Wangtianhou (望天吼) -->
+      <g transform="translate(0 -156)">
+        <path d="M-8 0 C-9 -6, -7 -13, -3 -17 C-4 -22, 0 -27, 4 -26 C7 -25, 8 -21, 6 -18
+                 C9 -16, 10 -10, 8 -3 L9 0 Z"
+              fill="url(#ne_hbl_marble)" stroke="#a08f72" stroke-width="0.8"/>
+        <!-- Mane & carved chest details -->
+        <path d="M-2 -18 Q2 -16 5 -19 M-4 -12 Q1 -10 5 -13 M-6 -5 Q0 -4 6 -6"
+              fill="none" stroke="#b89c68" stroke-width="0.9" stroke-linecap="round"/>
+        <circle cx="4.5" cy="-22.5" r="0.9" fill="#856936"/>
+      </g>
+    </g>
+    
+    <g transform="translate(198.0 200.0) scale(0.480)">
+      <!-- Ground shadow -->
+      <ellipse cx="0" cy="1" rx="40" ry="4.5" fill="#000000" opacity="0.14"/>
+      <!-- Octagonal Sumeru Pedestal -->
+      <path d="M-24 -22 L-19 -33 L19 -33 L24 -22 Z" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.8"/>
+      <path d="M-20.0 -22 Q-16.7 -29 -13.4 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M-13.4 -22 Q-10.1 -29 -6.8 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M-6.8 -22 Q-3.5 -29 -0.2 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M-0.2 -22 Q3.1 -29 6.4 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M6.4 -22 Q9.7 -29 13.0 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/><path d="M13.0 -22 Q16.3 -29 19.6 -22 Z" fill="#efe6d5" stroke="#b9aa8e" stroke-width="0.6"/>
+      <rect x="-34" y="-12" width="68" height="12" rx="1.5" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.8"/><rect x="-38" y="-4" width="76" height="4" rx="1" fill="#bfb197"/><rect x="-30" y="-21" width="60" height="9" rx="1" fill="url(#ne_hbr_stone_v)" stroke="#b3a488" stroke-width="0.7"/><rect x="-31.2" y="-26" width="4.4" height="15" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="-29" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><rect x="-17.2" y="-26" width="4.4" height="15" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="-15" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><rect x="12.8" y="-26" width="4.4" height="15" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="15" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><rect x="26.8" y="-26" width="4.4" height="15" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.6"/><circle cx="29" cy="-27.2" r="2.4" fill="#f7f1e3" stroke="#a8997e" stroke-width="0.5"/><line x1="-29" y1="-21" x2="29" y2="-21" stroke="#c7baa2" stroke-width="1.6"/>
+      <!-- Pedestal collar -->
+      <rect x="-15" y="-37" width="30" height="4.5" rx="1.5" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.7"/>
+      <rect x="-12.5" y="-40.5" width="25" height="3.5" rx="1" fill="url(#ne_hbr_gold)" opacity="0.85"/>
+
+      <!-- Main Carved Marble Column -->
+      <path d="M-10.2 -40 L-9.0 -148 L9.0 -148 L10.2 -40 Z" fill="url(#ne_hbr_marble)" stroke="#a8997e" stroke-width="0.8"/>
+      <!-- Subtle flutes & relief dragon -->
+      <path d="M-9.5 -42 C-4 -49, 4 -49, 9.5 -53 L9.5 -48 C4 -44, -4 -44, -9.5 -37 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -45 C-2 -52, 5 -46, 9.5 -55 L9.5 -51 C5 -42, -2 -48, -9.5 -40.5 Z" fill="url(#ne_hbr_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M-7.5 -56 Q-4.5 -59 -1.5 -56" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -63 C-4 -70, 4 -70, 9.5 -74 L9.5 -69 C4 -65, -4 -65, -9.5 -58 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -66 C-2 -73, 5 -67, 9.5 -76 L9.5 -72 C5 -63, -2 -69, -9.5 -61.5 Z" fill="url(#ne_hbr_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M1.5 -77 Q4.5 -80 7.5 -77" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -84 C-4 -91, 4 -91, 9.5 -95 L9.5 -90 C4 -86, -4 -86, -9.5 -79 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -87 C-2 -94, 5 -88, 9.5 -97 L9.5 -93 C5 -84, -2 -90, -9.5 -82.5 Z" fill="url(#ne_hbr_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M-7.5 -98 Q-4.5 -101 -1.5 -98" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -105 C-4 -112, 4 -112, 9.5 -116 L9.5 -111 C4 -107, -4 -107, -9.5 -100 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -108 C-2 -115, 5 -109, 9.5 -118 L9.5 -114 C5 -105, -2 -111, -9.5 -103.5 Z" fill="url(#ne_hbr_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M1.5 -119 Q4.5 -122 7.5 -119" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/><path d="M-9.5 -126 C-4 -133, 4 -133, 9.5 -137 L9.5 -132 C4 -128, -4 -128, -9.5 -121 Z" fill="#c4b292" opacity="0.65"/><path d="M-9.5 -129 C-2 -136, 5 -130, 9.5 -139 L9.5 -135 C5 -126, -2 -132, -9.5 -124.5 Z" fill="url(#ne_hbr_relief)" stroke="#9e875e" stroke-width="0.5"/><path d="M-7.5 -140 Q-4.5 -143 -1.5 -140" fill="none" stroke="#b89f72" stroke-width="0.9" stroke-linecap="round"/>
+      <!-- Sculpted Dragon Head near upper shaft -->
+      <path d="M-7 -128 Q0 -136 8 -129 Q4 -123 -3 -124 Z" fill="url(#ne_hbr_relief)" stroke="#9e8049" stroke-width="0.6"/>
+      <circle cx="3" cy="-129" r="1.1" fill="#7a5b24"/>
+
+      <!-- Symmetrical Carved Cloud-Board Wings (云板) piercing upper column -->
+      <g transform="translate(0 -138)">
+        <!-- Wing shadow -->
+        <path d="M-40 3 C-34 -7, -22 -10, -9 -4 L9 -4 C22 -10, 34 -7, 40 3 C33 10, 21 9, 9 4 L-9 4 C-21 9, -33 10, -40 3 Z"
+              fill="#9e8e73" opacity="0.35"/>
+        <!-- Main marble cloud wing -->
+        <path d="M-41 0 C-37 -10, -24 -12, -16 -6 C-12 -11, -6 -9, 0 -5 C6 -9, 12 -11, 16 -6 C24 -12, 37 -10, 41 0
+                 C36 8, 25 9, 17 4 C12 8, 6 6, 0 4 C-6 6, -12 8, -17 4 C-25 9, -36 8, -41 0 Z"
+              fill="url(#ne_hbr_marble)" stroke="#a8977a" stroke-width="0.9"/>
+        <!-- Inner ruyi cloud scroll carving -->
+        <path d="M-34 0 C-29 -5, -22 -5, -18 -1 C-14 3, -21 5, -24 2 M-14 -2 C-10 -5, -6 -4, -3 -1
+                 M34 0 C29 -5, 22 -5, 18 -1 C14 3, 21 5, 24 2 M14 -2 C10 -5, 6 -4, 3 -1"
+              fill="none" stroke="#b8985c" stroke-width="1.1" stroke-linecap="round"/>
+      </g>
+
+      <!-- Upper Column Collar & Lotus Capital Plate (承露盘) -->
+      <rect x="-11" y="-151" width="22" height="3.5" rx="1" fill="url(#ne_hbr_gold)"/>
+      <path d="M-19 -154 L-15 -151 L15 -151 L19 -154 Z" fill="#c7b89c" stroke="#9e8d70" stroke-width="0.6"/>
+      <ellipse cx="0" cy="-154.5" rx="20" ry="3.2" fill="url(#ne_hbr_marble)" stroke="#a8977a" stroke-width="0.8"/>
+      <ellipse cx="0" cy="-155.5" rx="17" ry="2.2" fill="#fffdf8" opacity="0.8"/>
+
+      <!-- Sculpted Squatting Beast Finial: Wangtianhou (望天吼) -->
+      <g transform="translate(0 -156)">
+        <path d="M-8 0 C-9 -6, -7 -13, -3 -17 C-4 -22, 0 -27, 4 -26 C7 -25, 8 -21, 6 -18
+                 C9 -16, 10 -10, 8 -3 L9 0 Z"
+              fill="url(#ne_hbr_marble)" stroke="#a08f72" stroke-width="0.8"/>
+        <!-- Mane & carved chest details -->
+        <path d="M-2 -18 Q2 -16 5 -19 M-4 -12 Q1 -10 5 -13 M-6 -5 Q0 -4 6 -6"
+              fill="none" stroke="#b89c68" stroke-width="0.9" stroke-linecap="round"/>
+        <circle cx="4.5" cy="-22.5" r="0.9" fill="#856936"/>
+      </g>
+    </g>
+    </svg>

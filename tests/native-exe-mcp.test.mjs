@@ -96,7 +96,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
 
     const info = await (await fetch(`http://127.0.0.1:${port}/api/mcp-info`)).json()
     assert.equal(info.ok, true)
-    assert.equal(info.appVersion, '1.3.0')
+    assert.equal(info.appVersion, '1.4.0')
     assert.ok(info.stdioConfigJson.includes('--mcp'))
     assert.ok(Array.isArray(info.agents) && info.agents.length >= 10)
 
@@ -117,7 +117,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
         }),
       })
     ).json()
-    assert.equal(initResp.result.serverInfo.version, '1.3.0')
+    assert.equal(initResp.result.serverInfo.version, '1.4.0')
 
     const mcpResp = await (
       await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -201,6 +201,13 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
     assert.equal(reloadedPrefs.skin, 'midnight')
     assert.equal(reloadedPrefs.closeAction, 'tray')
     assert.equal(reloadedPrefs.syncServerUrl, 'https://sync.example.com')
+
+    // Verify Finder bridge returns CORS header + granted=true + Windows drive shortcuts
+    const fsRes = await fetch(`http://127.0.0.1:${port}/api/bridge/listLocalDir?rel=&mode=image`)
+    assert.equal(fsRes.headers.get('access-control-allow-origin'), '*')
+    const fsJson = await fsRes.json()
+    assert.equal(fsJson.granted, true)
+    assert.ok(Array.isArray(fsJson.shortcuts) && fsJson.shortcuts.some((s) => /^[A-Z]:$/.test(s.path)))
 
     const infoAfter = await (await fetch(`http://127.0.0.1:${port}/api/mcp-info`)).json()
     assert.ok(

@@ -44,14 +44,71 @@ pub fn get_data_dir() -> PathBuf {
     PathBuf::from("data")
 }
 
+pub fn get_articles_dir() -> PathBuf {
+    let root = get_data_dir();
+    if env::var("YEJIAN_DATA_DIR")
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false)
+    {
+        return root.join("articles");
+    }
+    let custom = crate::prefs::read_prefs().articles_dir;
+    let trimmed = custom.trim();
+    if !trimmed.is_empty() {
+        PathBuf::from(trimmed)
+    } else {
+        root.join("articles")
+    }
+}
+
 pub fn ensure_dirs() -> (PathBuf, PathBuf, PathBuf, PathBuf) {
     let root = get_data_dir();
-    let articles = root.join("articles");
+    let articles = get_articles_dir();
     let art = root.join("art");
     let _ = fs::create_dir_all(&articles);
     let _ = fs::create_dir_all(&art);
     let state_path = root.join("state.json");
     (root, articles, art, state_path)
+}
+
+pub fn migrate_articles_dir(new_dir_raw: &str, migrate_existing: bool) -> Result<(String, usize), String> {
+    let old_dir = get_articles_dir();
+    let trimmed = new_dir_raw.trim();
+    let target = if trimmed.is_empty() {
+        get_data_dir().join("articles")
+    } else {
+        PathBuf::from(trimmed)
+    };
+    fs::create_dir_all(&target).map_err(|e| format!("无法创建目标文章库目录: {e}"))?;
+
+    let mut copied = 0usize;
+    if migrate_existing && old_dir != target && old_dir.is_dir() {
+        if let Ok(rd) = fs::read_dir(&old_dir) {
+            for ent in rd.flatten() {
+                let p = ent.path();
+                if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                if let Some(fname) = p.file_name() {
+                    let dest = target.join(fname);
+                    if !dest.exists() {
+                        if fs::copy(&p, &dest).is_ok() {
+                            copied += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut p = crate::prefs::read_prefs();
+    p.articles_dir = if trimmed.is_empty() {
+        String::new()
+    } else {
+        target.to_string_lossy().to_string()
+    };
+    crate::prefs::write_prefs(&p)?;
+    Ok((target.to_string_lossy().to_string(), copied))
 }
 
 fn atomic_write(path: &Path, text: &str) -> Result<(), String> {

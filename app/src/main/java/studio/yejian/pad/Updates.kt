@@ -16,9 +16,15 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
+import org.json.JSONArray
 import org.json.JSONObject
 
-private const val HOST = "https://editer.660304.xyz/releases/"
+private val PACK_HOSTS = listOf(
+    "https://raw.githubusercontent.com/pengyuyan29/yejian/main/packs/",
+    "https://cdn.jsdelivr.net/gh/pengyuyan29/yejian@main/packs/",
+)
+private const val GITHUB_RELEASES_API =
+    "https://api.github.com/repos/pengyuyan29/yejian/releases?per_page=15"
 private const val APK = "yejian-update.apk"
 private val packageUri = Uri.parse("content://studio.yejian.pad.update/app.apk")
 
@@ -63,46 +69,68 @@ class Updates(private val activity: Activity, private val editor: WebView) {
         editor.evaluateJavascript("window.notify && notify(" + JSONObject.quote(s) + ")", null)
     }
 
-    private fun get(path: String, limit: Int, hash: String? = null, onProgress: ((Int) -> Unit)? = null): ByteArray {
-        val connection = URL(HOST + path).openConnection() as HttpsURLConnection
-        try {
-            connection.connectTimeout = 8500
-            connection.readTimeout = 24000
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            require(connection.responseCode == 200)
-            val total = connection.contentLengthLong
-            var lastPct = -1
-            val data = connection.inputStream.use { input ->
-                val buf = ByteArray(32768)
-                val out = java.io.ByteArrayOutputStream()
-                while (true) {
-                    val size = input.read(buf)
-                    if (size < 0) break
-                    require(out.size() + size <= limit)
-                    out.write(buf,0,size)
-                    if (onProgress != null && total > 0L) {
-                        val pct = ((out.size().toLong() * 95L) / total).toInt().coerceIn(5, 95)
-                        if (pct >= lastPct + 3) {
-                            lastPct = pct
-                            onProgress(pct)
+    private fun fetchHttps(
+        urlStr: String,
+        limit: Int,
+        hash: String? = null,
+        followRedirects: Boolean = true,
+        onProgress: ((Int) -> Unit)? = null,
+    ): ByteArray {
+        var currentUrl = urlStr
+        var hops = 0
+        while (true) {
+            require(currentUrl.startsWith("https://", ignoreCase = true))
+            val connection = URL(currentUrl).openConnection() as HttpsURLConnection
+            try {
+                connection.connectTimeout = 9000
+                connection.readTimeout = 30000
+                connection.instanceFollowRedirects = false
+                connection.useCaches = false
+                connection.setRequestProperty("User-Agent", "yejian-android/" + (current.versionName ?: "0.9.6"))
+                connection.setRequestProperty("Accept", "application/vnd.github+json, */*")
+                val code = connection.responseCode
+                if (followRedirects && code in listOf(301, 302, 303, 307, 308) && hops < 5) {
+                    val loc = connection.getHeaderField("Location") ?: error("missing redirect")
+                    currentUrl = if (loc.startsWith("https://", ignoreCase = true)) loc else URL(URL(currentUrl), loc).toString()
+                    hops++
+                    continue
+                }
+                require(code == 200)
+                val total = connection.contentLengthLong
+                var lastPct = -1
+                val data = connection.inputStream.use { input ->
+                    val buf = ByteArray(32768)
+                    val out = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val size = input.read(buf)
+                        if (size < 0) break
+                        require(out.size() + size <= limit)
+                        out.write(buf, 0, size)
+                        if (onProgress != null && total > 0L) {
+                            val pct = ((out.size().toLong() * 95L) / total).toInt().coerceIn(5, 95)
+                            if (pct >= lastPct + 3) {
+                                lastPct = pct
+                                onProgress(pct)
+                            }
                         }
                     }
+                    out.toByteArray()
                 }
-                out.toByteArray()
+                if (!hash.isNullOrBlank()) {
+                    val actual = sha256Hex(data)
+                    require(actual == hash.lowercase())
+                }
+                return data
+            } finally {
+                connection.disconnect()
             }
-            if (hash != null) {
-                val actual = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
-                require(actual == hash)
-            }
-            return data
-        } finally { connection.disconnect() }
+        }
     }
 
     private fun sha256Hex(data: ByteArray) =
         MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
 
-    private fun syncArtAssets(pack: JSONObject) {
+    private fun syncArtAssets(baseHost: String, pack: JSONObject) {
         val list = pack.optJSONArray("assets") ?: return
         val artDir = File(activity.filesDir, "art")
         if (!artDir.exists()) artDir.mkdirs()
@@ -115,7 +143,7 @@ class Updates(private val activity: Activity, private val editor: WebView) {
             require(validName.matches(name) && validHash.matches(expected))
             val dest = File(artDir, name)
             if (dest.isFile && sha256Hex(dest.readBytes()) == expected) continue
-            val bytes = get("art/" + name, 524288, expected)
+            val bytes = fetchHttps(baseHost + "art/" + name, 524288, expected)
             val tmp = File(artDir, name + ".tmp")
             tmp.writeBytes(bytes)
             if (!tmp.renameTo(dest)) {
@@ -125,40 +153,137 @@ class Updates(private val activity: Activity, private val editor: WebView) {
         }
     }
 
+    private fun loadBundledOfflinePack(local: Int, manual: Boolean): Boolean {
+        return try {
+            val metaText = activity.assets.open("packs/resources.json").bufferedReader().use { it.readText() }
+            val meta = JSONObject(metaText)
+            val version = meta.getInt("version")
+            if (version <= local) return false
+            val raw = activity.assets.open("packs/library.json").bufferedReader().use { it.readText() }
+            ui { editor.evaluateJavascript("loadPack(" + JSONObject.quote(raw) + "," + manual + ")", null) }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun library(local: Int, manual: Boolean) {
         executor.execute {
-            try {
-                val meta = JSONObject(String(get("resources.json",4096)))
-                val version = meta.getInt("version")
-                if (version <= local) {
-                    if (manual) note("模板和组件已是最新版本")
+            // Try GitHub repository packs/ first (with jsDelivr mirror fallback)
+            for (baseHost in PACK_HOSTS) {
+                try {
+                    val meta = JSONObject(String(fetchHttps(baseHost + "resources.json", 4096)))
+                    val version = meta.getInt("version")
+                    if (version <= local) {
+                        if (manual) note("模板和组件已是 GitHub 最新版本")
+                        return@execute
+                    }
+                    val raw = String(fetchHttps(baseHost + "library-" + version + ".json", 2000000, meta.getString("sha256")))
+                    val pack = JSONObject(raw)
+                    require(pack.getInt("version") == version)
+                    syncArtAssets(baseHost, pack)
+                    ui { editor.evaluateJavascript("loadPack(" + JSONObject.quote(raw) + "," + manual + ")", null) }
                     return@execute
+                } catch (_: Exception) {
+                    // try next host
                 }
-                val raw = String(get("library-" + version + ".json", 2000000, meta.getString("sha256")))
-                val pack = JSONObject(raw)
-                require(pack.getInt("version") == version)
-                syncArtAssets(pack)
-                ui { editor.evaluateJavascript("loadPack(" + JSONObject.quote(raw) + "," + manual + ")",null) }
-            } catch (_: Exception) {
-                if (manual) note("暂时无法更新，已保留本地模板和组件")
+            }
+            // Offline fallback: always ensure bundled full pack is loaded
+            if (!loadBundledOfflinePack(local, manual) && manual) {
+                note("已使用内置全量模板与组件")
             }
         }
     }
 
+    private fun parseSemver(raw: String): Triple<Int, Int, Int> {
+        val clean = raw.trim().removePrefix("v").removePrefix("V").substringBefore('-')
+        val parts = clean.split('.')
+        return Triple(
+            parts.getOrNull(0)?.toIntOrNull() ?: 0,
+            parts.getOrNull(1)?.toIntOrNull() ?: 0,
+            parts.getOrNull(2)?.toIntOrNull() ?: 0,
+        )
+    }
+
+    private fun isNewerSemver(remote: String, local: String): Boolean {
+        val (a1, a2, a3) = parseSemver(remote)
+        val (b1, b2, b3) = parseSemver(local)
+        if (a1 != b1) return a1 > b1
+        if (a2 != b2) return a2 > b2
+        return a3 > b3
+    }
+
     fun check(manual: Boolean) {
-        if (manual) note("正在检查新版…")
+        if (manual) note("正在从 GitHub 检查新版…")
         executor.execute {
             try {
-                val meta = JSONObject(String(get("android.json",8192)))
-                if (meta.getInt("code") <= current.versionCode) {
+                val releases = JSONArray(String(fetchHttps(GITHUB_RELEASES_API, 512_000)))
+                var bestMeta: JSONObject? = null
+                var bestVer = current.versionName.orEmpty()
+                for (i in 0 until releases.length()) {
+                    val rel = releases.getJSONObject(i)
+                    if (rel.optBoolean("draft", false)) continue
+                    val assets = rel.optJSONArray("assets") ?: continue
+                    var apkUrl = ""
+                    var apkName = ""
+                    var androidJsonUrl = ""
+                    var sumsUrl = ""
+                    for (j in 0 until assets.length()) {
+                        val a = assets.getJSONObject(j)
+                        val name = a.optString("name")
+                        val url = a.optString("browser_download_url")
+                        when {
+                            name.endsWith(".apk", ignoreCase = true) -> { apkUrl = url; apkName = name }
+                            name.equals("android.json", ignoreCase = true) -> androidJsonUrl = url
+                            name.equals("SHA256SUMS.txt", ignoreCase = true) -> sumsUrl = url
+                        }
+                    }
+                    if (apkUrl.isBlank()) continue
+                    val tag = rel.optString("tag_name").removePrefix("v").removePrefix("V")
+                    var remoteCode = 0
+                    var sha256 = ""
+                    var notes = rel.optString("body").trim()
+                    if (androidJsonUrl.isNotBlank()) {
+                        runCatching {
+                            val aj = JSONObject(String(fetchHttps(androidJsonUrl, 8192)))
+                            remoteCode = aj.optInt("code", 0)
+                            sha256 = aj.optString("sha256", "")
+                            if (notes.isBlank()) notes = aj.optString("notes", "")
+                        }
+                    }
+                    if (sha256.isBlank() && sumsUrl.isNotBlank()) {
+                        runCatching {
+                            val txt = String(fetchHttps(sumsUrl, 16384))
+                            for (line in txt.lines()) {
+                                val parts = line.trim().split(Regex("\\s+"))
+                                if (parts.size >= 2 && parts[1].trimStart('*').equals(apkName, ignoreCase = true) && parts[0].length == 64) {
+                                    sha256 = parts[0].lowercase()
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    val newer = if (remoteCode > 0) remoteCode > current.versionCode else isNewerSemver(tag, bestVer)
+                    if (newer && (bestMeta == null || isNewerSemver(tag, bestVer))) {
+                        bestVer = tag
+                        bestMeta = JSONObject()
+                            .put("version", tag)
+                            .put("code", remoteCode)
+                            .put("sha256", sha256)
+                            .put("downloadUrl", apkUrl)
+                            .put("notes", notes)
+                    }
+                }
+                val found = bestMeta
+                if (found == null) {
                     if (manual) note("已是最新版本 v" + current.versionName)
                     return@execute
                 }
-                pendingUpdate = meta
+                pendingUpdate = found
                 val info = JSONObject()
-                    .put("version", meta.optString("version"))
+                    .put("version", found.optString("version"))
                     .put("current", current.versionName.orEmpty())
-                    .put("notes", meta.optString("notes"))
+                    .put("notes", found.optString("notes"))
                 val encoded = JSONObject.quote(info.toString())
                 ui {
                     editor.evaluateJavascript("window.showUpdateDialog && showUpdateDialog($encoded)", null)
@@ -185,38 +310,50 @@ class Updates(private val activity: Activity, private val editor: WebView) {
         if (!pm.canRequestPackageInstalls()) {
             afterPermission = meta
             try {
-                activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + activity.packageName)))
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.packageName),
+                    )
+                )
             } catch (_: Exception) {
                 afterPermission = null
                 progress(-1, "请在系统设置中允许页间安装应用", true)
             }
             return
         }
-        if (!installing.compareAndSet(false,true)) return
-        progress(5, "正在下载安装包…")
+        if (!installing.compareAndSet(false, true)) return
+        progress(5, "正在从 GitHub 下载安装包…")
         executor.execute {
             try {
-                val code = meta.getInt("code")
-                val file = File(activity.cacheDir,APK)
-                file.writeBytes(get("yejian-" + code + ".apk", 24000000, meta.getString("sha256")) { pct ->
-                    progress(pct, "正在下载安装包…")
+                val url = meta.getString("downloadUrl")
+                val expectedSha = meta.optString("sha256", "").takeIf { it.length == 64 }
+                val file = File(activity.cacheDir, APK)
+                file.writeBytes(fetchHttps(url, 32_000_000, expectedSha) { pct ->
+                    progress(pct, "正在从 GitHub 下载安装包…")
                 })
                 progress(98, "正在校验安装包签名…")
                 val candidate = requireNotNull(pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNATURES))
-                require(candidate.packageName == current.packageName && candidate.versionCode == code && code > current.versionCode)
+                require(candidate.packageName == current.packageName && candidate.versionCode > current.versionCode)
                 require(current.signatures?.isNotEmpty() == true && current.signatures.contentEquals(candidate.signatures))
                 progress(100, "校验通过，正在打开系统安装器…")
                 ui {
                     try {
-                        editor.evaluateJavascript("flushDraft()",null)
-                        activity.startActivity(Intent(Intent.ACTION_VIEW)
-                            .setDataAndType(packageUri,"application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                    } catch (_: Exception) { progress(-1, "无法打开系统安装器，请检查设备权限", true) }
+                        editor.evaluateJavascript("flushDraft()", null)
+                        activity.startActivity(
+                            Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(packageUri, "application/vnd.android.package-archive")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        )
+                    } catch (_: Exception) {
+                        progress(-1, "无法打开系统安装器，请检查设备权限", true)
+                    }
                 }
-            } catch (_: Exception) { progress(-1, "下载或签名校验失败，未安装更新", true) }
-            finally { installing.set(false) }
+            } catch (_: Exception) {
+                progress(-1, "下载或签名校验失败，未安装更新", true)
+            } finally {
+                installing.set(false)
+            }
         }
     }
 
@@ -225,5 +362,6 @@ class Updates(private val activity: Activity, private val editor: WebView) {
         afterPermission = null
         if (pm.canRequestPackageInstalls()) download(meta) else progress(-1, "未授权安装，已保留当前版本", true)
     }
+
     fun close() { executor.shutdownNow() }
 }

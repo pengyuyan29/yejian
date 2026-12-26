@@ -7,9 +7,10 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.3.0'
+  let appVersion = '1.4.0'
   let pendingUpdate = null
   let lastMcpInfo = null
+  let articlesDirInfo = { articlesDir: '', defaultDir: '', isCustom: false }
   let customPartsCache = []
   let agentGuideCache = null
   let desktopSyncMuted = false
@@ -27,6 +28,7 @@
     customBgDim: 14,
     darkSoftPaper: false,
     syncServerUrl: '',
+    articlesDir: '',
   }
   let prefs = { ...DEFAULT_PREFS }
 
@@ -51,6 +53,7 @@
     tauriCore.invoke('cmd_bridge_port').then((p) => { if (p) bridgePort = p }).catch(() => {})
     tauriCore.invoke('cmd_paired').then((v) => { pairedCache = Boolean(v) }).catch(() => {})
     tauriCore.invoke('cmd_app_version').then((v) => { if (v) appVersion = v }).catch(() => {})
+    tauriCore.invoke('cmd_get_articles_dir').then((v) => { if (v) articlesDirInfo = v }).catch(() => {})
   }
 
   const syncGetText = (pathWithQuery) => {
@@ -213,63 +216,10 @@
     '}'
 
   function openWechatSyncGuideDialog() {
-    showDialog(
-      '公众号一键导入配置指引',
-      '<div class="mcpHero" style="margin-bottom:12px">' +
-        '<div class="mcpBadgeIcon">WX</div>' +
-        '<div class="mcpHeroMeta"><strong>自建公众号草稿箱同步服务（3 分钟部署）</strong>' +
-        '<small>页间完全离线运行，不连接任何第三方或作者私有服务器。如需一键推送草稿到微信公众号后台，请使用你自己的 Linux 服务器部署开源同步服务。</small>' +
-        '</div></div>' +
-        '<div class="mcpCard" style="margin-bottom:10px">' +
-        '<div class="mcpCardHead"><b>五步完成配置</b></div>' +
-        '<ol class="syncGuideSteps">' +
-        '<li><b>配置公众号后台：</b>登录微信公众平台 → <code>设置与开发 → 开发接口管理 → 基本配置</code>，记下 <code>AppID</code> 与 <code>AppSecret</code>，并将你的服务器公网出口 IP 加入 <b>IP 白名单</b>。</li>' +
-        '<li><b>准备域名与环境：</b>将域名（如 <code>sync.example.com</code>）A 记录指向你的 Linux 服务器，放行 80/443 端口，确保已安装 Node.js 20+、Nginx 与 Certbot。</li>' +
-        '<li><b>一键部署服务端：</b>在服务器执行下方命令（零 npm 依赖，自动注册 systemd 与申请 HTTPS 证书）。</li>' +
-        '<li><b>生成连接码：</b>运行 <code>sudo /opt/yejian/configure.sh</code> 录入 AppID / AppSecret（仅存服务器 <code>/etc/yejian/sync.env</code>），终端会输出一串客户端连接码。</li>' +
-        '<li><b>填入页间客户端：</b>返回「公众号连接」填写你的 <code>https://域名</code> 和连接码，点「测试连接并保存」即可一键同步草稿。</li>' +
-        '</ol></div>' +
-        '<div class="mcpCard" style="margin-bottom:10px">' +
-        '<div class="mcpCardHead"><b>Linux 一键部署命令（将 sync.example.com 换成你的域名）</b>' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyDeployCmd">复制命令</button></div>' +
-        '<pre class="mcpCode">' + esc(DEPLOY_BASH_SNIPPET) + '</pre></div>' +
-        '<div class="mcpCard" style="margin-bottom:10px">' +
-        '<div class="mcpCardHead"><b>已有 Nginx 反代参考配置</b>' +
-        '<button type="button" class="mcpMiniBtn" data-do="copyNginxSnippet">复制片段</button></div>' +
-        '<pre class="mcpCode">' + esc(NGINX_PROXY_SNIPPET) + '</pre>' +
-        '<small style="display:block;margin-top:6px">常见报错：<code>401</code> 连接码不匹配 · <code>40164</code> 服务器出口 IP 未加白名单 · <code>48001</code> 缺少草稿接口权限。</small></div>' +
-        '<div class="dialogActions">' +
-        '<button type="button" class="mcpMiniBtn" data-do="backToSyncConnect">返回连接配置</button>' +
-        btn('close', '', '完成', 'primary') +
-        '</div>',
-      'mcpSheet',
-    )
-  }
-
-  window.connectionDialog = function desktopConnectionDialog(message = '') {
-    const paired = Yejian.paired()
-    const savedHost = prefs.syncServerUrl || ''
-    showDialog(
-      '公众号一键导入连接',
-      '<div class="hint" style="margin-bottom:10px">' +
-        '页间已切断私有服务器依赖。填写你自己部署的同步服务器地址与连接码即可一键创建微信草稿（仅存草稿箱，不会自动发布）。' +
-        '</div>' +
-        '<label>自建同步服务器地址（HTTPS）<input id="syncServerInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://sync.example.com" value="' +
-        esc(savedHost) +
-        '"></label>' +
-        '<label>客户端连接码<input id="pairKey" type="password" autocomplete="off" maxlength="128" spellcheck="false" placeholder="' +
-        (paired ? '留空沿用已保存的连接码' : '输入服务器 configure.sh 生成的连接码') +
-        '"></label>' +
-        '<div id="draftStatus" role="status">' +
-        esc(message) +
-        '</div>' +
-        btn('checkDraftDesktop', 'check', '测试连接并保存', 'primary wide') +
-        (paired
-          ? btn('sync', 'send', '返回草稿设置', 'wide') + btn('unpair', '', '清除本机连接码', 'danger wide')
-          : '') +
-        btn('openWechatSyncGuide', 'book', '公众号一键导入部署与配置指引…', 'wide'),
-      'draft',
-    )
+    if (typeof window.openHelpDialog === 'function') {
+      window.openHelpDialog('sync')
+      return
+    }
   }
 
   // ---- Custom Component / Decoration Renderer (Patch global render()) ----
@@ -492,6 +442,13 @@
         } catch {
           return false
         }
+      },
+      getSyncServer: () => prefs.syncServerUrl || '',
+      setSyncServer: (url) => {
+        const clean = String(url || '').trim().replace(/\/+$/, '')
+        prefs.syncServerUrl = clean
+        savePrefsToBackend({ syncServerUrl: clean })
+        return true
       },
       draft: (action, input) => {
         if (isTauri) {
@@ -774,13 +731,15 @@
         ? lastMcpInfo.connectedAgents[0]
         : '未接入'
       const skinLabel = SKINS.find((s) => s.id === prefs.skin)?.name || '海雾琉璃'
-      // Hide duplicate legacy appearance/update rows and replace with unified desktop menu items
+      // Hide duplicate legacy appearance/update/help rows and replace with unified menu items
       bodyEl.querySelector('[data-do="appearance"]')?.remove()
+      bodyEl.querySelector('[data-do="helpDoc"]')?.remove()
       bodyEl.querySelector('[data-do="update"]')?.remove()
       const topHtml =
         macMenuItem('openPreferences', 'style', '首选项…', skinLabel) +
         macMenuItem('mcpCenter', 'device', 'MCP 服务…', connectedText) +
-        macMenuItem('openAgentGuide', 'book', 'Agent 使用说明…', 'MCP / 自制规范') +
+        macMenuItem('helpDoc', 'book', '帮助文档…', '使用与部署') +
+        macMenuItem('openAgentGuide', 'docFile', 'Agent 使用说明…', 'MCP / 自制规范') +
         macMenuItem('update', 'update', '检查更新…', 'v' + appVersion) +
         '<div class="menuSep"></div>'
       bodyEl.insertAdjacentHTML('afterbegin', topHtml)
@@ -870,6 +829,41 @@
         savePrefsToBackend({ syncServerUrl: urlVal }).then(() => {
           if (typeof connectDraft === 'function') connectDraft('check')
         })
+      } else if (action === 'prefPickArticlesDir') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        if (!isTauri) return notify('请手动输入文件夹路径')
+        const cur = ($('prefArticlesDirInput')?.value || '').trim() || articlesDirInfo.articlesDir
+        tauriCore.invoke('cmd_pick_folder', { initial: cur }).then((res) => {
+          if (res?.ok && res.path) {
+            const inp = $('prefArticlesDirInput')
+            if (inp) inp.value = res.path
+          }
+        }).catch(() => notify('无法打开文件夹选择器'))
+      } else if (action === 'prefSaveArticlesDir') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const raw = ($('prefArticlesDirInput')?.value || '').trim()
+        if (!raw) return notify('请输入或选择一个文件夹路径')
+        if (isTauri) {
+          tauriCore.invoke('cmd_set_articles_dir', { dir: raw, migrate: true }).then((res) => {
+            if (res?.prefs) applyPreferencesToDOM(res.prefs)
+            articlesDirInfo = { ...articlesDirInfo, articlesDir: res.articlesDir, isCustom: true }
+            notify('文章库已切换至 ' + res.articlesDir + (res.migrated ? '（已迁移 ' + res.migrated + ' 篇文章）' : ''))
+            openPreferencesDialog()
+          }).catch((err) => notify(typeof err === 'string' ? err : err?.message || '切换目录失败'))
+        }
+      } else if (action === 'prefResetArticlesDir') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        if (isTauri) {
+          tauriCore.invoke('cmd_set_articles_dir', { dir: '', migrate: true }).then((res) => {
+            if (res?.prefs) applyPreferencesToDOM(res.prefs)
+            articlesDirInfo = { ...articlesDirInfo, articlesDir: res.articlesDir, isCustom: false }
+            notify('已恢复默认文章库目录：' + res.articlesDir)
+            openPreferencesDialog()
+          }).catch((err) => notify(typeof err === 'string' ? err : err?.message || '恢复默认失败'))
+        }
       } else if (action === 'savePrefSyncUrl') {
         e.stopImmediatePropagation()
         e.preventDefault()
@@ -1209,6 +1203,22 @@
         '<button type="button" class="prefSegBtn ' + (prefs.closeAction === 'tray' ? 'is-active' : '') + '" data-do="prefClose:tray">关闭窗口时收进系统托盘</button>' +
         '<button type="button" class="prefSegBtn ' + (prefs.closeAction !== 'tray' ? 'is-active' : '') + '" data-do="prefClose:exit">关闭窗口时直接退出</button>' +
         '</div></div>' +
+        '<div class="prefSection">' +
+        '<div class="prefSectionHead"><b>文章库存放位置</b>' +
+        '<div style="display:flex;gap:6px">' +
+        (isTauri ? '<button type="button" class="mcpMiniBtn" data-do="prefPickArticlesDir">选择文件夹…</button>' : '') +
+        (prefs.articlesDir ? '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="prefResetArticlesDir">恢复默认</button>' : '') +
+        '</div></div>' +
+        '<div class="prefInlineRow">' +
+        '<input id="prefArticlesDirInput" class="cpInput" type="text" autocomplete="off" spellcheck="false" placeholder="' +
+        esc(articlesDirInfo.defaultDir || '默认：程序同级 data/articles') +
+        '" value="' +
+        esc(prefs.articlesDir || articlesDirInfo.articlesDir || '') +
+        '">' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="prefSaveArticlesDir">应用并迁移</button>' +
+        '</div>' +
+        '<small style="display:block;margin-top:6px">切换目录时会自动把现有文章复制到新文件夹，避免丢失稿件。</small>' +
+        '</div>' +
         '<div class="prefSection">' +
         '<div class="prefSectionHead"><b>公众号一键导入 · 自建同步服务器</b>' +
         '<div style="display:flex;gap:6px">' +
