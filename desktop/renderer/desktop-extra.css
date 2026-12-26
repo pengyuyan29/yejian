@@ -161,6 +161,58 @@ html[data-mode='dark'] .helpContent {
   color: #e9eff7 !important;
   box-shadow: none !important;
 }
+html[data-mode='dark'] .settingsSidebar {
+  background: rgba(14, 17, 25, 0.72);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+html[data-mode='dark'] .settingsNavBtn {
+  color: #dce5f2;
+}
+html[data-mode='dark'] .settingsNavBtn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-mode='dark'] .settingsNavBtn.is-active {
+  background: rgba(107, 165, 255, 0.2) !important;
+  color: #a9ccff !important;
+}
+html[data-mode='dark'] .settingsNavBtn.is-active svg {
+  color: #a9ccff;
+}
+html[data-mode='dark'] .settingsNavBadge {
+  background: rgba(107, 165, 255, 0.22);
+  color: #cfe0ff;
+}
+html[data-mode='dark'] .settingsPaneHead {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html[data-mode='dark'] .settingsPaneHead strong {
+  color: #f1f5fb;
+}
+html[data-mode='dark'] .swapCard {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-mode='dark'] .swapCardFoot {
+  background: rgba(18, 22, 30, 0.92);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+html[data-mode='dark'] .swapCardName {
+  color: #e9eff7;
+}
+html[data-mode='dark'] .swapCardTag {
+  background: rgba(107, 165, 255, 0.18);
+  color: #b7d4ff;
+}
+html[data-mode='dark'] #ctxLayer .popoverMenu {
+  background: rgba(22, 26, 35, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #edf2f8 !important;
+}
+html[data-mode='dark'] .ctxHeader {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+}
 html[data-mode='dark'] .helpTabBtn {
   background: rgba(255, 255, 255, 0.08);
   color: #dbe4f2;
@@ -468,9 +520,68 @@ html[data-mode='dark'] .syncGuideSteps code {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
+  min-width: 0;
 }
 .prefSectionHead b {
   font-size: 13.5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.prefSectionHead small {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prefHeadBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.prefFieldStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.prefSingleHint {
+  display: block;
+  margin-top: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prefSyncStatus {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--blue);
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prefSyncStatus:empty {
+  display: none;
+}
+.prefSyncStatus.danger {
+  color: #c93b47;
+}
+.prefToggleText {
+  flex: 1;
+  min-width: 0;
+}
+.prefToggleText b,
+.prefToggleText small,
+.prefToggleRow > div > b,
+.prefToggleRow > div > small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prefToggleRow > div {
+  flex: 1;
+  min-width: 0;
 }
 .prefSegRow {
   display: grid;
@@ -525,14 +636,21 @@ html[data-mode='dark'] .syncGuideSteps code {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
 }
 .prefSkinMeta b {
   font-size: 12.5px;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .prefSkinMeta small {
   font-size: 11px;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .prefChipRow {
   display: flex;
@@ -662,21 +780,34 @@ html[data-mode='dark'] .syncGuideSteps code {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
-.cpCardTop > div:first-child {
+.cpCardTop > div:first-child,
+.cpCardTitleRow {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.cpCardTitleRow strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cpCardBtns {
   display: flex;
   gap: 6px;
+  flex-shrink: 0;
 }
 .cpDesc {
   display: block;
   margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cpPreviewBox {
   margin-top: 8px;
@@ -751,14 +882,23 @@ html[data-mode='dark'] .syncGuideSteps code {
 .mcpHeroMeta strong {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
   font-size: 15px;
+  min-width: 0;
+}
+.mcpHeroTitleText {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mcpHeroMeta small {
   display: block;
   margin-top: 3px;
   line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mcpPill {
   display: inline-flex;
@@ -770,6 +910,8 @@ html[data-mode='dark'] .syncGuideSteps code {
   border-radius: 99px;
   background: rgba(35, 165, 90, 0.14);
   color: #167940;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .mcpVerTag {
   font-size: 11px;
@@ -778,17 +920,26 @@ html[data-mode='dark'] .syncGuideSteps code {
   border-radius: 99px;
   background: rgba(45, 91, 148, 0.1);
   color: #2d5b94;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .mcpConnBar {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
+  padding: 9px 13px;
   border-radius: 14px;
   background: rgba(35, 165, 90, 0.08);
   border: 1px solid rgba(35, 165, 90, 0.2);
   margin-bottom: 12px;
+  min-width: 0;
+}
+.mcpConnBar small {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mcpConnBar.is-empty {
   background: rgba(255, 255, 255, 0.6);
@@ -799,8 +950,15 @@ html[data-mode='dark'] .syncGuideSteps code {
   font-weight: 700;
   color: #1c2c40;
   flex-shrink: 0;
+  white-space: nowrap;
 }
-.mcpConnChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mcpConnChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
 .mcpConnChip {
   display: inline-flex;
   align-items: center;
@@ -812,15 +970,39 @@ html[data-mode='dark'] .syncGuideSteps code {
   font-size: 12px;
   font-weight: 600;
   color: #145c32;
+  max-width: 100%;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-.mcpConnChip em {
+.mcpChipName {
+  min-width: 0;
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mcpConnChip em,
+.mcpChipBadge {
+  display: inline-flex;
+  align-items: center;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
   font-style: normal;
   font-size: 10.5px;
-  font-weight: 500;
-  padding: 1px 6px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 2px 7px;
   border-radius: 99px;
-  background: rgba(35, 165, 90, 0.12);
+  background: rgba(35, 165, 90, 0.14);
   color: #167940;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+html[data-mode='dark'] .mcpConnChip em,
+html[data-mode='dark'] .mcpChipBadge {
+  background: rgba(35, 165, 90, 0.24);
+  color: #9ff0c2;
 }
 .mcpAgentList { display: flex; flex-direction: column; gap: 8px; }
 .mcpAgentRow {
@@ -832,19 +1014,35 @@ html[data-mode='dark'] .syncGuideSteps code {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid rgba(28, 32, 40, 0.08);
+  min-width: 0;
 }
 .mcpAgentRow.is-connected {
   background: rgba(35, 165, 90, 0.05);
   border-color: rgba(35, 165, 90, 0.22);
 }
 .mcpAgentInfo { flex: 1; min-width: 0; }
-.mcpAgentTitle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.mcpAgentTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+}
+.mcpAgentTitle strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .mcpCatTag {
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: 6px;
   background: rgba(28, 32, 40, 0.06);
   color: #556375;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .mcpStatusBadge {
   display: inline-flex;
@@ -854,6 +1052,8 @@ html[data-mode='dark'] .syncGuideSteps code {
   font-weight: 600;
   padding: 1px 8px;
   border-radius: 99px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .mcpStatusBadge.is-live,
 .mcpStatusBadge.is-connected { background: rgba(35, 165, 90, 0.14); color: #167940; }
@@ -900,8 +1100,19 @@ html[data-mode='dark'] .syncGuideSteps code {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
+  min-width: 0;
 }
-.mcpCardHead b { font-size: 13px; }
+.mcpCardHead b {
+  font-size: 13px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.mcpCardHead small {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .mcpCode {
   margin: 0;
   padding: 10px 12px;
@@ -943,6 +1154,11 @@ html[data-mode='dark'] .syncGuideSteps code {
   font-size: 12px;
 }
 .mcpLogClient {
+  display: inline-flex;
+  align-items: center;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
   font-style: normal;
   font-size: 11px;
   font-weight: 600;
@@ -950,6 +1166,7 @@ html[data-mode='dark'] .syncGuideSteps code {
   border-radius: 6px;
   background: rgba(35, 165, 90, 0.12);
   color: #167940;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 .mcpLogItem code {

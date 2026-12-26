@@ -243,7 +243,8 @@ header.menubar {
 .menuBtn.syncIcon:hover {
   background: linear-gradient(155deg, #5284bd, #2a5a96);
 }
-em {
+.tools em,
+header em {
   display: block;
   background: #19305b21;
   height: 21px;
@@ -1282,14 +1283,14 @@ body:has(.appearance) #overlay {
 }
 .cardGrid p {
   font-weight: 400;
-  line-height: 1.65;
-  height: 3.3em;
+  line-height: 1.5;
+  height: 1.5em;
   font-size: 13px;
   color: #4c5b6f;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cardGrid footer {
   margin-top: 16px;
@@ -3842,4 +3843,408 @@ button:disabled {
   outline: 1.5px solid rgba(71, 119, 173, 0.68);
   outline-offset: 6px;
   border-radius: 6px;
+}
+
+/* =========================================================================
+   邮箱式双栏设置中心（桌面端 & 移动端通用）
+   ========================================================================= */
+#dialog.settingsSplitSheet {
+  width: min(920px, calc(100vw - 24px));
+  height: min(650px, 86dvh);
+}
+#dialog.settingsSplitSheet .inside {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.settingsLayout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+}
+.settingsSidebar {
+  background: rgba(241, 245, 251, 0.72);
+  border-right: 1px solid rgba(28, 32, 40, 0.08);
+  padding: 12px 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.settingsNavGroup {
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settingsNavGroup:first-child {
+  padding-top: 2px;
+}
+.settingsNavBtn {
+  width: 100%;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  justify-content: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  text-align: left;
+  background: transparent;
+}
+.settingsNavBtn svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.settingsNavLabel {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settingsNavBadge {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(45, 91, 148, 0.13);
+  color: var(--blue);
+  white-space: nowrap;
+}
+.settingsNavBtn:hover {
+  background: rgba(28, 32, 40, 0.055);
+}
+.settingsNavBtn.is-active {
+  background: linear-gradient(135deg, rgba(45, 91, 148, 0.15), rgba(39, 132, 119, 0.12));
+  color: var(--blue);
+  font-weight: 650;
+}
+.settingsNavBtn.is-active svg {
+  color: var(--blue);
+}
+.settingsPane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.settingsPaneHead {
+  padding: 13px 20px 11px;
+  border-bottom: 1px solid rgba(28, 32, 40, 0.07);
+  background: rgba(255, 255, 255, 0.48);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.settingsPaneHead strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settingsPaneHead small {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settingsPaneBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+}
+@media (max-width: 680px) {
+  .settingsLayout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settingsSidebar {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid rgba(28, 32, 40, 0.08);
+    padding: 8px;
+    gap: 5px;
+  }
+  .settingsNavGroup {
+    display: none;
+  }
+  .settingsNavBtn {
+    width: auto;
+    flex-shrink: 0;
+    padding: 0 11px;
+  }
+}
+
+/* =========================================================================
+   正文右键「样式替换」级联子菜单 + 可视化样式替换面板
+   ========================================================================= */
+.ctxHasSub.is-sub-open {
+  background: rgba(45, 91, 148, 0.14);
+  color: var(--blue);
+}
+.ctxSubmenu {
+  z-index: 33;
+}
+#dialog.styleSwapSheet {
+  width: min(860px, calc(100vw - 24px));
+  height: min(620px, 86dvh);
+}
+#dialog.styleSwapSheet .inside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+.swapTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.swapFilterBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+  scrollbar-width: none;
+}
+.swapGrid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 12px;
+  align-content: start;
+  padding: 2px;
+}
+.swapCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 0;
+  min-height: 112px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(28, 32, 40, 0.08);
+  overflow: hidden;
+  text-align: left;
+}
+.swapCard:hover,
+.swapCard.is-hover {
+  border-color: rgba(45, 91, 148, 0.42);
+  box-shadow: 0 6px 18px -6px rgba(33, 68, 111, 0.2);
+}
+.swapCard.is-active {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(45, 91, 148, 0.18);
+}
+.swapCardPreview {
+  flex: 1;
+  padding: 12px 12px 10px;
+  background: #ffffff;
+  color: #1c1c1e;
+  overflow: hidden;
+  max-height: 126px;
+  pointer-events: none;
+}
+.swapCardPreview img {
+  max-height: 76px;
+  object-fit: cover;
+}
+.swapCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  background: rgba(244, 247, 252, 0.92);
+  border-top: 1px solid rgba(28, 32, 40, 0.06);
+  min-width: 0;
+}
+.swapCardName {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.swapCardTag {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: rgba(45, 91, 148, 0.1);
+  color: var(--blue);
+  white-space: nowrap;
+}
+.swapCard.is-active .swapCardTag {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+/* =========================================================================
+   全局原则：除推文/预览/文档/多行输入外，软件内所有界面文字严格单行省略 + 悬停滚动
+   ========================================================================= */
+button,
+.menuBtn,
+.menuBtn span,
+.menuBtn strong,
+.menuItem,
+.menuItem span,
+.menuHint,
+.menuGroup,
+.menuAction,
+.menuAction span,
+.menuCatBtn span,
+.menuFilterChip,
+#status span,
+#toast,
+.heading,
+.heading small,
+.sub,
+.group b,
+.groupHead b,
+.schemeLink,
+.row span,
+.row output,
+.toneChip span,
+.pickerBadge,
+.pickerLabel,
+.pickerMeta small,
+.theme strong,
+.theme small,
+.itemBar > span,
+.cardTop strong,
+.cardTop small,
+.cardGrid b,
+.cardGrid footer,
+.doc span,
+.draftName,
+.draft .hint,
+#draftStatus,
+.finderSideItem,
+.finderSideGroup,
+.finderRowName,
+.finderTileName,
+.finderCrumb,
+.finderStatusText,
+.outlineItem,
+.qfSchemeBtn strong,
+.qfSchemeBtn small,
+.qfFieldLabel strong,
+.qfFieldLabel small,
+.qfToggle span,
+.qfSummary,
+.helpTabBtn,
+.cpTabBtn,
+.settingRow span,
+.updateMeta strong,
+.versionFlow span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cardTop > div,
+.cardGrid .doc,
+.finderRow,
+.finderTile,
+.menuItem,
+.menuAction,
+.qfSchemeBtn,
+.qfFieldLabel,
+.qfToggle,
+.updateMeta,
+.doc {
+  min-width: 0;
+}
+.cardTop strong,
+.cardTop small,
+.qfSchemeBtn strong,
+.qfSchemeBtn small,
+.qfFieldLabel strong,
+.qfFieldLabel small,
+.theme strong,
+.theme small {
+  display: block;
+  max-width: 100%;
+}
+.menuHint {
+  flex-shrink: 0;
+  max-width: 110px;
+}
+.inside > p,
+.mcpEmptyAgents,
+.finderEmpty p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+button > span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 悬停平滑滚动态：取消省略号并保持单行裁切以平滑 scrollLeft */
+.yj-marquee-active {
+  text-overflow: clip !important;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+}
+/* 推文与阅读内容显式允许自然换行 */
+#paper,
+#paper *,
+.preview,
+.preview *,
+#mdPreview,
+#mdPreview *,
+.sample,
+.sample *,
+.cpPreviewBox,
+.cpPreviewBox *,
+.tbPreview,
+.tbPreview *,
+.swapCardPreview,
+.swapCardPreview *,
+.mdView,
+.mdView * {
+  white-space: normal;
+  text-overflow: clip;
+}
+#paper [contenteditable] {
+  white-space: pre-wrap;
+}
+.mdView pre,
+.mdView pre code {
+  white-space: pre;
 }

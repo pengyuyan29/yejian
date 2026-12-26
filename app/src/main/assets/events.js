@@ -581,11 +581,25 @@ async function act(action, eventCover) {
     case 'appearance':
       appearance()
       break
+    case 'settingsTab':
+      appearance(val || 'appearance')
+      break
+    case 'saveSharedSyncUrl': {
+      const raw = ($('sharedSyncUrlInput')?.value || '').trim().replace(/\/+$/, '')
+      if (raw && !/^https:\/\//i.test(raw) && !/^http:\/\/(127\.0\.0\.1|localhost)/i.test(raw)) {
+        return notify('服务器地址请以 https:// 开头')
+      }
+      if (window.Yejian?.setSyncServer) {
+        window.Yejian.setSyncServer(raw)
+        notify(raw ? '已保存自建同步服务器：' + raw : '已清空同步服务器地址')
+      }
+      break
+    }
     case 'reset':
       localStorage.removeItem('blur')
       localStorage.removeItem('opacity')
       applyGlass()
-      appearance()
+      appearance('appearance')
       break
   }
 }
@@ -699,6 +713,10 @@ document.addEventListener('keydown', (e) => {
   if (e.target.matches('input,textarea,select') || !$('overlay').hidden || ($('finderOverlay') && !$('finderOverlay').hidden))
     return
   if (e.ctrlKey || e.metaKey) {
+    if (e.key === ',') {
+      e.preventDefault()
+      appearance('appearance')
+    }
     if (e.key === 's') {
       e.preventDefault()
       flushDraft()

@@ -7,12 +7,16 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.4.0'
+  let appVersion = '1.5.0'
   let pendingUpdate = null
   let lastMcpInfo = null
   let articlesDirInfo = { articlesDir: '', defaultDir: '', isCustom: false }
   let customPartsCache = []
+  window.YejianCustomParts = customPartsCache
   let agentGuideCache = null
+  let activeSettingsTab = 'appearance'
+  let activeCustomSubTab = 'library'
+  let activeAboutSubTab = 'start'
   let desktopSyncMuted = false
   let initialSyncDone = false
   let sse = null
@@ -276,8 +280,10 @@
         ? await tauriCore.invoke('cmd_list_custom_parts')
         : await apiJson('/api/custom-parts')
       customPartsCache = res?.components || []
+      window.YejianCustomParts = customPartsCache
       return customPartsCache
     } catch {
+      window.YejianCustomParts = customPartsCache
       return customPartsCache
     }
   }
@@ -286,7 +292,10 @@
     const res = isTauri
       ? await tauriCore.invoke('cmd_import_custom_part', { spec })
       : await apiJson('/api/custom-parts', { method: 'POST', body: JSON.stringify(spec) })
-    if (res?.components) customPartsCache = res.components
+    if (res?.components) {
+      customPartsCache = res.components
+      window.YejianCustomParts = customPartsCache
+    }
     return res
   }
 
@@ -294,7 +303,10 @@
     const res = isTauri
       ? await tauriCore.invoke('cmd_delete_custom_part', { id })
       : await apiJson('/api/custom-parts/' + encodeURIComponent(id), { method: 'DELETE' })
-    if (res?.components) customPartsCache = res.components
+    if (res?.components) {
+      customPartsCache = res.components
+      window.YejianCustomParts = customPartsCache
+    }
     return res
   }
 
@@ -730,18 +742,18 @@
       const connectedText = lastMcpInfo?.connectedAgents?.length
         ? lastMcpInfo.connectedAgents[0]
         : '未接入'
-      const skinLabel = SKINS.find((s) => s.id === prefs.skin)?.name || '海雾琉璃'
-      // Hide duplicate legacy appearance/update/help rows and replace with unified menu items
+      // Clean unified Logo menu: all settings consolidated into two-column Settings window
       bodyEl.querySelector('[data-do="appearance"]')?.remove()
       bodyEl.querySelector('[data-do="helpDoc"]')?.remove()
       bodyEl.querySelector('[data-do="update"]')?.remove()
+      bodyEl.querySelector('[data-do="credits"]')?.remove()
+      bodyEl.querySelector('.menuSep')?.remove()
       const topHtml =
-        macMenuItem('openPreferences', 'style', '首选项…', skinLabel) +
-        macMenuItem('mcpCenter', 'device', 'MCP 服务…', connectedText) +
-        macMenuItem('helpDoc', 'book', '帮助文档…', '使用与部署') +
-        macMenuItem('openAgentGuide', 'docFile', 'Agent 使用说明…', 'MCP / 自制规范') +
-        macMenuItem('update', 'update', '检查更新…', 'v' + appVersion) +
-        '<div class="menuSep"></div>'
+        macMenuItem('openPreferences', 'style', '设置…', 'Ctrl+,') +
+        macMenuItem('mcpCenter', 'device', 'MCP 与 Agent…', connectedText) +
+        macMenuItem('helpDoc', 'book', '帮助文档与许可…', 'v' + appVersion) +
+        '<div class="menuSep"></div>' +
+        macMenuItem('update', 'update', '检查更新…', 'GitHub')
       bodyEl.insertAdjacentHTML('afterbegin', topHtml)
       if (isTauri) {
         bodyEl.insertAdjacentHTML(
@@ -879,16 +891,62 @@
         e.stopImmediatePropagation()
         e.preventDefault()
         window.connectionDialog && window.connectionDialog('')
+      } else if (action.startsWith('deskSettingsTab:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        openDesktopSettings(action.slice('deskSettingsTab:'.length))
+      } else if (action.startsWith('deskAboutTab:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        openDesktopSettings('about', action.slice('deskAboutTab:'.length))
+      } else if (action === 'prefSaveAndTestSync') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const raw = ($('prefSyncUrlInput')?.value || '').trim().replace(/\/+$/, '')
+        const key = ($('prefSyncKeyInput')?.value || '').trim()
+        if (!raw) return notify('请先填写你自建的同步服务器地址（如 https://sync.example.com）')
+        if (!/^https:\/\//i.test(raw) && !/^http:\/\/(127\.0\.0\.1|localhost)/i.test(raw)) {
+          return notify('服务器地址请以 https:// 开头')
+        }
+        if (!key && !Yejian.paired()) return notify('请填写服务器生成的连接码')
+        savePrefsToBackend({ syncServerUrl: raw }).then(() => {
+          const stEl = $('prefSyncStatus')
+          if (stEl) { stEl.textContent = '正在测试连接…'; stEl.classList.remove('danger') }
+          if (isTauri) {
+            tauriCore.invoke('cmd_draft', { action: 'check', input: key }).then((res) => {
+              tauriCore.invoke('cmd_paired').then((v) => { pairedCache = Boolean(v) }).catch(() => {})
+              if (res?.error) {
+                if (stEl) { stEl.textContent = res.error; stEl.classList.add('danger') }
+                notify(res.error)
+              } else {
+                const okTxt = '连接成功 · AppID 尾号 ' + (res?.account || '') + ' · 现有 ' + (res?.count ?? 0) + ' 篇草稿'
+                if (stEl) { stEl.textContent = okTxt; stEl.classList.remove('danger') }
+                notify(okTxt)
+                openDesktopSettings('storage')
+              }
+            }).catch(() => notify('连接测试失败'))
+          }
+        })
+      } else if (action === 'prefClearSyncKey') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        if (isTauri) {
+          tauriCore.invoke('cmd_draft', { action: 'clear', input: '' }).then(() => {
+            pairedCache = false
+            notify('已清除本机连接码')
+            openDesktopSettings('storage')
+          }).catch(() => notify('清除失败'))
+        }
       } else if (action === 'openPreferences') {
         e.stopImmediatePropagation()
         e.preventDefault()
         closeMenu()
-        openPreferencesDialog()
+        openDesktopSettings('appearance')
       } else if (action === 'openCustomParts') {
         e.stopImmediatePropagation()
         e.preventDefault()
         closeMenu()
-        openCustomPartsDialog('library')
+        openDesktopSettings('custom', 'library')
       } else if (action === 'importCustomFileQuick') {
         e.stopImmediatePropagation()
         e.preventDefault()
@@ -898,12 +956,17 @@
         e.stopImmediatePropagation()
         e.preventDefault()
         closeMenu()
-        openCustomPartsDialog('guide')
+        openDesktopSettings('custom', 'guide')
       } else if (action === 'openAgentGuide') {
         e.stopImmediatePropagation()
         e.preventDefault()
         closeMenu()
-        openAgentGuideDialog()
+        openDesktopSettings('about', 'agent')
+      } else if (action === 'credits') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        openDesktopSettings('about', 'license')
       } else if (action === 'copyAgentPrompt') {
         e.stopImmediatePropagation()
         e.preventDefault()
@@ -1109,8 +1172,8 @@
     }
   })
 
-  // ---- Preferences Dialog (首选项) ----
-  function openPreferencesDialog() {
+  // ---- Unified Mail-Style Two-Column Settings Center (所有设置收口于此) ----
+  function buildAppearancePaneHtml() {
     const curOpacity = Number(localStorage.opacity || 25)
     const curBlur = Number(localStorage.blur || 22)
     const skinCards = SKINS.map(
@@ -1130,6 +1193,31 @@
         '</small></span></button>',
     ).join('')
 
+    return (
+      '<div class="prefSection">' +
+      '<div class="prefSectionHead"><b>外观与明暗模式</b><small>切换浅色、深色或跟随 Windows 系统</small></div>' +
+      '<div class="prefSegRow">' +
+      '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'light' ? 'is-active' : '') + '" data-do="prefMode:light">浅色</button>' +
+      '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'dark' ? 'is-active' : '') + '" data-do="prefMode:dark">深色</button>' +
+      '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'system' ? 'is-active' : '') + '" data-do="prefMode:system">跟随系统</button>' +
+      '</div>' +
+      '<div class="prefSkinGrid">' + skinCards + '</div>' +
+      (resolveEffectiveMode(prefs) === 'dark'
+        ? '<div class="prefToggleRow"><div><b>暗色模式柔和画布亮度</b><small>略微降低白色文章纸张刺眼感（不影响公众号导出颜色）</small></div>' +
+          '<button type="button" class="prefSwitch ' + (prefs.darkSoftPaper ? 'is-on' : '') + '" data-do="prefToggleSoftPaper">' +
+          (prefs.darkSoftPaper ? '已开启' : '未开启') +
+          '</button></div>'
+        : '') +
+      '</div>' +
+      '<div class="prefSection">' +
+      '<div class="prefSectionHead"><b>液态玻璃调节</b><button type="button" class="linkBtn" data-do="reset">恢复默认</button></div>' +
+      range('opacity', '面板不透明度', curOpacity, 5, 90, 1, '%') +
+      range('blur', '玻璃模糊强度', curBlur, 0, 40, 1, 'px') +
+      '</div>'
+    )
+  }
+
+  function buildBackgroundPaneHtml() {
     const bgPresetsHtml = BG_PRESETS.map((p) => {
       const active =
         (p.type === 'none' && prefs.customBgType === 'none') ||
@@ -1154,100 +1242,472 @@
             ? '已使用纯色 ' + prefs.customBgValue
             : '当前使用皮肤默认背景'
 
-    showDialog(
-      '首选项',
+    return (
       '<div class="prefSection">' +
-        '<div class="prefSectionHead"><b>外观与明暗模式</b><small>切换浅色、深色或跟随 Windows 系统</small></div>' +
-        '<div class="prefSegRow">' +
-        '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'light' ? 'is-active' : '') + '" data-do="prefMode:light">浅色</button>' +
-        '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'dark' ? 'is-active' : '') + '" data-do="prefMode:dark">深色</button>' +
-        '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'system' ? 'is-active' : '') + '" data-do="prefMode:system">跟随系统</button>' +
-        '</div>' +
-        '<div class="prefSkinGrid">' + skinCards + '</div>' +
-        (resolveEffectiveMode(prefs) === 'dark'
-          ? '<div class="prefToggleRow"><div><b>暗色模式柔和画布亮度</b><small>略微降低白色文章纸张刺眼感（不影响公众号导出颜色）</small></div>' +
-            '<button type="button" class="prefSwitch ' + (prefs.darkSoftPaper ? 'is-on' : '') + '" data-do="prefToggleSoftPaper">' +
-            (prefs.darkSoftPaper ? '已开启' : '未开启') +
-            '</button></div>'
-          : '') +
-        '</div>' +
-        '<div class="prefSection">' +
-        '<div class="prefSectionHead"><b>自定义背景</b><small>' + esc(bgStatus) + '</small></div>' +
-        '<div class="prefChipRow">' +
-        bgPresetsHtml +
-        '<label class="prefColorWrap" title="选择纯色背景"><input type="color" id="prefBgColorPick" value="' +
-        esc(prefs.customBgType === 'color' && /^#[0-9a-f]{6}$/i.test(prefs.customBgValue) ? prefs.customBgValue : '#e9eef6') +
-        '"><span>自定义纯色</span></label>' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="prefUploadBg">选择本地图片…</button>' +
-        (prefs.customBgType !== 'none'
-          ? '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="prefClearBg">恢复默认</button>'
-          : '') +
-        '</div>' +
-        (prefs.customBgType !== 'none'
-          ? '<div class="prefSlidersGrid">' +
-            '<label class="prefSliderRow"><span>背景模糊 <b id="prefBgBlurVal">' + Number(prefs.customBgBlur || 0) + 'px</b></span>' +
-            '<input type="range" id="prefBgBlur" min="0" max="24" step="1" value="' + Number(prefs.customBgBlur || 0) + '"></label>' +
-            '<label class="prefSliderRow"><span>背景遮罩 <b id="prefBgDimVal">' + Number(prefs.customBgDim || 0) + '%</b></span>' +
-            '<input type="range" id="prefBgDim" min="0" max="70" step="2" value="' + Number(prefs.customBgDim || 0) + '"></label>' +
-            '</div>'
-          : '') +
-        '</div>' +
-        '<div class="prefSection">' +
-        '<div class="prefSectionHead"><b>液态玻璃调节</b><button type="button" class="linkBtn" data-do="reset">恢复默认</button></div>' +
-        range('opacity', '面板不透明度', curOpacity, 5, 90, 1, '%') +
-        range('blur', '玻璃模糊强度', curBlur, 0, 40, 1, 'px') +
-        '</div>' +
-        '<div class="prefSection">' +
-        '<div class="prefSectionHead"><b>窗口与系统托盘</b><small>收进托盘后 MCP 服务保持后台运行，点击托盘图标可随时唤回</small></div>' +
-        '<div class="prefSegRow">' +
-        '<button type="button" class="prefSegBtn ' + (prefs.closeAction === 'tray' ? 'is-active' : '') + '" data-do="prefClose:tray">关闭窗口时收进系统托盘</button>' +
-        '<button type="button" class="prefSegBtn ' + (prefs.closeAction !== 'tray' ? 'is-active' : '') + '" data-do="prefClose:exit">关闭窗口时直接退出</button>' +
-        '</div></div>' +
-        '<div class="prefSection">' +
-        '<div class="prefSectionHead"><b>文章库存放位置</b>' +
-        '<div style="display:flex;gap:6px">' +
-        (isTauri ? '<button type="button" class="mcpMiniBtn" data-do="prefPickArticlesDir">选择文件夹…</button>' : '') +
-        (prefs.articlesDir ? '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="prefResetArticlesDir">恢复默认</button>' : '') +
-        '</div></div>' +
-        '<div class="prefInlineRow">' +
-        '<input id="prefArticlesDirInput" class="cpInput" type="text" autocomplete="off" spellcheck="false" placeholder="' +
-        esc(articlesDirInfo.defaultDir || '默认：程序同级 data/articles') +
-        '" value="' +
-        esc(prefs.articlesDir || articlesDirInfo.articlesDir || '') +
-        '">' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="prefSaveArticlesDir">应用并迁移</button>' +
-        '</div>' +
-        '<small style="display:block;margin-top:6px">切换目录时会自动把现有文章复制到新文件夹，避免丢失稿件。</small>' +
-        '</div>' +
-        '<div class="prefSection">' +
-        '<div class="prefSectionHead"><b>公众号一键导入 · 自建同步服务器</b>' +
-        '<div style="display:flex;gap:6px">' +
-        '<button type="button" class="mcpMiniBtn" data-do="openWechatSyncGuide">配置指引</button>' +
-        '<button type="button" class="mcpMiniBtn" data-do="openSyncFromPrefs">连接码与测试</button>' +
-        '</div></div>' +
-        '<div class="prefInlineRow">' +
-        '<input id="prefSyncUrlInput" class="cpInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-sync-domain.com（留空则完全离线运行）" value="' +
-        esc(prefs.syncServerUrl || '') +
-        '">' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="savePrefSyncUrl">保存地址</button>' +
-        '</div>' +
-        '<small style="display:block;margin-top:6px">配置存于同级 <code>data/preferences.json</code>，后续升级自动保留，不连接任何第三方服务器。</small>' +
-        '</div>' +
-        '<div class="prefSection">' +
-        '<div class="prefToggleRow"><div><b>模板与组件热更新（GitHub 仓库）</b><small>已内置全量模板与 14 套专题插画，可随时从 GitHub 拉取新增素材</small></div>' +
-        '<button type="button" class="mcpMiniBtn" data-do="refresh">从 GitHub 刷新</button>' +
-        '</div></div>' +
-        '<div class="prefSection">' +
-        '<div class="prefToggleRow"><div><b>打开时自动检查 GitHub 更新</b><small>当前版本：页间 v' + esc(appVersion) + '</small></div>' +
-        '<div style="display:flex;gap:8px;align-items:center">' +
-        '<button type="button" class="prefSwitch ' + (prefs.autoCheckUpdate ? 'is-on' : '') + '" data-do="prefToggleAutoUpdate">' +
-        (prefs.autoCheckUpdate ? '已开启' : '已关闭') +
-        '</button>' +
-        '<button type="button" class="mcpMiniBtn" data-do="update">立即检查</button>' +
-        '</div></div></div>' +
-        btn('close', '', '完成', 'primary wide'),
-      'prefsSheet',
+      '<div class="prefSectionHead"><b>自定义窗口背景</b><small>' + esc(bgStatus) + '</small></div>' +
+      '<div class="prefChipRow">' +
+      bgPresetsHtml +
+      '<label class="prefColorWrap" title="选择纯色背景"><input type="color" id="prefBgColorPick" value="' +
+      esc(prefs.customBgType === 'color' && /^#[0-9a-f]{6}$/i.test(prefs.customBgValue) ? prefs.customBgValue : '#e9eef6') +
+      '"><span>自定义纯色</span></label>' +
+      '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="prefUploadBg">选择本地图片…</button>' +
+      (prefs.customBgType !== 'none'
+        ? '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="prefClearBg">恢复默认</button>'
+        : '') +
+      '</div>' +
+      (prefs.customBgType !== 'none'
+        ? '<div class="prefSlidersGrid">' +
+          '<label class="prefSliderRow"><span>背景模糊 <b id="prefBgBlurVal">' + Number(prefs.customBgBlur || 0) + 'px</b></span>' +
+          '<input type="range" id="prefBgBlur" min="0" max="24" step="1" value="' + Number(prefs.customBgBlur || 0) + '"></label>' +
+          '<label class="prefSliderRow"><span>背景遮罩 <b id="prefBgDimVal">' + Number(prefs.customBgDim || 0) + '%</b></span>' +
+          '<input type="range" id="prefBgDim" min="0" max="70" step="2" value="' + Number(prefs.customBgDim || 0) + '"></label>' +
+          '</div>'
+        : '<small class="prefSingleHint">选择任意预设、纯色或本地图片作为窗口底图，配合液态玻璃打造个性化工作区。</small>') +
+      '</div>'
     )
+  }
+
+  function buildStorageSyncPaneHtml() {
+    const paired = Yejian.paired()
+    return (
+      '<div class="prefSection">' +
+      '<div class="prefSectionHead"><b>文章库存放位置</b>' +
+      '<div class="prefHeadBtns">' +
+      (isTauri ? '<button type="button" class="mcpMiniBtn" data-do="prefPickArticlesDir">选择文件夹…</button>' : '') +
+      (prefs.articlesDir ? '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="prefResetArticlesDir">恢复默认</button>' : '') +
+      '</div></div>' +
+      '<div class="prefInlineRow">' +
+      '<input id="prefArticlesDirInput" class="cpInput" type="text" autocomplete="off" spellcheck="false" placeholder="' +
+      esc(articlesDirInfo.defaultDir || '默认：程序同级 data/articles') +
+      '" value="' +
+      esc(prefs.articlesDir || articlesDirInfo.articlesDir || '') +
+      '">' +
+      '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="prefSaveArticlesDir">应用并迁移</button>' +
+      '</div>' +
+      '<small class="prefSingleHint">切换目录时会自动把现有文章复制到新文件夹，避免丢失稿件。</small>' +
+      '</div>' +
+      '<div class="prefSection">' +
+      '<div class="prefSectionHead"><b>公众号一键导入 · 自建同步服务器</b>' +
+      '<div class="prefHeadBtns">' +
+      '<span class="mcpStatusBadge ' + (paired ? 'is-connected' : 'is-none') + '">' + (paired ? '已配对连接码' : '未配对') + '</span>' +
+      '<button type="button" class="mcpMiniBtn" data-do="deskAboutTab:sync">配置指引</button>' +
+      '</div></div>' +
+      '<div class="prefFieldStack">' +
+      '<div class="prefInlineRow">' +
+      '<input id="prefSyncUrlInput" class="cpInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-sync-domain.com（留空则纯离线运行）" value="' +
+      esc(prefs.syncServerUrl || '') +
+      '">' +
+      '<button type="button" class="mcpMiniBtn" data-do="savePrefSyncUrl">仅保存地址</button>' +
+      '</div>' +
+      '<div class="prefInlineRow">' +
+      '<input id="prefSyncKeyInput" class="cpInput" type="password" autocomplete="off" maxlength="128" spellcheck="false" placeholder="' +
+      (paired ? '已保存连接码（留空沿用，或输入新连接码覆盖）' : '填写服务器 configure.sh 生成的连接码') +
+      '">' +
+      '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="prefSaveAndTestSync">测试并保存</button>' +
+      (paired ? '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="prefClearSyncKey">清除</button>' : '') +
+      '</div></div>' +
+      '<div id="prefSyncStatus" class="prefSyncStatus"></div>' +
+      '<small class="prefSingleHint">配置保存于同级 data/preferences.json，升级自动保留，不连接任何第三方服务器。</small>' +
+      '</div>'
+    )
+  }
+
+  function buildSystemPaneHtml() {
+    return (
+      '<div class="prefSection">' +
+      '<div class="prefSectionHead"><b>窗口关闭行为与系统托盘</b><small>收进托盘后 MCP 服务保持后台运行，点击托盘图标可随时唤回</small></div>' +
+      '<div class="prefSegRow">' +
+      '<button type="button" class="prefSegBtn ' + (prefs.closeAction === 'tray' ? 'is-active' : '') + '" data-do="prefClose:tray">关闭窗口时收进系统托盘</button>' +
+      '<button type="button" class="prefSegBtn ' + (prefs.closeAction !== 'tray' ? 'is-active' : '') + '" data-do="prefClose:exit">关闭窗口时直接退出</button>' +
+      '</div></div>' +
+      '<div class="prefSection">' +
+      '<div class="prefToggleRow"><div class="prefToggleText"><b>模板与组件热更新（GitHub 仓库）</b><small>已内置全量模板与 14 套专题插画，可随时从 GitHub 拉取新增素材</small></div>' +
+      '<button type="button" class="mcpMiniBtn" data-do="refresh">从 GitHub 刷新</button>' +
+      '</div></div>' +
+      '<div class="prefSection">' +
+      '<div class="prefToggleRow"><div class="prefToggleText"><b>打开时自动检查 GitHub 更新</b><small>当前版本：页间 v' + esc(appVersion) + '</small></div>' +
+      '<div class="prefHeadBtns">' +
+      '<button type="button" class="prefSwitch ' + (prefs.autoCheckUpdate ? 'is-on' : '') + '" data-do="prefToggleAutoUpdate">' +
+      (prefs.autoCheckUpdate ? '已开启' : '已关闭') +
+      '</button>' +
+      '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="update">立即检查</button>' +
+      '</div></div></div>'
+    )
+  }
+
+  function buildMcpPaneHtml(info) {
+    if (!info) {
+      return '<div class="mcpEmptyAgents">正在加载本机 Agent 与 MCP 服务状态…</div>'
+    }
+    const liveClients = info.liveClients || []
+    const activeLive = liveClients.filter((c) => c.active)
+    const liveNamesSet = new Set(activeLive.map((c) => String(c.name || '').toLowerCase()))
+
+    const agents = info.agents || []
+    const detectedAgents = agents.filter((a) => a.detected || a.status === 'connected' || a.status === 'outdated')
+    const otherAgents = agents.filter((a) => !a.detected && a.status !== 'connected' && a.status !== 'outdated')
+
+    const connectedChips = []
+    const shownNames = new Set()
+    for (const c of activeLive) {
+      const key = String(c.name || '').toLowerCase()
+      if (!key || shownNames.has(key)) continue
+      shownNames.add(key)
+      const ver = c.version ? ' ' + c.version : ''
+      connectedChips.push(
+        '<span class="mcpConnChip is-live"><i class="mcpLiveDot"></i><span class="mcpChipName">' +
+          esc(c.name + ver) +
+          '</span><span class="mcpChipBadge">' + esc(c.transport === 'http' ? 'HTTP' : 'stdio') + '</span></span>',
+      )
+    }
+    for (const a of agents) {
+      if (a.status !== 'connected') continue
+      const key = String(a.name || '').toLowerCase()
+      if (shownNames.has(key)) continue
+      shownNames.add(key)
+      connectedChips.push(
+        '<span class="mcpConnChip"><i class="mcpLiveDot"></i><span class="mcpChipName">' + esc(a.name) + '</span><span class="mcpChipBadge">已配置</span></span>',
+      )
+    }
+
+    const connectedSummaryHtml = connectedChips.length
+      ? '<div class="mcpConnBar"><span class="mcpConnLabel">当前接入 Agent</span><div class="mcpConnChips">' +
+        connectedChips.join('') +
+        '</div></div>'
+      : '<div class="mcpConnBar is-empty"><span class="mcpConnLabel">当前接入 Agent</span><small>暂未接入，点击下方已发现的 Agent 即可一键配置。</small></div>'
+
+    const detectedHtml = detectedAgents.length
+      ? detectedAgents.map((a) => renderAgentRow(a, liveNamesSet)).join('')
+      : '<div class="mcpEmptyAgents">未自动检测到常见本机 Agent 配置，可展开下方列表或使用手动接入指引。</div>'
+
+    const otherHtml = otherAgents.length
+      ? '<details class="mcpMoreAgents"><summary>其他支持的 Agent（' + otherAgents.length + ' 个未检测到）</summary>' +
+        '<div class="mcpAgentList" style="margin-top:8px">' +
+        otherAgents.map((a) => renderAgentRow(a, liveNamesSet)).join('') +
+        '</div></details>'
+      : ''
+
+    const logs = info.logs || []
+    const logsHtml = logs.length
+      ? logs
+          .slice(0, 20)
+          .map(
+            (l) =>
+              '<div class="mcpLogItem ' + (l.ok === false ? 'err' : '') + '">' +
+              (l.client ? '<span class="mcpLogClient">' + esc(l.client) + '</span>' : '') +
+              '<code>' + esc(l.tool) + '</code><span>' + esc(l.summary) + '</span><time>' + esc(fmtLogTime(l.time)) + '</time></div>',
+          )
+          .join('')
+      : '<small>暂无调用记录。</small>'
+
+    const toolsHtml = (info.tools || []).map((t) => '<span class="mcpToolTag">' + esc(t) + '</span>').join('')
+
+    return (
+      '<div class="mcpHero">' +
+      '<div class="mcpBadgeIcon">MCP</div>' +
+      '<div class="mcpHeroMeta">' +
+      '<strong><span class="mcpHeroTitleText">MCP 服务</span><span class="mcpPill"><i class="mcpLiveDot"></i>运行中 · ' +
+      (info.tools?.length || 19) +
+      ' 项工具</span><span class="mcpVerTag">v' + esc(appVersion) + '</span>' +
+      '<button type="button" class="mcpMiniBtn" data-do="deskAboutTab:agent" style="margin-left:auto">Agent 说明</button></strong>' +
+      '<small>本机 Agent 自动发现与一键接入，AI 可直接写稿、插图、换肤与自制组件导入画布。</small>' +
+      '</div></div>' +
+      connectedSummaryHtml +
+      '<div class="mcpCard" style="margin-bottom:12px">' +
+      '<div class="mcpCardHead"><b>本机 Agent · 已发现 ' + detectedAgents.length + ' 个</b>' +
+      '<button type="button" class="mcpMiniBtn" data-do="refreshMcpCenter">重新扫描</button></div>' +
+      '<div class="mcpAgentList">' + detectedHtml + '</div>' + otherHtml + '</div>' +
+      '<div class="mcpCard" style="margin-bottom:12px">' +
+      '<div class="mcpCardHead"><b>手动接入指引</b><small>支持自定义 MCP 客户端或 Cherry Studio 手动粘贴</small></div>' +
+      '<div class="mcpGrid" style="margin-bottom:0">' +
+      '<div class="mcpSubCard"><div class="mcpCardHead"><b>stdio 模式（推荐）</b>' +
+      '<button type="button" class="mcpMiniBtn" data-do="copyMcpStdio">复制配置</button></div>' +
+      '<pre class="mcpCode">' + esc(info.stdioConfigJson) + '</pre></div>' +
+      '<div class="mcpSubCard"><div class="mcpCardHead"><b>Streamable HTTP</b>' +
+      '<div class="prefHeadBtns">' +
+      '<button type="button" class="mcpMiniBtn" data-do="copyMcpHttp">复制地址</button>' +
+      '<button type="button" class="mcpMiniBtn" data-do="copyMcpHttpJson">复制配置</button>' +
+      '</div></div><pre class="mcpCode">' + esc(info.httpConfigJson) + '</pre></div></div></div>' +
+      '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>可用工具 · ' +
+      (info.tools?.length || 0) + '</b><small>数据目录：' + esc(info.dataDir) + '</small></div>' +
+      '<div class="mcpToolsWrap">' + toolsHtml + '</div></div>' +
+      '<div class="mcpCard"><div class="mcpCardHead"><b>调用记录</b>' +
+      '<div class="prefHeadBtns">' +
+      '<button type="button" class="mcpMiniBtn" data-do="refreshMcpCenter">刷新</button>' +
+      '<button type="button" class="mcpMiniBtn" data-do="clearMcpLogs">清空</button>' +
+      '</div></div><div class="mcpLogList">' + logsHtml + '</div></div>'
+    )
+  }
+
+  function buildCustomPartsPaneHtml(parts, guide, subTab) {
+    const curTheme = doc?.theme || '#2d5b94'
+    const tabsHtml =
+      '<div class="cpTabBar">' +
+      '<button type="button" class="cpTabBtn ' + (subTab === 'library' ? 'is-active' : '') + '" data-do="cpTab:library">自制库（' + parts.length + '）</button>' +
+      '<button type="button" class="cpTabBtn ' + (subTab === 'import' ? 'is-active' : '') + '" data-do="cpTab:import">导入组件 / 装饰</button>' +
+      '<button type="button" class="cpTabBtn ' + (subTab === 'guide' ? 'is-active' : '') + '" data-do="cpTab:guide">AI Agent 自制引导</button>' +
+      '</div>'
+
+    let bodyHtml = ''
+    if (subTab === 'library') {
+      const cardsHtml = parts.length
+        ? parts
+            .map((c) => {
+              const preview = renderCustomTemplateHtml(c.html, {
+                theme: curTheme,
+                accent: c.accent || curTheme,
+                number: '01',
+                label: c.label || 'LABEL',
+                text: c.defaultText || c.name,
+                editable: false,
+              })
+              return (
+                '<div class="cpCard">' +
+                '<div class="cpCardTop"><div class="cpCardTitleRow"><strong>' + esc(c.name) + '</strong>' +
+                '<span class="mcpCatTag">' + esc(CP_CAT_LABELS[c.category] || c.category) + '</span>' +
+                (c.author ? '<span class="mcpCatTag">' + esc(c.author) + '</span>' : '') +
+                '</div><div class="cpCardBtns">' +
+                '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="insertCustom:' + esc(c.id) + '">插入画布</button>' +
+                '<button type="button" class="mcpMiniBtn" data-do="exportCustom:' + esc(c.id) + '">复制 JSON</button>' +
+                '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="delCustom:' + esc(c.id) + '">删除</button>' +
+                '</div></div>' +
+                (c.description ? '<small class="cpDesc">' + esc(c.description) + '</small>' : '') +
+                '<div class="cpPreviewBox">' + preview + '</div>' +
+                '</div>'
+              )
+            })
+            .join('')
+        : '<div class="mcpEmptyAgents">暂无自制组件，可点击上方「导入组件 / 装饰」或让已接入的 AI Agent 直接生成并导入。</div>'
+      bodyHtml =
+        '<div class="cpQuickBar">' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="pickCustomFile">导入 .json / .svg / .html 文件…</button>' +
+        '<button type="button" class="mcpMiniBtn" data-do="copyAgentPrompt">复制给 AI Agent 的制作引导词</button>' +
+        '</div><div class="cpList">' + cardsHtml + '</div>'
+    } else if (subTab === 'import') {
+      bodyHtml =
+        '<div class="mcpCard" style="margin-bottom:12px">' +
+        '<div class="mcpCardHead"><b>从本地文件导入</b>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="pickCustomFile">选择 .json / .svg / .html 文件…</button></div>' +
+        '<small class="prefSingleHint">支持单组件 JSON、批量组件包、纯内联 SVG 装饰文件或微信安全 HTML 片段。</small></div>' +
+        '<div class="mcpCard">' +
+        '<div class="mcpCardHead"><b>手动粘贴或微调代码</b><small>支持 {{text}} {{theme}} {{accent}} {{number}} {{label}}</small></div>' +
+        '<div class="cpFormGrid">' +
+        '<input id="cpNameInput" class="cpInput" type="text" placeholder="组件名称（粘贴 JSON 时可留空）">' +
+        '<select id="cpCatInput" class="cpInput"><option value="decoration">装饰</option><option value="title">标题</option><option value="card">卡片</option><option value="quote">引用</option><option value="line">分割线</option></select>' +
+        '<input id="cpDefaultText" class="cpInput" type="text" placeholder="默认文字（对应 {{text}}）">' +
+        '<input id="cpLabel" class="cpInput" type="text" placeholder="英文眉标（对应 {{label}}，可选）">' +
+        '</div>' +
+        '<textarea id="cpCodeInput" class="cpTextarea" rows="5" placeholder="粘贴微信安全内联样式 HTML / SVG 代码，或完整的组件 JSON…"></textarea>' +
+        '<div class="cpLiveLabel">实时预览（当前文章主题色）</div>' +
+        '<div id="cpLivePreview" class="cpPreviewBox"><small>输入 HTML / SVG 或 JSON 后这里将实时预览效果。</small></div>' +
+        '<div class="dialogActions" style="margin-top:10px">' +
+        '<button type="button" class="mcpMiniBtn" data-do="saveCustomManual">仅保存到组件库</button>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="saveCustomAndInsert">保存并插入画布</button>' +
+        '</div></div>'
+    } else {
+      bodyHtml =
+        '<div class="mcpHero" style="margin-bottom:12px">' +
+        '<div class="mcpBadgeIcon">AI</div>' +
+        '<div class="mcpHeroMeta"><strong>让 MCP Agent 帮你自制组件与装饰</strong>' +
+        '<small>复制下方引导词发给已接入的 Agent，即可自动设计并直接导入画布。</small></div></div>' +
+        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>一键复制给 Agent 的提示词</b>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyAgentPrompt">复制提示词</button></div>' +
+        '<pre class="mcpCode">' + esc(guide?.userPromptTemplate || '') + '</pre></div>' +
+        '<div class="mcpCard"><div class="mcpCardHead"><b>完整 Agent 使用与开发说明</b>' +
+        '<button type="button" class="mcpMiniBtn" data-do="copyAgentGuideMd">复制全文说明</button></div>' +
+        '<pre class="mcpCode cpGuideBox">' + esc(guide?.guideMarkdown || '') + '</pre></div>'
+    }
+    return tabsHtml + bodyHtml
+  }
+
+  function buildAboutPaneHtml(subTab, guide) {
+    const tabs = [
+      ['start', '快速上手'],
+      ['mcp', 'MCP 与组件'],
+      ['sync', '公众号导入'],
+      ['data', '数据与更新'],
+      ['agent', 'Agent 规范'],
+      ['license', '主题许可'],
+    ]
+    const tabBar =
+      '<div class="helpTabBar">' +
+      tabs
+        .map(
+          ([id, label]) =>
+            '<button type="button" class="helpTabBtn ' +
+            (subTab === id ? 'is-active' : '') +
+            '" data-do="deskAboutTab:' +
+            id +
+            '">' +
+            esc(label) +
+            '</button>',
+        )
+        .join('') +
+      '</div>'
+
+    if (subTab === 'agent') {
+      return (
+        tabBar +
+        '<div class="mcpCard" style="margin-bottom:10px"><div class="mcpCardHead"><b>Agent 自制组件提示词</b>' +
+        '<div class="prefHeadBtns">' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyAgentPrompt">复制引导词</button>' +
+        '<button type="button" class="mcpMiniBtn" data-do="copyAgentGuideMd">复制全文</button>' +
+        '</div></div><pre class="mcpCode">' + esc(guide?.userPromptTemplate || '') + '</pre></div>' +
+        '<div class="helpContent mdView">' +
+        (typeof window.renderSafeMarkdown === 'function'
+          ? window.renderSafeMarkdown(guide?.guideMarkdown || '')
+          : '<pre>' + esc(guide?.guideMarkdown || '') + '</pre>') +
+        '</div>'
+      )
+    }
+
+    if (subTab === 'license') {
+      const lic = typeof themeLicense !== 'undefined' ? themeLicense : ''
+      return (
+        tabBar +
+        '<div class="prefSection"><div class="prefSectionHead"><b>页间 v' +
+        esc(appVersion) +
+        '</b><small>桌面端与移动端双端开源 · 完全本地离线运行</small></div>' +
+        '<small class="prefSingleHint">基于 md-wechat 主题库适配 · 28 套主题 + 14 套原创专题插画系列</small></div>' +
+        '<pre class="mcpCode cpGuideBox">' + esc(lic) + '</pre>'
+      )
+    }
+
+    const docsMap = window.HELP_DOCS || {}
+    const md = docsMap[subTab] || docsMap.start || ''
+    return (
+      tabBar +
+      '<div class="helpContent mdView">' +
+      (typeof window.renderSafeMarkdown === 'function' ? window.renderSafeMarkdown(md) : esc(md)) +
+      '</div>'
+    )
+  }
+
+  async function openDesktopSettings(tabId = activeSettingsTab, subTab = '') {
+    const validTabs = ['appearance', 'background', 'storage', 'system', 'mcp', 'custom', 'about']
+    activeSettingsTab = validTabs.includes(tabId) ? tabId : 'appearance'
+    if (activeSettingsTab === 'custom' && subTab) activeCustomSubTab = subTab
+    if (activeSettingsTab === 'about' && subTab) activeAboutSubTab = subTab
+
+    let mcpInfo = lastMcpInfo
+    let guide = agentGuideCache
+    if (activeSettingsTab === 'mcp') {
+      try {
+        mcpInfo = await fetchMcpInfo()
+        lastMcpInfo = mcpInfo
+        if (mcpInfo?.appVersion) appVersion = mcpInfo.appVersion
+        updateHeaderMcpButton(mcpInfo)
+      } catch {}
+    } else if (activeSettingsTab === 'custom') {
+      await fetchCustomParts()
+      if (activeCustomSubTab === 'guide') guide = await fetchAgentGuide()
+    } else if (activeSettingsTab === 'about' && activeAboutSubTab === 'agent') {
+      guide = await fetchAgentGuide()
+    }
+
+    const connectedCnt = (lastMcpInfo?.connectedAgents || []).length
+    const navGroups = [
+      {
+        title: '偏好设置',
+        items: [
+          ['appearance', 'style', '外观与皮肤', ''],
+          ['background', 'image', '背景与画布', ''],
+          ['storage', 'folder', '存储与同步', ''],
+          ['system', 'update', '窗口与更新', ''],
+        ],
+      },
+      {
+        title: '扩展与服务',
+        items: [
+          ['mcp', 'device', 'MCP 与 Agent', connectedCnt ? String(connectedCnt) : ''],
+          ['custom', 'layers', '自制组件', customPartsCache.length ? String(customPartsCache.length) : ''],
+          ['about', 'book', '帮助与关于', ''],
+        ],
+      },
+    ]
+
+    const navHtml =
+      '<div class="settingsSidebar">' +
+      navGroups
+        .map(
+          (g) =>
+            '<div class="settingsNavGroup">' +
+            esc(g.title) +
+            '</div>' +
+            g.items
+              .map(
+                ([id, ic, label, badge]) =>
+                  '<button type="button" class="settingsNavBtn ' +
+                  (activeSettingsTab === id ? 'is-active' : '') +
+                  '" data-do="deskSettingsTab:' +
+                  id +
+                  '">' +
+                  icon(ic) +
+                  '<span class="settingsNavLabel">' +
+                  esc(label) +
+                  '</span>' +
+                  (badge ? '<span class="settingsNavBadge">' + esc(badge) + '</span>' : '') +
+                  '</button>',
+              )
+              .join(''),
+        )
+        .join('') +
+      '</div>'
+
+    const paneMeta = {
+      appearance: ['外观与皮肤', '明暗模式、6 套精选皮肤与液态玻璃调节'],
+      background: ['背景与画布', '自定义窗口底图、纯色渐变与模糊遮罩'],
+      storage: ['存储与同步', '自定义文章库目录与公众号自建同步服务'],
+      system: ['窗口与更新', '系统托盘驻留、GitHub 素材热更新与版本检查'],
+      mcp: ['MCP 与 Agent', '本机 AI Agent 一键接入、配置指引与调用日志'],
+      custom: ['自制组件与装饰', '管理自制组件库、文件导入与 AI Agent 制作规范'],
+      about: ['帮助与关于', '使用指南、自建同步部署说明、Agent 规范与许可'],
+    }[activeSettingsTab]
+
+    let paneBody = ''
+    if (activeSettingsTab === 'appearance') paneBody = buildAppearancePaneHtml()
+    else if (activeSettingsTab === 'background') paneBody = buildBackgroundPaneHtml()
+    else if (activeSettingsTab === 'storage') paneBody = buildStorageSyncPaneHtml()
+    else if (activeSettingsTab === 'system') paneBody = buildSystemPaneHtml()
+    else if (activeSettingsTab === 'mcp') paneBody = buildMcpPaneHtml(mcpInfo)
+    else if (activeSettingsTab === 'custom') paneBody = buildCustomPartsPaneHtml(customPartsCache, guide, activeCustomSubTab)
+    else paneBody = buildAboutPaneHtml(activeAboutSubTab, guide)
+
+    const prevScroll = $('dialog')?.querySelector('.settingsPaneBody')?.scrollTop || 0
+    const wasSameTab =
+      $('dialog')?.classList.contains('settingsSplitSheet') &&
+      $('dialog')?.dataset.settingsTab === activeSettingsTab &&
+      !$('overlay').hidden
+
+    showDialog(
+      '设置 <small>' + esc(paneMeta[0]) + '</small>',
+      '<div class="settingsLayout">' +
+        navHtml +
+        '<div class="settingsPane">' +
+        '<div class="settingsPaneHead"><strong>' +
+        esc(paneMeta[0]) +
+        '</strong><small>' +
+        esc(paneMeta[1]) +
+        '</small></div>' +
+        '<div class="settingsPaneBody">' +
+        paneBody +
+        '</div></div></div>',
+      'settingsSplitSheet',
+    )
+    const dlg = $('dialog')
+    if (dlg) {
+      dlg.dataset.settingsTab = activeSettingsTab
+      if (wasSameTab && prevScroll > 0) {
+        const bodyEl = dlg.querySelector('.settingsPaneBody')
+        if (bodyEl) bodyEl.scrollTop = prevScroll
+      }
+    }
+  }
+
+  window.openDesktopSettings = openDesktopSettings
+
+  function openPreferencesDialog(tabId) {
+    openDesktopSettings(tabId || activeSettingsTab)
   }
 
   function triggerCustomBgUpload() {
@@ -1404,110 +1864,11 @@
   }
 
   async function openCustomPartsDialog(activeTab = 'library') {
-    const [parts, guide] = await Promise.all([fetchCustomParts(), fetchAgentGuide()])
-    const curTheme = doc?.theme || '#2d5b94'
-
-    const tabsHtml =
-      '<div class="cpTabBar">' +
-      '<button type="button" class="cpTabBtn ' + (activeTab === 'library' ? 'is-active' : '') + '" data-do="cpTab:library">自制库（' + parts.length + '）</button>' +
-      '<button type="button" class="cpTabBtn ' + (activeTab === 'import' ? 'is-active' : '') + '" data-do="cpTab:import">导入组件 / 装饰</button>' +
-      '<button type="button" class="cpTabBtn ' + (activeTab === 'guide' ? 'is-active' : '') + '" data-do="cpTab:guide">AI Agent 自制引导</button>' +
-      '</div>'
-
-    let bodyHtml = ''
-    if (activeTab === 'library') {
-      const cardsHtml = parts.length
-        ? parts
-            .map((c) => {
-              const preview = renderCustomTemplateHtml(c.html, {
-                theme: curTheme,
-                accent: c.accent || curTheme,
-                number: '01',
-                label: c.label || 'LABEL',
-                text: c.defaultText || c.name,
-                editable: false,
-              })
-              return (
-                '<div class="cpCard">' +
-                '<div class="cpCardTop"><div><strong>' + esc(c.name) + '</strong>' +
-                '<span class="mcpCatTag">' + esc(CP_CAT_LABELS[c.category] || c.category) + '</span>' +
-                (c.author ? '<span class="mcpCatTag">' + esc(c.author) + '</span>' : '') +
-                '</div><div class="cpCardBtns">' +
-                '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="insertCustom:' + esc(c.id) + '">插入画布</button>' +
-                '<button type="button" class="mcpMiniBtn" data-do="exportCustom:' + esc(c.id) + '">复制 JSON</button>' +
-                '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="delCustom:' + esc(c.id) + '">删除</button>' +
-                '</div></div>' +
-                (c.description ? '<small class="cpDesc">' + esc(c.description) + '</small>' : '') +
-                '<div class="cpPreviewBox">' + preview + '</div>' +
-                '</div>'
-              )
-            })
-            .join('')
-        : '<div class="mcpEmptyAgents">暂无自制组件，可点击上方「导入组件 / 装饰」或让已接入的 AI Agent 直接生成并导入。</div>'
-      bodyHtml =
-        '<div class="cpQuickBar">' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="pickCustomFile">导入 .json / .svg / .html 文件…</button>' +
-        '<button type="button" class="mcpMiniBtn" data-do="copyAgentPrompt">复制给 AI Agent 的制作引导词</button>' +
-        '</div><div class="cpList">' + cardsHtml + '</div>'
-    } else if (activeTab === 'import') {
-      bodyHtml =
-        '<div class="mcpCard" style="margin-bottom:12px">' +
-        '<div class="mcpCardHead"><b>从本地文件导入</b>' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="pickCustomFile">选择 .json / .svg / .html 文件…</button></div>' +
-        '<small>支持单组件 JSON、批量组件包 <code>{"components":[...]}</code>、纯内联 SVG 装饰文件或微信安全 HTML 片段。</small></div>' +
-        '<div class="mcpCard" style="margin-bottom:12px">' +
-        '<div class="mcpCardHead"><b>手动粘贴或微调代码</b><small>支持变量：<code>{{text}}</code> <code>{{theme}}</code> <code>{{accent}}</code> <code>{{number}}</code> <code>{{label}}</code></small></div>' +
-        '<div class="cpFormGrid">' +
-        '<input id="cpNameInput" class="cpInput" type="text" placeholder="组件名称（粘贴 JSON 时可留空）">' +
-        '<select id="cpCatInput" class="cpInput"><option value="decoration">装饰</option><option value="title">标题</option><option value="card">卡片</option><option value="quote">引用</option><option value="line">分割线</option></select>' +
-        '<input id="cpDefaultText" class="cpInput" type="text" placeholder="默认文字（对应 {{text}}）">' +
-        '<input id="cpLabel" class="cpInput" type="text" placeholder="英文眉标（对应 {{label}}，可选）">' +
-        '</div>' +
-        '<textarea id="cpCodeInput" class="cpTextarea" rows="5" placeholder="粘贴微信安全内联样式 HTML / SVG 代码，或完整的组件 JSON…"></textarea>' +
-        '<div class="cpLiveLabel">实时预览（当前文章主题色）</div>' +
-        '<div id="cpLivePreview" class="cpPreviewBox"><small>输入 HTML / SVG 或 JSON 后这里将实时预览效果。</small></div>' +
-        '<div class="dialogActions" style="margin-top:10px">' +
-        '<button type="button" class="mcpMiniBtn" data-do="saveCustomManual">仅保存到组件库</button>' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="saveCustomAndInsert">保存并插入画布</button>' +
-        '</div></div>'
-    } else {
-      bodyHtml =
-        '<div class="mcpHero" style="margin-bottom:12px">' +
-        '<div class="mcpBadgeIcon">AI</div>' +
-        '<div class="mcpHeroMeta"><strong>让 MCP Agent 帮你自制组件与装饰</strong>' +
-        '<small>页间 MCP 已内置 <code>get_agent_guide</code> 与 <code>import_custom_component</code> 工具，以及 <code>yejian://agent-guide</code> 规范文档。只需复制下方引导词发给已接入的 Agent，即可自动设计并直接导入画布。</small></div></div>' +
-        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>一键复制给 Agent 的提示词</b>' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyAgentPrompt">复制提示词</button></div>' +
-        '<pre class="mcpCode">' + esc(guide?.userPromptTemplate || '') + '</pre></div>' +
-        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>完整 Agent 使用与开发说明</b>' +
-        '<button type="button" class="mcpMiniBtn" data-do="copyAgentGuideMd">复制全文说明</button></div>' +
-        '<pre class="mcpCode cpGuideBox">' + esc(guide?.guideMarkdown || '') + '</pre></div>'
-    }
-
-    showDialog(
-      '自制组件与装饰',
-      tabsHtml + bodyHtml + btn('close', '', '完成', 'primary wide'),
-      'mcpSheet',
-    )
+    await openDesktopSettings('custom', activeTab)
   }
 
   async function openAgentGuideDialog() {
-    const guide = await fetchAgentGuide()
-    showDialog(
-      'MCP Agent 使用说明',
-      '<div class="mcpHero" style="margin-bottom:12px">' +
-        '<div class="mcpBadgeIcon">DOC</div>' +
-        '<div class="mcpHeroMeta"><strong>页间 MCP Agent 使用与自制组件规范</strong>' +
-        '<small>AI Agent 连接页间 MCP 后可自动读取 <code>yejian://agent-guide</code> 或调用 <code>get_agent_guide</code> 获取本说明。</small></div></div>' +
-        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>快速让 Agent 自制组件的提示词</b>' +
-        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyAgentPrompt">复制引导词</button></div>' +
-        '<pre class="mcpCode">' + esc(guide?.userPromptTemplate || '') + '</pre></div>' +
-        '<div class="mcpCard" style="margin-bottom:14px"><div class="mcpCardHead"><b>完整文档（19 项工具 · 资源 · 自制组件规范）</b>' +
-        '<button type="button" class="mcpMiniBtn" data-do="copyAgentGuideMd">复制完整文档</button></div>' +
-        '<pre class="mcpCode cpGuideBox">' + esc(guide?.guideMarkdown || '') + '</pre></div>' +
-        btn('close', '', '完成', 'primary wide'),
-      'mcpSheet',
-    )
+    await openDesktopSettings('about', 'agent')
   }
 
   // ---- MCP Center Dialog ----
@@ -1628,114 +1989,12 @@
     lastMcpInfo = info
     if (info.appVersion) appVersion = info.appVersion
     updateHeaderMcpButton(info)
-
-    const liveClients = info.liveClients || []
-    const activeLive = liveClients.filter((c) => c.active)
-    const liveNamesSet = new Set(activeLive.map((c) => String(c.name || '').toLowerCase()))
-
-    const agents = info.agents || []
-    const detectedAgents = agents.filter((a) => a.detected || a.status === 'connected' || a.status === 'outdated')
-    const otherAgents = agents.filter((a) => !a.detected && a.status !== 'connected' && a.status !== 'outdated')
-
-    const connectedChips = []
-    const shownNames = new Set()
-    for (const c of activeLive) {
-      const key = String(c.name || '').toLowerCase()
-      if (!key || shownNames.has(key)) continue
-      shownNames.add(key)
-      const ver = c.version ? ' ' + c.version : ''
-      connectedChips.push(
-        '<span class="mcpConnChip is-live"><i class="mcpLiveDot"></i>' +
-          esc(c.name + ver) +
-          '<em>' + esc(c.transport === 'http' ? 'HTTP' : 'stdio') + '</em></span>',
-      )
-    }
-    for (const a of agents) {
-      if (a.status !== 'connected') continue
-      const key = String(a.name || '').toLowerCase()
-      if (shownNames.has(key)) continue
-      shownNames.add(key)
-      connectedChips.push(
-        '<span class="mcpConnChip"><i class="mcpLiveDot"></i>' + esc(a.name) + '<em>已配置</em></span>',
-      )
-    }
-
-    const connectedSummaryHtml = connectedChips.length
-      ? '<div class="mcpConnBar"><span class="mcpConnLabel">当前接入 Agent</span><div class="mcpConnChips">' +
-        connectedChips.join('') +
-        '</div></div>'
-      : '<div class="mcpConnBar is-empty"><span class="mcpConnLabel">当前接入 Agent</span><small>暂未接入，点击下方已发现的 Agent 即可一键配置。</small></div>'
-
-    const detectedHtml = detectedAgents.length
-      ? detectedAgents.map((a) => renderAgentRow(a, liveNamesSet)).join('')
-      : '<div class="mcpEmptyAgents">未自动检测到常见本机 Agent 配置，可展开下方列表或使用手动接入指引。</div>'
-
-    const otherHtml = otherAgents.length
-      ? '<details class="mcpMoreAgents"><summary>其他支持的 Agent（' + otherAgents.length + ' 个未检测到）</summary>' +
-        '<div class="mcpAgentList" style="margin-top:8px">' +
-        otherAgents.map((a) => renderAgentRow(a, liveNamesSet)).join('') +
-        '</div></details>'
-      : ''
-
-    const logs = info.logs || []
-    const logsHtml = logs.length
-      ? logs
-          .slice(0, 20)
-          .map(
-            (l) =>
-              '<div class="mcpLogItem ' + (l.ok === false ? 'err' : '') + '">' +
-              (l.client ? '<em class="mcpLogClient">' + esc(l.client) + '</em>' : '') +
-              '<code>' + esc(l.tool) + '</code><span>' + esc(l.summary) + '</span><time>' + esc(fmtLogTime(l.time)) + '</time></div>',
-          )
-          .join('')
-      : '<small>暂无调用记录。</small>'
-
-    const toolsHtml = (info.tools || []).map((t) => '<span class="mcpToolTag">' + esc(t) + '</span>').join('')
-
-    showDialog(
-      'MCP 服务',
-      '<div class="mcpHero">' +
-        '<div class="mcpBadgeIcon">MCP</div>' +
-        '<div class="mcpHeroMeta">' +
-        '<strong>MCP 服务 <span class="mcpPill"><i class="mcpLiveDot"></i>运行中 · ' +
-        (info.tools?.length || 19) +
-        ' 项工具</span><span class="mcpVerTag">v' + esc(appVersion) + '</span>' +
-        '<button type="button" class="mcpMiniBtn" data-do="openAgentGuide" style="margin-left:auto">Agent 使用说明</button></strong>' +
-        '<small>支持本机 Agent 自动发现与一键接入，AI 可直接写稿、插图、换肤，并支持按规范自制组件与装饰直接导入画布。</small>' +
-        '</div></div>' +
-        connectedSummaryHtml +
-        '<div class="mcpCard" style="margin-bottom:12px">' +
-        '<div class="mcpCardHead"><b>本机 Agent · 已发现 ' + detectedAgents.length + ' 个</b>' +
-        '<button type="button" class="mcpMiniBtn" data-do="refreshMcpCenter">重新扫描</button></div>' +
-        '<div class="mcpAgentList">' + detectedHtml + '</div>' + otherHtml + '</div>' +
-        '<div class="mcpCard" style="margin-bottom:12px">' +
-        '<div class="mcpCardHead"><b>手动接入指引</b><small>支持自定义 MCP 客户端或 Cherry Studio 手动粘贴</small></div>' +
-        '<div class="mcpGrid" style="margin-bottom:0">' +
-        '<div class="mcpSubCard"><div class="mcpCardHead"><b>stdio 模式（推荐）</b>' +
-        '<button type="button" class="mcpMiniBtn" data-do="copyMcpStdio">复制配置</button></div>' +
-        '<pre class="mcpCode">' + esc(info.stdioConfigJson) + '</pre></div>' +
-        '<div class="mcpSubCard"><div class="mcpCardHead"><b>Streamable HTTP</b>' +
-        '<div style="display:flex;gap:6px">' +
-        '<button type="button" class="mcpMiniBtn" data-do="copyMcpHttp">复制地址</button>' +
-        '<button type="button" class="mcpMiniBtn" data-do="copyMcpHttpJson">复制配置</button>' +
-        '</div></div><pre class="mcpCode">' + esc(info.httpConfigJson) + '</pre></div></div></div>' +
-        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>可用工具 · ' +
-        (info.tools?.length || 0) + '</b><small>数据目录：' + esc(info.dataDir) + '</small></div>' +
-        '<div class="mcpToolsWrap">' + toolsHtml + '</div></div>' +
-        '<div class="mcpCard" style="margin-bottom:14px"><div class="mcpCardHead"><b>调用记录</b>' +
-        '<div style="display:flex;gap:6px">' +
-        '<button type="button" class="mcpMiniBtn" data-do="refreshMcpCenter">刷新</button>' +
-        '<button type="button" class="mcpMiniBtn" data-do="clearMcpLogs">清空</button>' +
-        '</div></div><div class="mcpLogList">' + logsHtml + '</div></div>' +
-        btn('close', '', '完成', 'primary wide'),
-      'mcpSheet',
-    )
+    openDesktopSettings('mcp')
   }
 
   async function openMcpCenter(showToast = false) {
     try {
-      const info = await fetchMcpInfo()
-      renderMcpDialog(info)
+      await openDesktopSettings('mcp')
       if (showToast) notify('已刷新本机 Agent 与 MCP 状态')
     } catch {
       notify('无法获取 MCP 服务状态')
@@ -1755,20 +2014,23 @@
     if (msg.type === 'custom_parts_updated') {
       fetchCustomParts().then(() => {
         if (msg.summary) notify('自制组件 · ' + msg.summary)
+        if ($('dialog')?.dataset.settingsTab === 'custom' && !$('overlay').hidden) {
+          openDesktopSettings('custom')
+        }
       })
     }
     if (msg.type === 'mcp_client_connected' || msg.type === 'mcp_client_disconnected') {
       refreshMcpStatusSilently().then(() => {
-        if ($('dialog')?.classList.contains('mcpSheet') && !$('overlay').hidden) {
-          openMcpCenter(false)
+        if ($('dialog')?.dataset.settingsTab === 'mcp' && !$('overlay').hidden) {
+          openDesktopSettings('mcp')
         }
       })
       if (msg.type === 'mcp_client_connected' && msg.client?.name) {
         notify('Agent 已连接：' + msg.client.name)
       }
     }
-    if (msg.type === 'mcp_log' && $('dialog')?.classList.contains('mcpSheet') && !$('overlay').hidden) {
-      openMcpCenter(false)
+    if (msg.type === 'mcp_log' && $('dialog')?.dataset.settingsTab === 'mcp' && !$('overlay').hidden) {
+      openDesktopSettings('mcp')
     }
   }
 

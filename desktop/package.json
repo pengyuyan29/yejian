@@ -1,6 +1,6 @@
 {
   "name": "yejian-desktop",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "页间 Yejian 桌面端 — 1:1 复刻平板液态玻璃 UI 与完整公众号排版能力，内置 MCP Server 供 AI 调用",
   "main": "main.cjs",
   "private": true,

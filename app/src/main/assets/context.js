@@ -5,8 +5,18 @@ let suppressNextClickUntil = 0
 let longPressTimer = null
 let longPressStart = null
 let ctxOpenedAt = 0
+let ctxSubmenuCloseTimer = null
+let styleSwapState = { tab: 'all', applyAll: false }
+
+function closeContextSubmenu() {
+  clearTimeout(ctxSubmenuCloseTimer)
+  const sub = $('ctxLayer')?.querySelector('.ctxSubmenu')
+  if (sub) sub.remove()
+  $('ctxLayer')?.querySelectorAll('.ctxHasSub.is-sub-open').forEach((el) => el.classList.remove('is-sub-open'))
+}
 
 function closeContextMenu() {
+  clearTimeout(ctxSubmenuCloseTimer)
   const layer = $('ctxLayer')
   if (!layer || layer.hidden) return
   layer.hidden = true
@@ -310,12 +320,22 @@ function resolveContextSpec(target) {
   // 4. Canvas blocks
   const blockEl = target.closest('#paper .block')
   if (blockEl) {
-    if (target.closest('[contenteditable="true"]')) return null
+    const ed = target.closest('[contenteditable="true"]')
+    if (ed) {
+      const sel = window.getSelection?.()
+      if (sel && !sel.isCollapsed && sel.toString().trim()) return null
+      ed.blur?.()
+    }
     const idx = Number(blockEl.dataset.index)
     if (Number.isNaN(idx) || !doc.blocks[idx]) return null
     select(idx)
     const b = doc.blocks[idx]
     const sameCount = countBlocksOfKind(b.kind)
+    const styleCount =
+      (variants[b.kind]?.length || 0) +
+      (skins[b.kind]?.length || 0) +
+      (typeof artList === 'function' ? artList(b.kind).length : 0) +
+      (Array.isArray(window.YejianCustomParts) ? window.YejianCustomParts.length : 0)
     let items = ''
     if (hasPhoto(b)) {
       items += ctxMenuItem('replace:src', 'image', b.variant === 3 ? '替换左图…' : '替换图片…')
@@ -329,6 +349,14 @@ function resolveContextSpec(target) {
       items += ctxMenuItem('ctxEditBlock', 'text', '编辑文字')
     }
     items +=
+      '<button type="button" role="menuitem" class="menuItem ctxAccent ctxHasSub" data-do="ctxOpenStyleSwap" data-sub="swapStyle">' +
+      icon('style') +
+      '<span>样式替换</span>' +
+      '<small class="menuHint">' +
+      (styleCount ? styleCount + ' 款' : '切换') +
+      '</small>' +
+      icon('arrowRight') +
+      '</button>' +
       ctxMenuItem(
         'brush',
         'brush',
@@ -367,7 +395,430 @@ function triggerContextMenuAt(target, x, y) {
   return true
 }
 
+function buildSwapSubmenuHtml(b) {
+  if (!b) return ''
+  let html =
+    ctxMenuItem('ctxOpenStyleSwap', 'grid', '可视化样式替换…', '预览全部', 'ctxAccent') +
+    '<div class="menuSep"></div>'
+
+  const baseList = variants[b.kind] || []
+  if (baseList.length) {
+    html += '<div class="menuGroup">基础' + esc(kindLabel(b.kind)) + '样式 · ' + baseList.length + '</div>'
+    html += baseList
+      .map((label, v) => {
+        const on = b.kind !== 'custom' && !b.art && !b.skin && b.variant === v
+        return (
+          '<button type="button" role="menuitem" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="ctxSwapBase:' +
+          b.kind +
+          ':' +
+          v +
+          '"><span>' +
+          esc(label) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+
+  const skinList = skins[b.kind] || []
+  if (skinList.length) {
+    html += '<div class="menuGroup">主题皮肤 · ' + skinList.length + '</div>'
+    html += skinList
+      .slice(0, 14)
+      .map((t) => {
+        const on = b.skin === t.id
+        return (
+          '<button type="button" role="menuitem" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="ctxSwapSkin:' +
+          b.kind +
+          ':' +
+          esc(t.id) +
+          '"><i class="menuDot" style="background:' +
+          t.primary +
+          '"></i><span>' +
+          esc(t.name) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+
+  const arts = typeof artList === 'function' && b.kind !== 'table' && b.kind !== 'custom' && !(b.kind === 'grid' && [2, 3].includes(b.variant))
+    ? artList(b.kind)
+    : []
+  if (arts.length) {
+    html += '<div class="menuGroup">专题插画 · ' + arts.length + '</div>'
+    html += arts
+      .slice(0, 10)
+      .map(({ t, type, id }) => {
+        const on = b.art && b.art.motif === t.motif && b.art.type === type
+        return (
+          '<button type="button" role="menuitem" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="ctxSwapArt:' +
+          esc(id) +
+          '"><i class="menuDot" style="background:' +
+          t.ink +
+          '"></i><span>' +
+          esc(t.name + ' · ' + (artLabels[type] || '插画')) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+
+  if (['title', 'text', 'quote', 'custom'].includes(b.kind)) {
+    const convertTargets = [
+      ['title', 'title', '转为小节标题'],
+      ['text', 'text', '转为正文段落'],
+      ['quote', 'quote', '转为引用卡片'],
+    ].filter(([k]) => k !== b.kind)
+    html += '<div class="menuGroup">转换组件类型（保留文字）</div>'
+    html += convertTargets.map(([k, ic, lbl]) => ctxMenuItem('ctxConvertKind:' + k, ic, lbl)).join('')
+  }
+
+  const customList = Array.isArray(window.YejianCustomParts) ? window.YejianCustomParts : []
+  if (customList.length && ['title', 'text', 'quote', 'line', 'custom'].includes(b.kind)) {
+    html += '<div class="menuGroup">自制组件 · ' + customList.length + '</div>'
+    html += customList
+      .slice(0, 8)
+      .map((c) => {
+        const on = b.kind === 'custom' && b.customId === c.id
+        return (
+          '<button type="button" role="menuitem" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="ctxSwapCustom:' +
+          esc(c.id) +
+          '">' +
+          icon('layers') +
+          '<span>' +
+          esc(c.name) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+  return html
+}
+
+function openContextSubmenu(triggerEl) {
+  const layer = $('ctxLayer')
+  const b = current()
+  if (!layer || layer.hidden || !triggerEl || !b) return
+  closeContextSubmenu()
+  const itemsHtml = buildSwapSubmenuHtml(b)
+  if (!itemsHtml) return
+  triggerEl.classList.add('is-sub-open')
+  const sub = document.createElement('div')
+  sub.className = 'popoverMenu contextMenu ctxSubmenu'
+  sub.setAttribute('role', 'menu')
+  sub.innerHTML =
+    '<div class="menuGroup ctxHeader">样式替换 · ' +
+    esc(kindLabel(b.kind)) +
+    '</div><div class="menuBody">' +
+    itemsHtml +
+    '</div>'
+  layer.appendChild(sub)
+
+  const pad = 12
+  const tRect = triggerEl.getBoundingClientRect()
+  const w = Math.min(258, innerWidth - pad * 2)
+  const maxH = Math.min(460, innerHeight - pad * 2)
+  sub.style.width = w + 'px'
+  sub.style.maxHeight = Math.round(maxH) + 'px'
+  const h = Math.min(sub.scrollHeight || 320, maxH)
+
+  let left = tRect.right + 4
+  if (left + w + pad > innerWidth) left = Math.max(pad, tRect.left - w - 4)
+  let top = tRect.top - 6
+  if (top + h + pad > innerHeight) top = Math.max(pad, innerHeight - h - pad)
+  sub.style.left = Math.round(left) + 'px'
+  sub.style.top = Math.round(top) + 'px'
+}
+
+function convertCurrentBlockKind(targetKind) {
+  const b = current()
+  if (!b || !['title', 'text', 'quote'].includes(targetKind)) return
+  const keptText = b.text || ''
+  change(() => {
+    const fresh = block(targetKind, 0, keptText)
+    fresh.id = b.id
+    if (b.color) fresh.color = b.color
+    if (targetKind === 'title') {
+      fresh.number = String(
+        doc.blocks.slice(0, index + 1).filter((x) => x.kind === 'title').length + 1,
+      ).padStart(2, '0')
+    }
+    doc.blocks[index] = fresh
+  })
+  closeDialog()
+  notify('已转换为' + kindLabel(targetKind) + '，可撤销')
+}
+
+function swapCurrentBlockToCustom(customId) {
+  const b = current()
+  const list = Array.isArray(window.YejianCustomParts) ? window.YejianCustomParts : []
+  const comp = list.find((c) => c.id === customId)
+  if (!b || !comp) return notify('未找到该自制组件')
+  change(() => {
+    const keptText = b.text || comp.defaultText || ''
+    delete b.skin
+    delete b.art
+    b.kind = 'custom'
+    b.customId = comp.id
+    b.customName = comp.name
+    b.customCategory = comp.category || 'decoration'
+    b.customHtml = comp.html
+    b.text = keptText
+    if (comp.label) b.label = comp.label
+    if (comp.accent) b.color = comp.accent
+  })
+  closeDialog()
+  notify('已替换为自制组件「' + comp.name + '」，可撤销')
+}
+
+function openStyleSwapDialog(tab = styleSwapState.tab) {
+  const b = current()
+  if (!b) return
+  const baseList = variants[b.kind] || []
+  const skinList = skins[b.kind] || []
+  const arts =
+    typeof artList === 'function' && b.kind !== 'table' && b.kind !== 'custom' && !(b.kind === 'grid' && [2, 3].includes(b.variant))
+      ? artList(b.kind)
+      : []
+  const customList = Array.isArray(window.YejianCustomParts) ? window.YejianCustomParts : []
+  const canConvert = ['title', 'text', 'quote', 'custom'].includes(b.kind)
+  const sameCount = countBlocksOfKind(b.kind)
+
+  const tabs = [
+    ['all', '全部样式'],
+    ...(baseList.length ? [['base', '基础样式 (' + baseList.length + ')']] : []),
+    ...(skinList.length ? [['skin', '主题皮肤 (' + skinList.length + ')']] : []),
+    ...(arts.length ? [['art', '专题插画 (' + arts.length + ')']] : []),
+    ...(customList.length && ['title', 'text', 'quote', 'line', 'custom'].includes(b.kind)
+      ? [['custom', '自制组件 (' + customList.length + ')']]
+      : []),
+    ...(canConvert ? [['convert', '转换类型']] : []),
+  ]
+  const validIds = tabs.map((t) => t[0])
+  styleSwapState.tab = validIds.includes(tab) ? tab : 'all'
+  const activeTab = styleSwapState.tab
+
+  const previewSampleText = (b.text || '').trim().slice(0, 28) || (b.kind === 'title' ? '小节标题示例' : b.kind === 'quote' ? '向着光，慢慢走。' : '在这里写下你的故事。')
+
+  const cards = []
+  if (activeTab === 'all' || activeTab === 'base') {
+    baseList.forEach((label, v) => {
+      const sample = clone({ blocks: [b] }).blocks[0]
+      sample.text = previewSampleText
+      delete sample.skin
+      delete sample.art
+      sample.variant = v
+      const on = b.kind !== 'custom' && !b.art && !b.skin && b.variant === v
+      cards.push(
+        '<button type="button" class="swapCard ' +
+          (on ? 'is-active' : '') +
+          '" data-do="' +
+          (styleSwapState.applyAll ? 'ctxApplyAll:base:' : 'ctxSwapBase:') +
+          b.kind +
+          ':' +
+          v +
+          '">' +
+          '<div class="swapCardPreview">' +
+          render(sample, doc.theme, false) +
+          '</div><div class="swapCardFoot"><span class="swapCardName">' +
+          esc(label) +
+          '</span><span class="swapCardTag">' +
+          (on ? '当前' : '基础') +
+          '</span></div></button>',
+      )
+    })
+  }
+  if (activeTab === 'all' || activeTab === 'skin') {
+    skinList.forEach((t) => {
+      const sample = clone({ blocks: [b] }).blocks[0]
+      sample.text = previewSampleText
+      skinBlock(sample, t)
+      sample.ownAccent = true
+      const on = b.skin === t.id
+      cards.push(
+        '<button type="button" class="swapCard ' +
+          (on ? 'is-active' : '') +
+          '" data-do="' +
+          (styleSwapState.applyAll ? 'ctxApplyAll:skin:' : 'ctxSwapSkin:') +
+          b.kind +
+          ':' +
+          esc(t.id) +
+          '">' +
+          '<div class="swapCardPreview">' +
+          render(sample, doc.theme, false) +
+          '</div><div class="swapCardFoot"><span class="swapCardName">' +
+          esc(t.name) +
+          '</span><span class="swapCardTag">' +
+          (on ? '当前' : esc(t.group || '皮肤')) +
+          '</span></div></button>',
+      )
+    })
+  }
+  if (activeTab === 'all' || activeTab === 'art') {
+    arts.forEach(({ t, type, id }) => {
+      const sample = clone({ blocks: [b] }).blocks[0]
+      sample.text = previewSampleText
+      artBlock(t, type, sample)
+      const on = b.art && b.art.motif === t.motif && b.art.type === type
+      cards.push(
+        '<button type="button" class="swapCard ' +
+          (on ? 'is-active' : '') +
+          '" data-do="' +
+          (styleSwapState.applyAll ? 'ctxApplyAll:art:' : 'ctxSwapArt:') +
+          esc(id) +
+          '">' +
+          '<div class="swapCardPreview">' +
+          render(sample, doc.theme, false) +
+          '</div><div class="swapCardFoot"><span class="swapCardName">' +
+          esc(t.name + ' · ' + (artLabels[type] || '插画')) +
+          '</span><span class="swapCardTag">' +
+          (on ? '当前' : '插画') +
+          '</span></div></button>',
+      )
+    })
+  }
+  if ((activeTab === 'all' || activeTab === 'custom') && customList.length && ['title', 'text', 'quote', 'line', 'custom'].includes(b.kind)) {
+    customList.forEach((c) => {
+      const sample = {
+        ...block('text', 0, previewSampleText),
+        kind: 'custom',
+        customId: c.id,
+        customName: c.name,
+        customHtml: c.html,
+        label: c.label || '',
+        color: c.accent || doc.theme,
+      }
+      const on = b.kind === 'custom' && b.customId === c.id
+      cards.push(
+        '<button type="button" class="swapCard ' +
+          (on ? 'is-active' : '') +
+          '" data-do="ctxSwapCustom:' +
+          esc(c.id) +
+          '">' +
+          '<div class="swapCardPreview">' +
+          render(sample, doc.theme, false) +
+          '</div><div class="swapCardFoot"><span class="swapCardName">' +
+          esc(c.name) +
+          '</span><span class="swapCardTag">' +
+          (on ? '当前' : '自制') +
+          '</span></div></button>',
+      )
+    })
+  }
+  if ((activeTab === 'convert' || (activeTab === 'all' && b.kind === 'custom')) && canConvert) {
+    ;[
+      ['title', '小节标题'],
+      ['text', '正文段落'],
+      ['quote', '引用卡片'],
+    ]
+      .filter(([k]) => k !== b.kind)
+      .forEach(([k, lbl]) => {
+        const sample = block(k, 0, previewSampleText)
+        cards.push(
+          '<button type="button" class="swapCard" data-do="ctxConvertKind:' +
+            k +
+            '">' +
+            '<div class="swapCardPreview">' +
+            render(sample, doc.theme, false) +
+            '</div><div class="swapCardFoot"><span class="swapCardName">转换为' +
+            esc(lbl) +
+            '</span><span class="swapCardTag">保留文字</span></div></button>',
+        )
+      })
+  }
+
+  const filterBar =
+    '<div class="swapTopBar"><div class="swapFilterBar">' +
+    tabs
+      .map(
+        ([id, label]) =>
+          '<button type="button" class="helpTabBtn ' +
+          (activeTab === id ? 'is-active' : '') +
+          '" data-do="ctxSwapTab:' +
+          id +
+          '">' +
+          esc(label) +
+          '</button>',
+      )
+      .join('') +
+    '</div>' +
+    (sameCount > 1 && b.kind !== 'custom'
+      ? '<button type="button" class="qfToggle ' +
+        (styleSwapState.applyAll ? 'on' : '') +
+        '" data-do="ctxSwapToggleAll"><i>' +
+        (styleSwapState.applyAll ? icon('check') : '') +
+        '</i><span>同步替换全文 ' +
+        sameCount +
+        ' 处' +
+        esc(kindLabel(b.kind)) +
+        '</span></button>'
+      : '') +
+    '</div>'
+
+  showDialog(
+    '样式替换 <small>' + esc(kindLabel(b.kind)) + '</small>',
+    filterBar +
+      '<div class="swapGrid">' +
+      (cards.length ? cards.join('') : '<div class="mcpEmptyAgents">当前组件暂无可替换的其他样式。</div>') +
+      '</div>',
+    'styleSwapSheet',
+  )
+}
+
 function handleContextAction(key, parts) {
+  if (key === 'ctxOpenStyleSwap') {
+    styleSwapState.applyAll = false
+    openStyleSwapDialog('all')
+    return true
+  }
+  if (key === 'ctxSwapTab') {
+    openStyleSwapDialog(parts[1] || 'all')
+    return true
+  }
+  if (key === 'ctxSwapToggleAll') {
+    styleSwapState.applyAll = !styleSwapState.applyAll
+    openStyleSwapDialog(styleSwapState.tab)
+    return true
+  }
+  if (key === 'ctxSwapBase') {
+    applyStyleToCurrent({ mode: 'base', kind: parts[1], variant: Number(parts[2]) })
+    return true
+  }
+  if (key === 'ctxSwapSkin') {
+    applyStyleToCurrent({ mode: 'skin', kind: parts[1], skinId: parts.slice(2).join(':') })
+    return true
+  }
+  if (key === 'ctxSwapArt') {
+    const artId = parts.slice(1).join(':')
+    const type = artId.split('-')[1]
+    applyStyleToCurrent({ mode: 'art', artId, kind: artKinds[type] })
+    return true
+  }
+  if (key === 'ctxSwapCustom') {
+    swapCurrentBlockToCustom(parts.slice(1).join(':'))
+    return true
+  }
+  if (key === 'ctxConvertKind') {
+    convertCurrentBlockKind(parts[1])
+    return true
+  }
   if (key === 'ctxApplyCur' || key === 'ctxApplyAll') {
     const mode = parts[1]
     const spec =
@@ -408,12 +859,40 @@ function handleContextAction(key, parts) {
 
 // 鼠标右键菜单监听
 document.addEventListener('contextmenu', (e) => {
-  if (e.target.closest('input,textarea,[contenteditable="true"]')) return
+  if (e.target.closest('input,textarea')) return
+  const ed = e.target.closest('[contenteditable="true"]')
+  if (ed) {
+    const sel = window.getSelection?.()
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return
+  }
   if (triggerContextMenuAt(e.target, e.clientX, e.clientY)) {
     e.preventDefault()
     e.stopPropagation()
   }
 })
+
+// 级联子菜单悬停展开（鼠标移到「样式替换 ▸」自动弹出子菜单）
+$('ctxLayer')?.addEventListener(
+  'pointerover',
+  (e) => {
+    if (e.pointerType === 'touch') return
+    const subTrigger = e.target.closest('.ctxHasSub')
+    if (subTrigger) {
+      clearTimeout(ctxSubmenuCloseTimer)
+      if (!subTrigger.classList.contains('is-sub-open')) openContextSubmenu(subTrigger)
+      return
+    }
+    if (e.target.closest('.ctxSubmenu')) {
+      clearTimeout(ctxSubmenuCloseTimer)
+      return
+    }
+    if (e.target.closest('.contextMenu')) {
+      clearTimeout(ctxSubmenuCloseTimer)
+      ctxSubmenuCloseTimer = setTimeout(closeContextSubmenu, 180)
+    }
+  },
+  true,
+)
 
 // 触摸 / 手写笔长按唤出同等上下文菜单
 document.addEventListener(
@@ -540,4 +1019,141 @@ window.onNativeHover = (x, y) => {
   updateHoverFromTarget(el)
 }
 window.clearAllHover = clearAllHover
+
+// =========================================================================
+// 全局单行省略 + 鼠标悬停平滑滚动文字（除推文画布 / Markdown 预览 / 代码块 / 多行输入框外）
+// =========================================================================
+;(function initHoverMarquee() {
+  const EXCLUDE_SEL =
+    '#paper,.preview,#mdPreview,.sample,.cpPreviewBox,.tbPreview,.swapCardPreview,.mdView,pre,textarea,input,select,[contenteditable="true"]'
+  const CONTAINER_SEL =
+    'button,.menuItem,.menuAction,.settingsNavBtn,.settingsPaneHead,.prefSectionHead,.prefSkinCard,.prefToggleRow,.prefToggleText,.mcpHeroMeta,.mcpConnBar,.mcpConnChip,.mcpAgentRow,.mcpCardHead,.mcpLogItem,.cpCardTop,.finderRow,.finderTile,.finderSideItem,.finderCrumb,.cardGrid .doc,.outlineItem,.pickerBtn,.qfSchemeBtn,.qfFieldLabel,.qfToggle,.theme,.itemBar,#status'
+
+  const active = new Map() // el -> { raf, lastTs, dir, pauseUntil, max }
+
+  function stopOne(el) {
+    const st = active.get(el)
+    if (!st) return
+    cancelAnimationFrame(st.raf)
+    active.delete(el)
+    el.classList.remove('yj-marquee-active')
+    el.scrollLeft = 0
+  }
+
+  function stopAll() {
+    for (const el of Array.from(active.keys())) stopOne(el)
+  }
+
+  function isOverflowSingleLine(el) {
+    if (!el || el.nodeType !== 1) return false
+    if (el.closest(EXCLUDE_SEL)) return false
+    if (el.clientWidth < 12) return false
+    if (el.scrollWidth <= el.clientWidth + 2) return false
+    const cs = getComputedStyle(el)
+    if (cs.whiteSpace !== 'nowrap') return false
+    if (cs.overflowX !== 'hidden' && cs.overflowX !== 'clip') return false
+    return true
+  }
+
+  function startOne(el) {
+    if (active.has(el) || !isOverflowSingleLine(el)) return
+    el.classList.add('yj-marquee-active')
+    const max = el.scrollWidth - el.clientWidth
+    if (max <= 2) {
+      el.classList.remove('yj-marquee-active')
+      return
+    }
+    const state = { raf: 0, lastTs: performance.now(), dir: 1, pauseUntil: performance.now() + 340, max, pos: 0 }
+    active.set(el, state)
+
+    const step = (now) => {
+      if (!active.has(el) || !el.isConnected) {
+        stopOne(el)
+        return
+      }
+      const curMax = el.scrollWidth - el.clientWidth
+      if (curMax <= 2) {
+        stopOne(el)
+        return
+      }
+      state.max = curMax
+      const dt = Math.min(48, Math.max(0, now - state.lastTs))
+      state.lastTs = now
+      if (now >= state.pauseUntil) {
+        const speed = state.dir > 0 ? 54 : 80 // px/s
+        state.pos += (state.dir * speed * dt) / 1000
+        if (state.dir > 0 && state.pos >= state.max) {
+          state.pos = state.max
+          el.scrollLeft = state.max
+          state.dir = -1
+          state.pauseUntil = now + 900
+        } else if (state.dir < 0 && state.pos <= 0) {
+          state.pos = 0
+          el.scrollLeft = 0
+          state.dir = 1
+          state.pauseUntil = now + 680
+        } else {
+          el.scrollLeft = Math.round(state.pos)
+        }
+      }
+      state.raf = requestAnimationFrame(step)
+    }
+    state.raf = requestAnimationFrame(step)
+  }
+
+  function collectTargets(rawTarget) {
+    const set = new Set()
+    if (!rawTarget || !(rawTarget instanceof Element)) return set
+    if (rawTarget.closest(EXCLUDE_SEL)) return set
+
+    // Check target and immediate ancestors
+    let node = rawTarget
+    for (let depth = 0; depth < 4 && node && node !== document.body; depth++) {
+      if (isOverflowSingleLine(node)) set.add(node)
+      node = node.parentElement
+    }
+
+    // Also check truncated text elements inside the hovered control/row
+    const box = rawTarget.closest(CONTAINER_SEL)
+    if (box && !box.closest(EXCLUDE_SEL)) {
+      if (isOverflowSingleLine(box)) set.add(box)
+      const kids = box.querySelectorAll('span,b,strong,small,code,p,.mcpAgentPath,.finderTileName,.finderRowName,.pickerLabel,.mcpBarLabel,.swapCardName,.settingsNavLabel,.cpDesc,.prefSingleHint')
+      for (const k of kids) {
+        if (set.size >= 5) break
+        if (isOverflowSingleLine(k)) set.add(k)
+      }
+    }
+    return set
+  }
+
+  let lastHoverNode = null
+  document.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType === 'touch') return
+      const t = e.target
+      if (t === lastHoverNode) return
+      lastHoverNode = t
+      const nextSet = collectTargets(t)
+      for (const el of Array.from(active.keys())) {
+        if (!nextSet.has(el)) stopOne(el)
+      }
+      for (const el of nextSet) startOne(el)
+    },
+    { passive: true },
+  )
+
+  document.addEventListener('mouseleave', () => {
+    lastHoverNode = null
+    stopAll()
+  })
+  window.addEventListener('blur', () => {
+    lastHoverNode = null
+    stopAll()
+  })
+  document.addEventListener('mousedown', () => {
+    lastHoverNode = null
+    stopAll()
+  })
+})()
 

@@ -599,6 +599,13 @@ function palette(c, act) {
   )
 }
 function currentStyleSummary(b) {
+  if (b.kind === 'custom' || b.customHtml) {
+    return {
+      badge: '自制',
+      name: b.customName || '自制组件',
+      dot: b.color || doc.theme,
+    }
+  }
   if (b.art) {
     return {
       badge: '插画',
@@ -725,25 +732,53 @@ function drawPanel() {
 }
 function openStyleMenu(anchor) {
   const b = current()
-  let body = '<div class="menuGroup">基础样式</div>'
-  body += variants[b.kind]
-    .map((l, v) => {
-      const on = !b.art && !b.skin && v === b.variant
-      return (
-        '<button type="button" role="option" aria-selected="' +
-        on +
-        '" class="menuItem ' +
-        (on ? 'active' : '') +
-        '" data-do="variant:' +
-        v +
-        '"><span>' +
-        esc(l) +
-        '</span>' +
-        (on ? icon('check') : '') +
-        '</button>'
-      )
-    })
-    .join('')
+  const baseList = variants[b.kind] || []
+  let body = ''
+  if (baseList.length) {
+    body += '<div class="menuGroup">基础样式</div>'
+    body += baseList
+      .map((l, v) => {
+        const on = !b.art && !b.skin && v === b.variant
+        return (
+          '<button type="button" role="option" aria-selected="' +
+          on +
+          '" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="variant:' +
+          v +
+          '"><span>' +
+          esc(l) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+  if (b.kind === 'custom' && Array.isArray(window.YejianCustomParts) && window.YejianCustomParts.length) {
+    body += '<div class="menuGroup">自制组件库 · ' + window.YejianCustomParts.length + '</div>'
+    body += window.YejianCustomParts
+      .map((c) => {
+        const on = b.customId === c.id
+        return (
+          '<button type="button" role="option" aria-selected="' +
+          on +
+          '" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="ctxSwapCustom:' +
+          esc(c.id) +
+          '"><span>' +
+          esc(c.name) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+  if (!body) {
+    body = '<div class="menuGroup">可右键点击正文块进行样式替换</div>'
+  }
   if (skins[b.kind]?.length) {
     body += '<div class="menuGroup">主题皮肤 · ' + skins[b.kind].length + '</div>'
     body += skins[b.kind]
@@ -940,24 +975,128 @@ function goBack() {
   }
   return false
 }
-function appearance() {
-  showDialog(
-    '外观与设置',
-    '<div class="settingsCard">' +
+let activeSharedSettingsTab = 'appearance'
+let activeHelpDocTab = 'start'
+function appearance(tabId = activeSharedSettingsTab) {
+  if (typeof window.openDesktopSettings === 'function') {
+    window.openDesktopSettings(tabId)
+    return
+  }
+  activeSharedSettingsTab = ['appearance', 'sync', 'updates', 'about'].includes(tabId) ? tabId : 'appearance'
+  const navItems = [
+    ['appearance', 'glass', '外观与玻璃'],
+    ['sync', 'send', '公众号同步'],
+    ['updates', 'update', '素材与更新'],
+    ['about', 'book', '帮助与许可'],
+  ]
+  const navHtml =
+    '<div class="settingsSidebar">' +
+    '<div class="settingsNavGroup">常规设置</div>' +
+    navItems
+      .map(
+        ([id, ic, label]) =>
+          '<button type="button" class="settingsNavBtn ' +
+          (activeSharedSettingsTab === id ? 'is-active' : '') +
+          '" data-do="settingsTab:' +
+          id +
+          '">' +
+          icon(ic) +
+          '<span>' +
+          esc(label) +
+          '</span></button>',
+      )
+      .join('') +
+    '</div>'
+
+  let paneTitle = '外观与玻璃'
+  let paneSub = '拖动滑块实时调节顶栏与侧栏的通透度'
+  let paneBody = ''
+
+  if (activeSharedSettingsTab === 'appearance') {
+    paneBody =
+      '<div class="settingsCard">' +
       '<div class="cardTop"><div><strong>液态玻璃调节</strong><small>拖动滑块实时调节顶栏与侧栏的通透度</small></div>' +
       '<button type="button" class="linkBtn" data-do="reset">恢复默认</button></div>' +
       '<div class="glassPreview"><div class="previewTags"><span>标题</span><span>正文</span><span>插画</span><span>配色</span></div>' +
       '<div class="previewPill glass">实时玻璃预览</div></div>' +
       range('opacity', '不透明度', Number(localStorage.opacity || 25), 5, 90, 1, '%') +
       range('blur', '模糊强度', Number(localStorage.blur || 22), 0, 40, 1, 'px') +
+      '</div>'
+  } else if (activeSharedSettingsTab === 'sync') {
+    paneTitle = '公众号同步'
+    paneSub = '配置自建同步服务器地址与连接码'
+    const paired = Boolean(window.Yejian?.paired?.())
+    const savedHost = window.Yejian?.getSyncServer ? String(window.Yejian.getSyncServer() || '') : ''
+    paneBody =
+      '<div class="settingsCard">' +
+      '<div class="cardTop"><div><strong>自建同步服务器</strong><small>' +
+      (paired ? '已保存连接设置，可直接推送至公众号草稿箱' : '完全离线运行，可按需填写你的自建同步服务') +
+      '</small></div>' +
+      '<button type="button" class="linkBtn" data-do="connect">连接码与测试</button></div>' +
+      '<div class="prefInlineRow">' +
+      '<input id="sharedSyncUrlInput" class="cpInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://sync.example.com" value="' +
+      esc(savedHost) +
+      '">' +
+      '<button type="button" class="linkBtn" data-do="saveSharedSyncUrl">保存地址</button>' +
+      '</div></div>' +
+      '<div class="settingsCard">' +
+      '<div class="cardTop"><div><strong>配置与部署指引</strong><small>3 分钟在自有 Linux 服务器部署开源同步后端</small></div>' +
+      '<button type="button" class="linkBtn" data-do="helpTab:sync">查看指引</button></div></div>'
+  } else if (activeSharedSettingsTab === 'updates') {
+    paneTitle = '素材与更新'
+    paneSub = '从 GitHub 检查应用更新与模板组件热更新'
+    paneBody =
+      '<div class="settingsCard actionList">' +
+      btn('update', 'update', '检查应用更新（GitHub Releases）', 'settingRow') +
+      '<div class="divider"></div>' +
+      btn('refresh', 'refresh', '从 GitHub 刷新模板与组件', 'settingRow') +
+      '</div>'
+  } else {
+    paneTitle = '帮助与许可'
+    paneSub = '内置使用说明与开源主题许可'
+    const tabs = [
+      ['start', '快速上手'],
+      ['mcp', 'MCP 与组件'],
+      ['sync', '公众号导入'],
+      ['data', '数据与更新'],
+    ]
+    paneBody =
+      '<div class="helpTabBar">' +
+      tabs
+        .map(
+          ([id, label]) =>
+            '<button type="button" class="helpTabBtn ' +
+            (activeHelpDocTab === id ? 'is-active' : '') +
+            '" data-do="helpTab:' +
+            id +
+            '">' +
+            esc(label) +
+            '</button>',
+        )
+        .join('') +
+      '</div>' +
+      '<div class="helpContent mdView">' +
+      renderSafeMarkdown(HELP_DOCS[activeHelpDocTab] || HELP_DOCS.start) +
       '</div>' +
       '<div class="settingsCard actionList">' +
-      btn('update', 'update', '检查应用更新', 'settingRow') +
-      '<div class="divider"></div>' +
-      btn('credits', 'book', '主题来源与许可', 'settingRow') +
-      '</div>' +
-      btn('close', '', '完成', 'primary wide'),
-    'appearance',
+      btn('credits', 'book', '主题来源与许可（28 套 md-wechat 主题）', 'settingRow') +
+      '</div>'
+  }
+
+  showDialog(
+    '设置 <small>' + esc(paneTitle) + '</small>',
+    '<div class="settingsLayout">' +
+      navHtml +
+      '<div class="settingsPane">' +
+      '<div class="settingsPaneHead"><strong>' +
+      esc(paneTitle) +
+      '</strong><small>' +
+      esc(paneSub) +
+      '</small></div>' +
+      '<div class="settingsPaneBody">' +
+      paneBody +
+      '</div></div></div>',
+    'settingsSplitSheet',
   )
 }
 function renderSafeMarkdown(raw) {
@@ -1081,37 +1220,12 @@ curl -fsS https://sync.example.com/healthz
 }
 
 function openHelpDialog(activeTab = 'start') {
-  const tabs = [
-    ['start', '快速上手'],
-    ['mcp', 'MCP 与自制组件'],
-    ['sync', '公众号一键导入'],
-    ['data', '数据与更新'],
-  ]
-  const tabBar =
-    '<div class="helpTabBar">' +
-    tabs
-      .map(
-        ([id, label]) =>
-          '<button type="button" class="helpTabBtn ' +
-          (activeTab === id ? 'is-active' : '') +
-          '" data-do="helpTab:' +
-          id +
-          '">' +
-          esc(label) +
-          '</button>',
-      )
-      .join('') +
-    '</div>'
-  const md = HELP_DOCS[activeTab] || HELP_DOCS.start
-  showDialog(
-    '帮助文档',
-    tabBar +
-      '<div class="helpContent mdView">' +
-      renderSafeMarkdown(md) +
-      '</div>' +
-      btn('close', '', '完成', 'primary wide'),
-    'helpSheet',
-  )
+  activeHelpDocTab = HELP_DOCS[activeTab] ? activeTab : 'start'
+  if (typeof window.openDesktopSettings === 'function') {
+    window.openDesktopSettings('about', activeHelpDocTab)
+    return
+  }
+  appearance('about')
 }
 
 function showUpdateDialog(raw) {
@@ -1183,6 +1297,7 @@ window.showUpdateDialog = showUpdateDialog
 window.updateProgress = updateProgress
 window.renderSafeMarkdown = renderSafeMarkdown
 window.openHelpDialog = openHelpDialog
+window.HELP_DOCS = HELP_DOCS
 function applyGlass() {
   document.documentElement.style.setProperty('--alpha', Number(localStorage.opacity || 25) / 100)
   document.documentElement.style.setProperty('--blur', (localStorage.blur || 22) + 'px')

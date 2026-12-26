@@ -147,7 +147,7 @@ const variants = {
   grid: ['左图右文', '左文右图', '双栏文字', '双图并排'],
   table: ['主题表头', '斑马条纹', '全框表格', '极简三线'],
 }
-const kindLabel = (k) => categories[k] || (k === 'table' ? '表格' : k)
+const kindLabel = (k) => categories[k] || (k === 'table' ? '表格' : k === 'custom' ? '自制组件' : k)
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9)
 // 组件属性都是基本类型。历史记录复用图片字符串，避免每次编辑都复制整篇图片数据。
 const clone = (d) => ({
