@@ -362,8 +362,13 @@ function resolveContextSpec(target) {
       (Array.isArray(window.YejianCustomParts) ? window.YejianCustomParts.length : 0)
     let items = ''
     if (hasPhoto(b)) {
-      items += ctxMenuItem('replace:src', 'image', b.variant === 3 ? '替换左图…' : '替换图片…')
-      if (b.variant === 3) items += ctxMenuItem('replace:src2', 'image', '替换右图…')
+      const dual = b.kind === 'grid' && b.variant === 3
+      items += ctxMenuItem('replace:src', 'image', dual ? '替换左图…' : '替换图片…')
+      items += ctxMenuItem('crop:src', 'crop', dual ? '裁剪与编辑左图…' : '裁剪与编辑图片…')
+      if (dual) {
+        items += ctxMenuItem('replace:src2', 'image', '替换右图…')
+        items += ctxMenuItem('crop:src2', 'crop', '裁剪与编辑右图…')
+      }
     }
     if (b.kind === 'table') {
       items +=

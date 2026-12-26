@@ -52,6 +52,12 @@ const paths = {
   clock: 'M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
   docFile: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm0 0v6h6M8 13h8M8 17h5',
   device: 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm4 16h8M12 17v4',
+  crop: 'M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2',
+  indent: 'M3 5h18M9 10h12M9 15h12M3 20h18M3 10l3 2.5L3 15',
+  rotateLeft: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+  rotateRight: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+  flipH: 'M12 3v18M8 7l-5 5 5 5V7zM16 7l5 5-5 5V7z',
+  flipV: 'M3 12h18M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z',
 }
 const icon = (name) =>
   name === 'logo'
@@ -257,10 +263,31 @@ function makeDoc(i) {
   ]
   return d
 }
+function effectiveTextIndent(b) {
+  if (!b || b.kind !== 'text') return null
+  if (b.indent === true) return true
+  if (b.indent === false) return false
+  if (!b.art && !b.skin && b.variant === 1) return true
+  return null
+}
 function field(b, key, edit) {
+  const indentState = key === 'text' ? effectiveTextIndent(b) : null
+  const indentStyle = indentState === true ? ';text-indent:2em' : indentState === false ? ';text-indent:0' : ''
+  if (!edit && indentState === true && key === 'text' && !b.runs?.length && String(b[key] ?? '').includes('\n')) {
+    const lines = String(b[key]).split('\n')
+    return lines
+      .map((line) =>
+        line.trim()
+          ? '<section style="margin:0;padding:0;text-indent:2em;overflow-wrap:anywhere">' + esc(line) + '</section>'
+          : '<section style="margin:0;padding:0;height:0.6em"></section>',
+      )
+      .join('')
+  }
   const s = key === 'text' && b.runs?.length ? richText(b) : esc(b[key]).replace(/\n/g, '<br>')
   return (
-    '<span style="display:block;min-width:0;overflow-wrap:anywhere"' +
+    '<span style="display:block;min-width:0;overflow-wrap:anywhere' +
+    indentStyle +
+    '"' +
     (edit ? ' data-key="' + key + '" contenteditable="false" spellcheck="false"' : '') +
     '>' +
     s +
@@ -354,7 +381,8 @@ function render(b, c, edit = false, flow = 'single') {
         t
   }
   if (k === 'text') {
-    const indentCss = b.indent === true ? ';text-indent:2em' : b.indent === false ? ';text-indent:0' : ''
+    const indentState = effectiveTextIndent(b)
+    const indentCss = indentState === true ? 'text-indent:2em' : indentState === false ? 'text-indent:0' : ''
     extra = [
       '',
       'text-indent:2em',
@@ -376,7 +404,10 @@ function render(b, c, edit = false, flow = 'single') {
       if (v === 3) extra = 'border:1px solid ' + c + '77;border-top:none;padding:6px 16px 16px'
       if (v === 4) extra = 'background:' + soft + ';border-left:4px solid ' + c + ';padding:6px 16px 14px;border-radius:0 0 12px 0'
     }
-    if (indentCss) extra += indentCss
+    if (indentCss) {
+      extra = extra.replace(/;?text-indent\s*:[^;]+/gi, '')
+      extra = extra ? extra + ';' + indentCss : indentCss
+    }
     if (v === 4 && (flow === 'single' || flow === 'first')) {
       content =
         '<section style="font-size:12px;font-weight:700;letter-spacing:1px;color:' +

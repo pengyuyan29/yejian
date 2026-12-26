@@ -4552,3 +4552,225 @@ button > span {
     outline-offset: 2px;
   }
 }
+
+
+/* ---- 图片操作双按钮 & 内置图片裁剪工作室 ---- */
+.imgOpsRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.imgOpsRow button {
+  width: 100%;
+  justify-content: center;
+  min-width: 0;
+}
+#dialog.cropperSheet {
+  width: min(740px, calc(100vw - 32px));
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+}
+.cropTopBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.cropRatioRow,
+.cropTransRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cropRatioBtn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(30, 42, 58, 0.14);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink, #1e293b);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.cropRatioBtn.active {
+  background: var(--accent, #2d5b94);
+  border-color: var(--accent, #2d5b94);
+  color: #ffffff;
+  font-weight: 600;
+}
+.cropTransRow button {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.cropTransRow button svg {
+  width: 15px;
+  height: 15px;
+}
+.cropStage {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 36, 0.08);
+  border: 1px solid rgba(30, 42, 58, 0.1);
+  border-radius: 14px;
+  padding: 14px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cropCanvasWrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  touch-action: none;
+}
+#cropPreviewCanvas {
+  display: block;
+}
+.cropBox {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 0 0 9999px rgba(10, 14, 22, 0.56);
+  cursor: move;
+}
+.cropGridH,
+.cropGridV {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.36);
+}
+.cropGridH {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.cropGridH.g1 {
+  top: 33.333%;
+}
+.cropGridH.g2 {
+  top: 66.666%;
+}
+.cropGridV {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.cropGridV.g1 {
+  left: 33.333%;
+}
+.cropGridV.g2 {
+  left: 66.666%;
+}
+.cropHandle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  z-index: 3;
+}
+.cropHandle:after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-color: #ffffff;
+  border-style: solid;
+  border-width: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+.cropHandle.nw {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+.cropHandle.nw:after {
+  border-top-width: 3px;
+  border-left-width: 3px;
+}
+.cropHandle.ne {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+.cropHandle.ne:after {
+  border-top-width: 3px;
+  border-right-width: 3px;
+}
+.cropHandle.sw {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+.cropHandle.sw:after {
+  border-bottom-width: 3px;
+  border-left-width: 3px;
+}
+.cropHandle.se {
+  bottom: -5px;
+  right: -5px;
+  cursor: nwse-resize;
+}
+.cropHandle.se:after {
+  border-bottom-width: 3px;
+  border-right-width: 3px;
+}
+.cropEdge {
+  position: absolute;
+  z-index: 2;
+}
+.cropEdge.n {
+  top: -6px;
+  left: 16px;
+  right: 16px;
+  height: 12px;
+  cursor: ns-resize;
+}
+.cropEdge.s {
+  bottom: -6px;
+  left: 16px;
+  right: 16px;
+  height: 12px;
+  cursor: ns-resize;
+}
+.cropEdge.w {
+  left: -6px;
+  top: 16px;
+  bottom: 16px;
+  width: 12px;
+  cursor: ew-resize;
+}
+.cropEdge.e {
+  right: -6px;
+  top: 16px;
+  bottom: 16px;
+  width: 12px;
+  cursor: ew-resize;
+}
+.cropFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(30, 42, 58, 0.1);
+}
+.cropDimInfo {
+  font-size: 12.5px;
+  color: var(--muted, #5c6b7e);
+  font-variant-numeric: tabular-nums;
+}
+.cropFooterBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

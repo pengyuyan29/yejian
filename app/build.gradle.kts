@@ -57,8 +57,8 @@ android {
         applicationId = "studio.yejian.pad"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.9.9"
+        versionCode = 25
+        versionName = "0.9.10"
     }
     signingConfigs {
         create("release") {

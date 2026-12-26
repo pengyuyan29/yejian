@@ -696,7 +696,36 @@ function runAutoFormat() {
           if (!b.art && !b.skin && b.variant === 1) b.variant = 0
           ch = true
         } else if (st.textStyle !== 'keep') {
-          delete b.indent
+          if (st.textStyle === 'base:1') b.indent = true
+          else delete b.indent
+        }
+        if (st.textAlign !== 'keep') {
+          b.align = st.textAlign
+          ch = true
+        }
+        if (ch) touched.text++
+      } else if (
+        b.kind === 'custom' &&
+        b.customCategory === 'card' &&
+        b.customHtml &&
+        b.customHtml.includes('{{text}}') &&
+        !b.customHtml.includes('{{label}}') &&
+        !/border-left|<table/i.test(b.customHtml)
+      ) {
+        let ch = false
+        if (cfg) {
+          b.size = cfg.size
+          b.leading = cfg.leading
+          b.spacing = cfg.spacing
+          b.space = cfg.space
+          ch = true
+        }
+        if (st.textIndent === 'on') {
+          b.indent = true
+          ch = true
+        } else if (st.textIndent === 'off') {
+          b.indent = false
+          ch = true
         }
         if (st.textAlign !== 'keep') {
           b.align = st.textAlign

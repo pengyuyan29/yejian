@@ -47,7 +47,11 @@ function parseArticle(data) {
   {
     // 文本由编辑器转义，限制只针对标签及其属性。
     for (const tag of html.match(/<[^>]*>/g) || []) {
-      if (/<(?!\/?(?:section|span|img|br)\b)|\son\w+\s*=|url\s*\(|data:|javascript:/i.test(tag))
+      if (
+        /<(?!\/?(?:section|span|img|br|strong|b|em|i|u|s|del|p|blockquote|ul|ol|li|table|thead|tbody|tfoot|tr|th|td|hr|h[1-6]|code|pre)\b)|\son\w+\s*=|url\s*\(|data:|javascript:/i.test(
+          tag,
+        )
+      )
         invalid('正文含不支持的标签或属性')
     }
   }

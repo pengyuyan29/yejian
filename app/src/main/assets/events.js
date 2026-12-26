@@ -382,6 +382,10 @@ async function act(action, eventCover) {
         delete b.art
         b.variant = v
         b.align = block(b.kind, v).align
+        if (b.kind === 'text') {
+          if (v === 1) b.indent = true
+          else delete b.indent
+        }
         if (b.kind === 'image') {
           b.radius = v === 1 ? 16 : v === 3 ? 10 : 0
           if (v === 3 && !b.text) b.text = '双击添加图片说明'
@@ -399,6 +403,34 @@ async function act(action, eventCover) {
       break
     case 'replace':
       pick(val)
+      break
+    case 'crop':
+      cropBlockImage(val || 'src')
+      break
+    case 'cropCover':
+      cropDraftCoverImage()
+      break
+    case 'cropRatio':
+      cropSetRatio(parts.slice(1).join(':'))
+      break
+    case 'cropTrans':
+      cropTransform(val)
+      break
+    case 'cropCancel':
+      cropCancel()
+      break
+    case 'cropApply':
+      cropApply()
+      break
+    case 'toggleIndent':
+      change(() => {
+        const next = effectiveTextIndent(b) !== true
+        b.indent = next
+        if (!b.art && !b.skin) {
+          if (next && b.variant === 0) b.variant = 1
+          else if (!next && b.variant === 1) b.variant = 0
+        }
+      })
       break
     case 'toggle':
       change(() => (b[val] = !b[val]))

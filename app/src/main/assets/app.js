@@ -661,6 +661,14 @@ function drawPanel() {
       ['bold', 'italic', 'under']
         .map((k, i) => mini('toggle:' + k, k, ['加粗', '斜体', '下划线'][i], b[k] ? 'active' : ''))
         .join('') +
+      (b.kind === 'text'
+        ? mini(
+            'toggleIndent',
+            'indent',
+            '首行缩进两字',
+            effectiveTextIndent(b) === true ? 'active' : '',
+          )
+        : '') +
       '<em></em>' +
       ['left', 'center', 'right']
         .map((k, i) =>
@@ -706,10 +714,19 @@ function drawPanel() {
       '</div></div>'
   }
   if (hasPhoto(b)) {
+    const dual = b.kind === 'grid' && b.variant === 3
     h +=
-      '<div class="group"><b>图片</b>' +
-      btn('replace:src', 'image', b.variant === 3 ? '替换左图' : '替换图片', 'wide bubble')
-    if (b.variant === 3) h += btn('replace:src2', 'image', '替换右图', 'wide bubble')
+      '<div class="group"><b>图片</b><div class="imgOpsRow">' +
+      btn('replace:src', 'image', dual ? '替换左图' : '替换图片', 'bubble') +
+      btn('crop:src', 'crop', dual ? '裁剪左图' : '裁剪编辑', 'bubble') +
+      '</div>'
+    if (dual) {
+      h +=
+        '<div class="imgOpsRow">' +
+        btn('replace:src2', 'image', '替换右图', 'bubble') +
+        btn('crop:src2', 'crop', '裁剪右图', 'bubble') +
+        '</div>'
+    }
     if (b.kind === 'image') h += range('width', '宽度', b.width, 30, 100)
     h += range('radius', '圆角', b.radius, 0, 60) + '</div>'
   }

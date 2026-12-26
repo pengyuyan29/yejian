@@ -256,11 +256,17 @@
     const num = opts.number || '01'
     const label = opts.label || ''
     const rawText = opts.text ?? ''
+    const indentStyle =
+      opts.indent === true ? 'display:block;text-indent:2em;' : opts.indent === false ? 'display:block;text-indent:0;' : ''
     const textHtml = opts.editable
-      ? '<span data-key="text" contenteditable="false" spellcheck="false">' +
+      ? '<span' +
+        (indentStyle ? ' style="' + indentStyle + '"' : '') +
+        ' data-key="text" contenteditable="false" spellcheck="false">' +
         (esc(rawText).replace(/\n/g, '<br>') || '双击编辑文字') +
         '</span>'
-      : esc(rawText).replace(/\n/g, '<br>')
+      : indentStyle
+        ? '<span style="' + indentStyle + '">' + esc(rawText).replace(/\n/g, '<br>') + '</span>'
+        : esc(rawText).replace(/\n/g, '<br>')
     return safe
       .replace(/\{\{text\}\}/g, textHtml)
       .replace(/\{\{theme\}\}/g, esc(theme))
@@ -279,9 +285,11 @@
           number: b.number || '01',
           label: b.label || '',
           text: b.text || '',
+          indent: typeof b.indent === 'boolean' ? b.indent : undefined,
           editable: Boolean(edit),
         })
-        return '<section style="box-sizing:border-box;width:100%">' + inner + '</section>'
+        const wrapIndent = b.indent === true ? ';text-indent:2em' : b.indent === false ? ';text-indent:0' : ''
+        return '<section style="box-sizing:border-box;width:100%' + wrapIndent + '">' + inner + '</section>'
       }
       return origRender(b, theme, edit, flow)
     }

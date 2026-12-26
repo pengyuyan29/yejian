@@ -281,6 +281,22 @@ fn patch_block_fields(b: &mut Value, patch: &Value) -> Result<(), String> {
         }
     }
 
+    if let Some(raw_html) = patch
+        .get("custom_html")
+        .or_else(|| patch.get("customHtml"))
+        .and_then(|v| v.as_str())
+    {
+        let clean = sanitize_wechat_html(raw_html);
+        if !clean.trim().is_empty() {
+            b["customHtml"] = json!(clean);
+        }
+    }
+    if let Some(cn) = patch.get("custom_name").or_else(|| patch.get("customName")).and_then(|v| v.as_str()) {
+        b["customName"] = json!(cn);
+    }
+    if let Some(cc) = patch.get("custom_category").or_else(|| patch.get("customCategory")).and_then(|v| v.as_str()) {
+        b["customCategory"] = json!(cc);
+    }
     for key in ["text", "other", "label", "number", "align", "color"] {
         if let Some(v) = patch.get(key) {
             b[key] = v.clone();

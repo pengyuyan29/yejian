@@ -1678,3 +1678,29 @@ body.is-resizing-panes .paneResizer.is-dragging {
     border-color: rgba(255, 255, 255, 0.34) !important;
   }
 }
+
+
+/* ---- Dark Mode: Image Cropper Studio ---- */
+html[data-mode='dark'] .cropRatioBtn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e6edf8;
+}
+html[data-mode='dark'] .cropRatioBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+html[data-mode='dark'] .cropRatioBtn.active {
+  background: var(--accent, #5a96dc);
+  border-color: var(--accent, #5a96dc);
+  color: #ffffff;
+}
+html[data-mode='dark'] .cropStage {
+  background: rgba(7, 10, 16, 0.56);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-mode='dark'] .cropFooter {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+html[data-mode='dark'] .cropDimInfo {
+  color: #9fb0c8;
+}

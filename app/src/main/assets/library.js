@@ -258,8 +258,10 @@ function paperSkin(t) {
 function skinRender(b, c, edit, t, flow = 'single') {
   const key = slot[b.kind],
     title = b.kind === 'title'
-  const css = accent(t[key], t, c).replace(/margin:[^;]+;/g, '')
-  const indentCss = b.kind === 'text' ? (b.indent === true ? 'text-indent:2em;' : b.indent === false ? 'text-indent:0;' : '') : ''
+  let css = accent(t[key], t, c).replace(/margin:[^;]+;/g, '')
+  const indentCss =
+    b.kind === 'text' ? (b.indent === true ? 'text-indent:2em;' : b.indent === false ? 'text-indent:0;' : '') : ''
+  if (indentCss) css = css.replace(/text-indent\s*:[^;]+;?/gi, '')
   const colorCss = b.color ? 'color:' + b.color + ';' : ''
   const format =
     ';box-sizing:border-box;max-width:100%;margin:0;font-size:' +
@@ -282,7 +284,9 @@ function skinRender(b, c, edit, t, flow = 'single') {
   const inner =
     b.kind === 'line'
       ? ''
-      : field(b, 'text', edit).replace('display:block', 'display:inline-block;max-width:100%')
+      : title
+        ? field(b, 'text', edit).replace('display:block', 'display:inline-block;max-width:100%')
+        : field(b, 'text', edit)
   const wrapPad =
     b.kind === 'text' && flow === 'first'
       ? 'padding:6px 4px 10px'

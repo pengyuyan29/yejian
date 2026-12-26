@@ -1,8 +1,8 @@
 // 页间官网交互脚本：网页明暗切换、首屏界面预览切换、14 大插画标本馆、灯箱与双端 GitHub Releases 实时拉取
 
 const REPO = 'pengyuyan29/yejian'
-const FALLBACK_DESKTOP_VERSION = 'v1.6.1'
-const FALLBACK_ANDROID_VERSION = 'v0.9.9'
+const FALLBACK_DESKTOP_VERSION = 'v1.6.2'
+const FALLBACK_ANDROID_VERSION = 'v0.9.10'
 const FALLBACK_RELEASE_URL = `https://github.com/${REPO}/releases`
 
 const EDITIONS = [

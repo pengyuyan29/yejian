@@ -35,6 +35,7 @@ function syncDialog() {
         )
         .join('') +
       btn('pickCover', 'add', '相册', 'bubble') +
+      btn('cropCover', 'crop', '裁剪封面', 'bubble') +
       '</div>' +
       '<label>作者<input id="author" maxlength="16" placeholder="选填" value="' +
       esc(localStorage.author || '') +
@@ -159,6 +160,181 @@ $('coverFile').onchange = async (e) => {
     URL.revokeObjectURL(object)
   }
 }
+function updateDraftCover(dataUrl) {
+  if (!dataUrl || !$('covers') || sending) return
+  $('customCover')?.remove()
+  $('covers').insertAdjacentHTML(
+    'afterbegin',
+    '<button class="thumb" id="customCover" data-do="cover"><img alt="已裁剪封面" src="' +
+      esc(dataUrl) +
+      '"></button>',
+  )
+  selectCover($('customCover'))
+  $('covers').scrollLeft = 0
+}
+function sanitizeDraftStyle(raw) {
+  if (!raw) return ''
+  return String(raw)
+    .replace(/url\s*\([^)]*\)/gi, '')
+    .replace(/expression\s*\([^)]*\)/gi, '')
+    .replace(/(?:javascript|vbscript|data)\s*:/gi, '')
+    .replace(/@import[^;]*;?/gi, '')
+    .replace(/position\s*:\s*fixed\s*;?/gi, '')
+    .replace(/;;+/g, ';')
+    .trim()
+}
+async function svgToDraftJpeg(svgEl) {
+  const cloneSvg = svgEl.cloneNode(true)
+  if (!cloneSvg.getAttribute('xmlns')) cloneSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  const vb = (cloneSvg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
+  let w = parseFloat(cloneSvg.getAttribute('width'))
+  let h = parseFloat(cloneSvg.getAttribute('height'))
+  if (!Number.isFinite(w) || String(cloneSvg.getAttribute('width') || '').includes('%')) {
+    w = vb.length === 4 && vb[2] > 0 ? vb[2] : 320
+  }
+  if (!Number.isFinite(h) || String(cloneSvg.getAttribute('height') || '').includes('%')) {
+    h = vb.length === 4 && vb[3] > 0 ? vb[3] : 40
+  }
+  w = Math.max(24, Math.min(1200, Math.round(w)))
+  h = Math.max(12, Math.min(1200, Math.round(h)))
+  const scale = Math.min(3, Math.max(2, Math.floor(960 / Math.max(w, 1))))
+  cloneSvg.setAttribute('width', String(w * scale))
+  cloneSvg.setAttribute('height', String(h * scale))
+  if (vb.length !== 4) cloneSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
+  const xml = new XMLSerializer().serializeToString(cloneSvg)
+  const uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml)
+  const dataUrl = await jpeg(uri)
+  const maxWMatch = (svgEl.getAttribute('style') || '').match(/max-width\s*:\s*([^;]+)/i)
+  const maxW = maxWMatch ? maxWMatch[1].trim() : w + 'px'
+  return { dataUrl, maxW }
+}
+async function prepareDraftHtml(rawHtml, registerImage) {
+  const host = document.createElement('div')
+  host.innerHTML = String(rawHtml || '')
+
+  // 1. Rasterize any inline <svg> into crisp Retina JPEG <img> (WeChat Draft API safe)
+  const svgs = [...host.querySelectorAll('svg')]
+  for (const svg of svgs) {
+    try {
+      const { dataUrl, maxW } = await svgToDraftJpeg(svg)
+      const id = await registerImage(dataUrl)
+      const img = document.createElement('img')
+      img.setAttribute('src', 'yj:' + id)
+      img.setAttribute('alt', '')
+      img.setAttribute(
+        'style',
+        'display:block;width:100%;max-width:' + maxW + ';height:auto;margin:0 auto',
+      )
+      svg.replaceWith(img)
+    } catch {
+      const fb = document.createElement('section')
+      fb.setAttribute('style', 'height:1px;border-top:1px solid #d7e2f0;margin:8px 0')
+      svg.replaceWith(fb)
+    }
+  }
+
+  // 2. Convert any remaining <img> not yet referencing yj:N into registered JPEG images
+  const imgs = [...host.querySelectorAll('img')]
+  for (const img of imgs) {
+    const src = (img.getAttribute('src') || '').trim()
+    if (/^yj:\d+$/.test(src)) continue
+    if (!src || /^javascript:/i.test(src)) {
+      img.remove()
+      continue
+    }
+    try {
+      const id = await registerImage(src)
+      img.setAttribute('src', 'yj:' + id)
+    } catch {
+      img.remove()
+    }
+  }
+
+  // 3. Recursively normalize all nodes to strict <section> / <span> / <img> / <br>
+  const DROP_TAGS = new Set([
+    'script',
+    'style',
+    'iframe',
+    'object',
+    'embed',
+    'form',
+    'input',
+    'textarea',
+    'select',
+    'option',
+    'noscript',
+    'template',
+    'canvas',
+    'video',
+    'audio',
+    'source',
+    'meta',
+    'link',
+    'head',
+    'title',
+  ])
+  const INLINE_STYLES = {
+    span: '',
+    strong: 'font-weight:700;',
+    b: 'font-weight:700;',
+    em: 'font-style:italic;',
+    i: 'font-style:italic;',
+    u: 'text-decoration:underline;',
+    s: 'text-decoration:line-through;',
+    del: 'text-decoration:line-through;',
+    strike: 'text-decoration:line-through;',
+    code: 'font-family:monospace;',
+    a: '',
+    mark: '',
+    small: 'font-size:0.88em;',
+    sub: 'font-size:0.75em;vertical-align:sub;',
+    sup: 'font-size:0.75em;vertical-align:super;',
+    label: '',
+    font: '',
+    abbr: '',
+    cite: 'font-style:italic;',
+    q: '',
+  }
+  const BLOCK_EXTRA = {
+    table: 'display:table;width:100%;border-collapse:collapse;',
+    thead: 'display:table-header-group;',
+    tbody: 'display:table-row-group;',
+    tfoot: 'display:table-footer-group;',
+    tr: 'display:table-row;',
+    th: 'display:table-cell;font-weight:700;',
+    td: 'display:table-cell;',
+  }
+
+  function serializeNode(node) {
+    if (node.nodeType === 3) return esc(node.nodeValue || '')
+    if (node.nodeType !== 1) return ''
+    const tag = node.tagName.toLowerCase()
+    if (DROP_TAGS.has(tag)) return ''
+    if (tag === 'br') return '<br>'
+    if (tag === 'hr') return '<section style="height:1px;border-top:1px solid #d7e2f0;margin:10px 0"></section>'
+    if (tag === 'img') {
+      const src = (node.getAttribute('src') || '').trim()
+      if (!/^yj:\d+$/.test(src)) return ''
+      const style = sanitizeDraftStyle(node.getAttribute('style') || 'display:block;width:100%;height:auto')
+      const alt = esc(node.getAttribute('alt') || '')
+      return '<img' + (style ? ' style="' + esc(style) + '"' : '') + ' alt="' + alt + '" src="' + src + '">'
+    }
+    let children = ''
+    for (const child of node.childNodes) children += serializeNode(child)
+    const rawStyle = sanitizeDraftStyle(node.getAttribute('style') || '')
+    if (tag in INLINE_STYLES) {
+      const merged = (INLINE_STYLES[tag] + rawStyle).trim()
+      return '<span' + (merged ? ' style="' + esc(merged) + '"' : '') + '>' + children + '</span>'
+    }
+    const extra = BLOCK_EXTRA[tag] || ''
+    const merged = (extra + rawStyle).trim()
+    return '<section' + (merged ? ' style="' + esc(merged) + '"' : '') + '>' + children + '</section>'
+  }
+
+  let out = ''
+  for (const child of host.childNodes) out += serializeNode(child)
+  return out
+}
 async function sendDraft() {
   if (sending) return
   if (!coverSrc) return statusDraft('请先选择封面图片。', true)
@@ -189,10 +365,11 @@ async function sendDraft() {
       }
     const cover = await add(coverSrc)
     await prepareArt(data, async (src) => 'yj:' + (await add(src)))
+    const safeHtml = await prepareDraftHtml(output(data), add)
     if (images.length > 40) throw Error('图片和插画合计超过 40 张，请减少图片后重试。')
     const json = JSON.stringify({
       title: data.title.trim(),
-      html: output(data),
+      html: safeHtml,
       images,
       cover,
       author,
