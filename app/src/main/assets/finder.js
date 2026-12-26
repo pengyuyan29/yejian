@@ -4,9 +4,13 @@
 // 在安卓平板内直接申请权限并在窗口内浏览本机文件夹与相册，无需跳转系统文件管理器。
 
 let finderState = null
+let lastFinderTrigger = null
 const recentPickedImages = []
 const recentPickedDocs = []
 const localTextCache = new Map()
+const finderDirCache = new Map()
+const finderMediaCache = new Map()
+const finderPendingAsync = new Set()
 
 const builtInSampleDocs = [
   {
@@ -127,9 +131,36 @@ function collectBuiltInImages() {
 }
 
 function loadDeviceMedia(bucket = 'all', query = '') {
+  const b = bucket || 'all'
+  const q = query || ''
+  if (window.Yejian?.listMediaAsync) {
+    const key = b + '\0' + q
+    if (finderMediaCache.has(key)) return finderMediaCache.get(key)
+    if (!finderPendingAsync.has('media:' + key)) {
+      finderPendingAsync.add('media:' + key)
+      Promise.resolve(window.Yejian.listMediaAsync(b, q))
+        .then((res) => {
+          const data = typeof res === 'string' ? JSON.parse(res) : res
+          finderMediaCache.set(key, { supported: true, ...(data || {}) })
+          if (finderState) {
+            if (finderState.mode === 'image' && finderState.loc === 'fs:' && finderState.autoDefaultLoc) {
+              const cached = finderMediaCache.get(key)
+              if (cached.granted && cached.items?.length) finderState.loc = 'device:all'
+              finderState.autoDefaultLoc = false
+            }
+            renderFinder()
+          }
+        })
+        .catch(() => {
+          finderMediaCache.set(key, { supported: true, granted: false, buckets: [], items: [] })
+        })
+        .finally(() => finderPendingAsync.delete('media:' + key))
+    }
+    return { supported: true, granted: true, loading: true, buckets: [], items: [] }
+  }
   if (!window.Yejian?.listMedia) return { supported: false, granted: false, buckets: [], items: [] }
   try {
-    const res = JSON.parse(window.Yejian.listMedia(bucket || 'all', query || ''))
+    const res = JSON.parse(window.Yejian.listMedia(b, q))
     return { supported: true, ...res }
   } catch {
     return { supported: true, granted: false, buckets: [], items: [] }
@@ -137,11 +168,32 @@ function loadDeviceMedia(bucket = 'all', query = '') {
 }
 
 function loadLocalDir(relPath = '', mode = 'image', query = '') {
+  const r = relPath || ''
+  const m = mode || 'image'
+  const q = query || ''
+  if (window.Yejian?.listLocalDirAsync) {
+    const key = r + '\0' + m + '\0' + q
+    if (finderDirCache.has(key)) return finderDirCache.get(key)
+    if (!finderPendingAsync.has('dir:' + key)) {
+      finderPendingAsync.add('dir:' + key)
+      Promise.resolve(window.Yejian.listLocalDirAsync(r, m, q))
+        .then((res) => {
+          const data = typeof res === 'string' ? JSON.parse(res) : res
+          finderDirCache.set(key, { supported: true, ...(data || {}) })
+          if (finderState) renderFinder()
+        })
+        .catch(() => {
+          finderDirCache.set(key, { supported: true, granted: false, path: r, parent: '', shortcuts: [], dirs: [], files: [] })
+        })
+        .finally(() => finderPendingAsync.delete('dir:' + key))
+    }
+    return { supported: true, granted: true, loading: true, path: r, parent: '', shortcuts: [], dirs: [], files: [] }
+  }
   if (!window.Yejian?.listLocalDir) {
     return { supported: false, granted: false, path: '', parent: '', shortcuts: [], dirs: [], files: [] }
   }
   try {
-    const res = JSON.parse(window.Yejian.listLocalDir(relPath || '', mode || 'image', query || ''))
+    const res = JSON.parse(window.Yejian.listLocalDir(r, m, q))
     return { supported: true, ...res }
   } catch {
     return { supported: true, granted: false, path: '', parent: '', shortcuts: [], dirs: [], files: [] }
@@ -149,8 +201,26 @@ function loadLocalDir(relPath = '', mode = 'image', query = '') {
 }
 
 function readLocalDocText(relPath) {
-  if (!relPath || !window.Yejian?.readLocalText) return { ok: false, error: '当前环境不支持直接读取本机文本' }
+  if (!relPath) return { ok: false, error: '当前环境不支持直接读取本机文本' }
   if (localTextCache.has(relPath)) return localTextCache.get(relPath)
+  if (window.Yejian?.readLocalTextAsync) {
+    if (!finderPendingAsync.has('text:' + relPath)) {
+      finderPendingAsync.add('text:' + relPath)
+      Promise.resolve(window.Yejian.readLocalTextAsync(relPath))
+        .then((res) => {
+          const data = typeof res === 'string' ? JSON.parse(res) : res
+          if (data?.ok) localTextCache.set(relPath, data)
+          else localTextCache.set(relPath, { ok: false, error: data?.error || '读取本机文件失败' })
+          if (finderState) renderFinder()
+        })
+        .catch(() => {
+          localTextCache.set(relPath, { ok: false, error: '读取本机文件失败' })
+        })
+        .finally(() => finderPendingAsync.delete('text:' + relPath))
+    }
+    return { ok: true, text: '正在读取文档预览…', loading: true }
+  }
+  if (!window.Yejian?.readLocalText) return { ok: false, error: '当前环境不支持直接读取本机文本' }
   try {
     const res = JSON.parse(window.Yejian.readLocalText(relPath))
     if (res.ok) localTextCache.set(relPath, res)
@@ -160,17 +230,41 @@ function readLocalDocText(relPath) {
   }
 }
 
+async function readLocalDocTextAsync(relPath) {
+  if (!relPath) return { ok: false, error: '当前环境不支持直接读取本机文本' }
+  const cached = localTextCache.get(relPath)
+  if (cached && !cached.loading) return cached
+  if (window.Yejian?.readLocalTextAsync) {
+    try {
+      const res = await window.Yejian.readLocalTextAsync(relPath)
+      const data = typeof res === 'string' ? JSON.parse(res) : res
+      if (data?.ok) localTextCache.set(relPath, data)
+      return data || { ok: false, error: '读取本机文件失败' }
+    } catch {
+      return { ok: false, error: '读取本机文件失败' }
+    }
+  }
+  return readLocalDocText(relPath)
+}
+
 function openFilePicker(opts) {
-  closeMenu()
+  lastFinderTrigger = (typeof menuAnchor !== 'undefined' && menuAnchor) || document.activeElement
+  closeMenu(true)
+  if (typeof clearExitGhost === 'function') clearExitGhost('finder')
   localTextCache.clear()
+  finderDirCache.clear()
+  finderMediaCache.clear()
   const mode = opts.mode === 'document' ? 'document' : 'image'
   const device = mode === 'image' ? loadDeviceMedia('all', '') : { supported: false, granted: false, buckets: [], items: [] }
   const fs = loadLocalDir('', mode, '')
   let defaultLoc
+  let autoDefaultLoc = false
   if (mode === 'image') {
     if (device.supported && device.granted && device.items.length) defaultLoc = 'device:all'
-    else if (fs.supported && fs.granted) defaultLoc = 'fs:'
-    else if (recentPickedImages.length) defaultLoc = 'recent'
+    else if (fs.supported && fs.granted) {
+      defaultLoc = 'fs:'
+      autoDefaultLoc = Boolean(device.loading)
+    } else if (recentPickedImages.length) defaultLoc = 'recent'
     else defaultLoc = 'builtin'
   } else {
     if (fs.supported && fs.granted) {
@@ -188,6 +282,7 @@ function openFilePicker(opts) {
     onSelect: opts.onSelect,
     view: localStorage.finderView === 'list' ? 'list' : 'grid',
     loc: defaultLoc,
+    autoDefaultLoc,
     query: '',
     selectedId: '',
     device,
@@ -195,16 +290,36 @@ function openFilePicker(opts) {
     dirs: [],
     items: [],
   }
-  $('finderOverlay').hidden = false
+  const ov = $('finderOverlay')
+  const dlg = $('finderDialog')
+  ov.hidden = false
+  dlg.setAttribute('role', 'dialog')
+  dlg.setAttribute('aria-modal', 'true')
+  dlg.setAttribute('tabindex', '-1')
   renderFinder()
+  requestAnimationFrame(() => {
+    if (!ov.hidden && !dlg.contains(document.activeElement)) {
+      dlg.focus({ preventScroll: true })
+    }
+  })
 }
 
-function closeFilePicker() {
+function closeFilePicker(immediate = false, restoreFocus = true) {
   const ov = $('finderOverlay')
   if (!ov || ov.hidden) return
+  if (!immediate && $('finderDialog') && typeof spawnExitGhost === 'function') {
+    spawnExitGhost('finder', $('finderDialog'), 'exitGhostFinder', 145)
+  } else if (typeof clearExitGhost === 'function') {
+    clearExitGhost('finder')
+  }
   ov.hidden = true
   $('finderDialog').innerHTML = ''
   finderState = null
+  const trigger = lastFinderTrigger
+  lastFinderTrigger = null
+  if (restoreFocus && trigger && typeof restoreFocusSafely === 'function') {
+    restoreFocusSafely(trigger)
+  }
 }
 
 function finderResolveItems() {
@@ -739,7 +854,7 @@ async function finderConfirmSelection() {
   } else {
     let text = sel.text
     if (text === undefined && sel.relPath) {
-      const loaded = readLocalDocText(sel.relPath)
+      const loaded = await readLocalDocTextAsync(sel.relPath)
       if (!loaded.ok) return notify(loaded.error || '无法读取该文档')
       text = loaded.text
     }

@@ -635,8 +635,36 @@ $('bar').addEventListener('pointerenter', (e) => {
     openMacMenu(btnEl.dataset.do.split(':')[1], btnEl)
   }
 }, true)
-window.addEventListener('resize', closeMenu)
-$('panel').addEventListener('scroll', closeMenu, { passive: true })
+window.addEventListener('resize', () => closeMenu(true))
+$('panel').addEventListener('scroll', () => closeMenu(true), { passive: true })
+$('stage')?.addEventListener(
+  'scroll',
+  () => {
+    const st = $('stage')
+    $('bar')?.classList.toggle('is-scrolled', st.scrollTop > 4)
+  },
+  { passive: true },
+)
+$('stageWrap')?.addEventListener(
+  'pointermove',
+  (e) => {
+    const pill = $('status')
+    if (!pill || e.pointerType !== 'mouse') return
+    if (pill.contains(e.target)) {
+      pill.classList.remove('is-yielding')
+      return
+    }
+    const r = pill.getBoundingClientRect()
+    const nearX = e.clientX >= r.left - 36 && e.clientX <= r.right + 16
+    const nearY = e.clientY >= r.top - 28 && e.clientY <= r.bottom + 16
+    const overPaper = Boolean(e.target.closest('#paper'))
+    pill.classList.toggle('is-yielding', overPaper && nearX && nearY)
+  },
+  { passive: true },
+)
+$('stageWrap')?.addEventListener('pointerleave', () => {
+  $('status')?.classList.remove('is-yielding')
+})
 $('paper').addEventListener('focusin', (e) => {
   const item = e.target.closest('.block')
   if (item) select(Number(item.dataset.index))
@@ -708,8 +736,80 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.dataset.range) typing = ''
 })
+function focusableElementsIn(root) {
+  if (!root) return []
+  return Array.from(
+    root.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0)
+}
+function handleMenuArrowKeys(layer, e) {
+  const items = Array.from(layer.querySelectorAll('.menuItem:not([disabled]), .menuAction:not([disabled])')).filter(
+    (el) => el.offsetParent !== null || el.getClientRects().length > 0,
+  )
+  if (!items.length) return false
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+    e.preventDefault()
+    const curIdx = items.indexOf(document.activeElement)
+    let nextIdx = 0
+    if (e.key === 'ArrowDown') nextIdx = curIdx >= 0 ? (curIdx + 1) % items.length : 0
+    else if (e.key === 'ArrowUp') nextIdx = curIdx >= 0 ? (curIdx - 1 + items.length) % items.length : items.length - 1
+    else if (e.key === 'Home') nextIdx = 0
+    else if (e.key === 'End') nextIdx = items.length - 1
+    items[nextIdx]?.focus({ preventScroll: true })
+    items[nextIdx]?.scrollIntoView({ block: 'nearest' })
+    return true
+  }
+  if (layer.id === 'menuLayer' && layer.classList.contains('fromBar') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    const barBtns = Array.from($('bar').querySelectorAll('[data-do^="macMenu:"]')).filter(
+      (el) => el.offsetParent !== null,
+    )
+    const idx = barBtns.indexOf(menuAnchor)
+    if (idx >= 0 && barBtns.length > 1) {
+      e.preventDefault()
+      const nextBtn = barBtns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + barBtns.length) % barBtns.length]
+      openMacMenu(nextBtn.dataset.do.split(':')[1], nextBtn)
+      const firstItem = $('menuLayer')?.querySelector('.menuItem:not([disabled])')
+      firstItem?.focus({ preventScroll: true })
+      return true
+    }
+  }
+  return false
+}
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') goBack()
+  if (e.key === 'Escape') {
+    if (goBack()) e.preventDefault()
+    return
+  }
+  if ($('ctxLayer') && !$('ctxLayer').hidden) {
+    if (handleMenuArrowKeys($('ctxLayer'), e)) return
+  } else if (!$('menuLayer').hidden) {
+    if (handleMenuArrowKeys($('menuLayer'), e)) return
+  }
+  if (e.key === 'Tab') {
+    const activeModal =
+      ($('finderOverlay') && !$('finderOverlay').hidden && $('finderDialog')) ||
+      (!$('overlay').hidden && $('dialog')) ||
+      null
+    if (activeModal) {
+      const focusables = focusableElementsIn(activeModal)
+      if (focusables.length) {
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (e.shiftKey) {
+          if (document.activeElement === first || !activeModal.contains(document.activeElement)) {
+            e.preventDefault()
+            last.focus()
+          }
+        } else if (document.activeElement === last || !activeModal.contains(document.activeElement)) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+      return
+    }
+  }
   if (e.target.matches('input,textarea,select') || !$('overlay').hidden || ($('finderOverlay') && !$('finderOverlay').hidden))
     return
   if (e.ctrlKey || e.metaKey) {

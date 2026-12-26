@@ -58,18 +58,20 @@
     tauriCore.invoke('cmd_paired').then((v) => { pairedCache = Boolean(v) }).catch(() => {})
     tauriCore.invoke('cmd_app_version').then((v) => { if (v) appVersion = v }).catch(() => {})
     tauriCore.invoke('cmd_get_articles_dir').then((v) => { if (v) articlesDirInfo = v }).catch(() => {})
+  } else {
+    fetch('/api/bridge/paired')
+      .then((r) => r.json())
+      .then((d) => { pairedCache = Boolean(d?.paired) })
+      .catch(() => {})
   }
 
-  const syncGetText = (pathWithQuery) => {
-    try {
-      const base = isTauri ? `http://127.0.0.1:${bridgePort}` : ''
-      const xhr = new XMLHttpRequest()
-      xhr.open('GET', base + pathWithQuery, false)
-      xhr.send(null)
-      return xhr.status === 200 ? xhr.responseText : '{}'
-    } catch {
-      return '{}'
-    }
+  let themeTransitionTimer = null
+  function triggerThemeTransition() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const root = document.documentElement
+    root.classList.add('theme-transitioning')
+    clearTimeout(themeTransitionTimer)
+    themeTransitionTimer = setTimeout(() => root.classList.remove('theme-transitioning'), 260)
   }
 
   async function apiJson(url, opts = {}) {
@@ -103,7 +105,9 @@
     return p.themeMode === 'dark' ? 'dark' : 'light'
   }
 
-  function applyPreferencesToDOM(p) {
+  function applyPreferencesToDOM(p, animate = false) {
+    const prevMode = document.documentElement.dataset.mode
+    const prevSkin = document.documentElement.dataset.skin
     prefs = { ...DEFAULT_PREFS, ...(p || {}) }
     ensureBgLayers()
     const root = document.documentElement
@@ -113,6 +117,9 @@
     // If mode is explicitly dark/light via system, make sure skin aligns harmoniously when following system
     if (prefs.themeMode === 'system' && skinMeta && skinMeta.mode !== mode) {
       activeSkin = mode === 'dark' ? 'midnight' : 'glass'
+    }
+    if (animate && (prevMode !== mode || prevSkin !== activeSkin)) {
+      triggerThemeTransition()
     }
     root.dataset.mode = mode
     root.dataset.skin = activeSkin
@@ -157,20 +164,26 @@
   async function loadPrefsFromBackend() {
     try {
       const loaded = isTauri ? await tauriCore.invoke('cmd_get_prefs') : await apiJson('/api/prefs')
-      applyPreferencesToDOM(loaded)
+      applyPreferencesToDOM(loaded, false)
     } catch {
-      applyPreferencesToDOM(prefs)
+      applyPreferencesToDOM(prefs, false)
+    } finally {
+      if (isTauri) {
+        requestAnimationFrame(() => {
+          tauriCore.invoke('cmd_win_show').catch(() => {})
+        })
+      }
     }
   }
 
   async function savePrefsToBackend(patch) {
     const next = { ...prefs, ...patch }
-    applyPreferencesToDOM(next)
+    applyPreferencesToDOM(next, true)
     try {
       const saved = isTauri
         ? await tauriCore.invoke('cmd_save_prefs', { prefs: next })
         : await apiJson('/api/prefs', { method: 'POST', body: JSON.stringify(next) })
-      applyPreferencesToDOM(saved)
+      applyPreferencesToDOM(saved, false)
       return saved
     } catch (err) {
       notify(typeof err === 'string' ? err : err?.message || '保存首选项失败')
@@ -180,7 +193,7 @@
 
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (prefs.themeMode === 'system') applyPreferencesToDOM(prefs)
+      if (prefs.themeMode === 'system') applyPreferencesToDOM(prefs, true)
     })
   }
 
@@ -427,34 +440,46 @@
       installUpdate: () => { triggerDownloadUpdate() },
       hasMediaPermission: () => true,
       requestMediaPermission: () => window.onFinderPermission && onFinderPermission(true),
-      listMedia: (bucket, query) =>
-        syncGetText(
+      listMediaAsync: (bucket, query) => {
+        if (isTauri) {
+          return tauriCore.invoke('cmd_list_media', {
+            bucket: String(bucket || 'all'),
+            q: String(query || ''),
+          })
+        }
+        return apiJson(
           '/api/bridge/listMedia?bucket=' +
             encodeURIComponent(bucket || 'all') +
             '&q=' +
             encodeURIComponent(query || ''),
-        ),
+        )
+      },
       hasStoragePermission: () => true,
       requestStoragePermission: () => window.onFinderStoragePermission && onFinderStoragePermission(true),
-      listLocalDir: (relPath, mode, query) =>
-        syncGetText(
+      listLocalDirAsync: (relPath, mode, query) => {
+        if (isTauri) {
+          return tauriCore.invoke('cmd_list_local_dir', {
+            rel: String(relPath || ''),
+            mode: String(mode || 'image'),
+            q: String(query || ''),
+          })
+        }
+        return apiJson(
           '/api/bridge/listLocalDir?rel=' +
             encodeURIComponent(relPath || '') +
             '&mode=' +
             encodeURIComponent(mode || 'image') +
             '&q=' +
             encodeURIComponent(query || ''),
-        ),
-      readLocalText: (relPath) =>
-        syncGetText('/api/bridge/readLocalText?rel=' + encodeURIComponent(relPath || '')),
-      paired: () => {
-        if (isTauri) return pairedCache
-        try {
-          return Boolean(JSON.parse(syncGetText('/api/bridge/paired')).paired)
-        } catch {
-          return false
-        }
+        )
       },
+      readLocalTextAsync: (relPath) => {
+        if (isTauri) {
+          return tauriCore.invoke('cmd_read_local_text', { rel: String(relPath || '') })
+        }
+        return apiJson('/api/bridge/readLocalText?rel=' + encodeURIComponent(relPath || ''))
+      },
+      paired: () => pairedCache,
       getSyncServer: () => prefs.syncServerUrl || '',
       setSyncServer: (url) => {
         const clean = String(url || '').trim().replace(/\/+$/, '')
@@ -478,7 +503,13 @@
             body: JSON.stringify({ action, input }),
           })
             .then((r) => r.json())
-            .then((res) => window.draftResult && draftResult(action, res))
+            .then((res) => {
+              fetch('/api/bridge/paired')
+                .then((r) => r.json())
+                .then((d) => { pairedCache = Boolean(d?.paired) })
+                .catch(() => {})
+              window.draftResult && draftResult(action, res)
+            })
             .catch(() => window.draftResult && draftResult(action, { error: '无法连接同步服务' }))
         }
       },
@@ -1017,6 +1048,29 @@
         e.stopImmediatePropagation()
         e.preventDefault()
         const cid = action.slice('delCustom:'.length)
+        const comp = customPartsCache.find((c) => c.id === cid)
+        const cname = comp?.name || '该自制组件'
+        showDialog(
+          '删除自制组件？',
+          '<p>确定要永久删除「' +
+            esc(cname) +
+            '」吗？已插入到文章中的内容不受影响，但此组件将从本机组件库中移除且无法恢复。</p>' +
+            '<div class="dialogActions">' +
+            '<button type="button" class="bubble" data-do="cancelDelCustom">取消</button>' +
+            '<button type="button" class="dangerBtn" data-do="confirmDelCustom:' +
+            esc(cid) +
+            '">' +
+            icon('del') +
+            '<span>确认删除</span></button></div>',
+        )
+      } else if (action === 'cancelDelCustom') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        openCustomPartsDialog('library')
+      } else if (action.startsWith('confirmDelCustom:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const cid = action.slice('confirmDelCustom:'.length)
         deleteCustomPartBackend(cid).then(() => {
           notify('已删除自制组件')
           openCustomPartsDialog('library')
@@ -2069,8 +2123,114 @@
     } catch {}
   }
 
+  // ---- Desktop Three-Column Direct-Manipulation Resizers ----
+  function initPaneResizers() {
+    const mainEl = document.querySelector('main')
+    const leftAside = $('library')
+    const rightAside = $('panel')
+    if (!mainEl || !leftAside || !rightAside || mainEl.querySelector('.paneResizer')) return
+
+    const clampWidth = (v) => Math.max(216, Math.min(420, Math.round(v)))
+    const applySavedWidths = () => {
+      const lw = Number(localStorage.yejianLeftCol || 0)
+      const rw = Number(localStorage.yejianRightCol || 0)
+      if (lw >= 216 && lw <= 420) mainEl.style.setProperty('--left-col', lw + 'px')
+      if (rw >= 216 && rw <= 420) mainEl.style.setProperty('--right-col', rw + 'px')
+    }
+    applySavedWidths()
+
+    const leftHandle = document.createElement('div')
+    leftHandle.className = 'paneResizer'
+    leftHandle.dataset.side = 'left'
+    leftHandle.title = '拖动调节左侧栏宽度（双击恢复默认）'
+    leftHandle.setAttribute('role', 'separator')
+    leftHandle.setAttribute('aria-orientation', 'vertical')
+    leftHandle.setAttribute('aria-label', '调节左侧栏宽度')
+
+    const rightHandle = document.createElement('div')
+    rightHandle.className = 'paneResizer'
+    rightHandle.dataset.side = 'right'
+    rightHandle.title = '拖动调节右侧栏宽度（双击恢复默认）'
+    rightHandle.setAttribute('role', 'separator')
+    rightHandle.setAttribute('aria-orientation', 'vertical')
+    rightHandle.setAttribute('aria-label', '调节右侧栏宽度')
+
+    mainEl.appendChild(leftHandle)
+    mainEl.appendChild(rightHandle)
+
+    const positionHandles = () => {
+      const mr = mainEl.getBoundingClientRect()
+      const lr = leftAside.getBoundingClientRect()
+      const rr = rightAside.getBoundingClientRect()
+      const stageEl = $('stageWrap')
+      const sr = stageEl ? stageEl.getBoundingClientRect() : null
+      if (lr.width > 0 && sr && sr.width > 0) {
+        leftHandle.style.left = Math.round((lr.right + sr.left) / 2 - mr.left) + 'px'
+      }
+      if (rr.width > 0 && sr && sr.width > 0) {
+        rightHandle.style.left = Math.round((sr.right + rr.left) / 2 - mr.left) + 'px'
+      }
+    }
+
+    const bindHandle = (handle, side) => {
+      handle.addEventListener('dblclick', () => {
+        if (side === 'left') {
+          localStorage.removeItem('yejianLeftCol')
+          mainEl.style.removeProperty('--left-col')
+        } else {
+          localStorage.removeItem('yejianRightCol')
+          mainEl.style.removeProperty('--right-col')
+        }
+        requestAnimationFrame(positionHandles)
+      })
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        handle.setPointerCapture(e.pointerId)
+        handle.classList.add('is-dragging')
+        document.body.classList.add('is-resizing-panes')
+        const startX = e.clientX
+        const startW = (side === 'left' ? leftAside : rightAside).getBoundingClientRect().width
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX
+          const maxAllowed = Math.min(420, Math.floor(mainEl.clientWidth * 0.34))
+          const nextW = Math.max(216, Math.min(maxAllowed, Math.round(side === 'left' ? startW + dx : startW - dx)))
+          mainEl.style.setProperty(side === 'left' ? '--left-col' : '--right-col', nextW + 'px')
+          positionHandles()
+        }
+        const onUp = (ev) => {
+          try { handle.releasePointerCapture(ev.pointerId) } catch {}
+          handle.classList.remove('is-dragging')
+          document.body.classList.remove('is-resizing-panes')
+          handle.removeEventListener('pointermove', onMove)
+          handle.removeEventListener('pointerup', onUp)
+          handle.removeEventListener('pointercancel', onUp)
+          const finalW = clampWidth((side === 'left' ? leftAside : rightAside).getBoundingClientRect().width)
+          localStorage[side === 'left' ? 'yejianLeftCol' : 'yejianRightCol'] = String(finalW)
+          positionHandles()
+        }
+        handle.addEventListener('pointermove', onMove)
+        handle.addEventListener('pointerup', onUp)
+        handle.addEventListener('pointercancel', onUp)
+      })
+    }
+
+    bindHandle(leftHandle, 'left')
+    bindHandle(rightHandle, 'right')
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => positionHandles())
+      ro.observe(mainEl)
+      ro.observe(leftAside)
+      ro.observe(rightAside)
+    }
+    window.addEventListener('resize', positionHandles)
+    requestAnimationFrame(positionHandles)
+  }
+
   // Load preferences immediately to avoid theme flash
   loadPrefsFromBackend()
+  initPaneResizers()
 
   const waitReady = setInterval(async () => {
     if (typeof db !== 'undefined' && db && typeof doc !== 'undefined' && doc) {

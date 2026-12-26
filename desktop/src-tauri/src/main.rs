@@ -253,16 +253,41 @@ fn cmd_pick_folder(initial: Option<String>) -> Result<Value, String> {
     }
 }
 
+fn skin_background_color(prefs: &Preferences) -> tauri::window::Color {
+    let is_dark_skin = matches!(prefs.skin.as_str(), "midnight" | "obsidian" | "pine-ink");
+    if prefs.theme_mode == "dark" && !is_dark_skin {
+        return tauri::window::Color(11, 13, 18, 255);
+    }
+    if prefs.theme_mode == "light" && is_dark_skin {
+        return tauri::window::Color(238, 243, 249, 255);
+    }
+    match prefs.skin.as_str() {
+        "midnight" => tauri::window::Color(11, 13, 18, 255),
+        "obsidian" => tauri::window::Color(16, 23, 36, 255),
+        "pine-ink" => tauri::window::Color(14, 27, 24, 255),
+        "minimal-white" => tauri::window::Color(246, 247, 249, 255),
+        "warm-paper" => tauri::window::Color(242, 235, 223, 255),
+        _ => tauri::window::Color(238, 243, 249, 255),
+    }
+}
+
 #[tauri::command]
 fn cmd_get_prefs() -> Preferences {
     read_prefs()
 }
 
 #[tauri::command]
-fn cmd_save_prefs(core: State<'_, AppCore>, prefs: Preferences) -> Result<Preferences, String> {
+fn cmd_save_prefs(
+    app: tauri::AppHandle,
+    core: State<'_, AppCore>,
+    prefs: Preferences,
+) -> Result<Preferences, String> {
     let saved = write_prefs(&prefs)?;
     core.close_to_tray
         .store(saved.close_action == "tray", Ordering::Relaxed);
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_background_color(Some(skin_background_color(&saved)));
+    }
     Ok(saved)
 }
 
@@ -406,6 +431,53 @@ fn cmd_quit_app(core: State<'_, AppCore>, app: tauri::AppHandle) {
 #[tauri::command]
 fn cmd_win_start_drag(window: tauri::Window) {
     let _ = window.start_dragging();
+}
+
+#[tauri::command]
+fn cmd_win_show(window: tauri::WebviewWindow) {
+    if !window.is_visible().unwrap_or(false) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+async fn cmd_list_local_dir(
+    core: State<'_, AppCore>,
+    rel: Option<String>,
+    mode: Option<String>,
+    q: Option<String>,
+) -> Result<Value, String> {
+    let fs = core.local_fs.clone();
+    let rel_s = rel.unwrap_or_default();
+    let mode_s = mode.unwrap_or_else(|| "image".to_string());
+    let q_s = q.unwrap_or_default();
+    tokio::task::spawn_blocking(move || fs.list_local_dir(&rel_s, &mode_s, &q_s))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cmd_read_local_text(core: State<'_, AppCore>, rel: Option<String>) -> Result<Value, String> {
+    let fs = core.local_fs.clone();
+    let rel_s = rel.unwrap_or_default();
+    tokio::task::spawn_blocking(move || fs.read_local_text(&rel_s))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cmd_list_media(
+    core: State<'_, AppCore>,
+    bucket: Option<String>,
+    q: Option<String>,
+) -> Result<Value, String> {
+    let fs = core.local_fs.clone();
+    let bucket_s = bucket.unwrap_or_else(|| "all".to_string());
+    let q_s = q.unwrap_or_default();
+    tokio::task::spawn_blocking(move || fs.list_media(&bucket_s, &q_s))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 struct BgState {
@@ -880,7 +952,15 @@ fn main() {
             }
 
             if let Some(win) = app.get_webview_window("main") {
-                let _ = win.set_focus();
+                let _ = win.set_background_color(Some(skin_background_color(&initial_prefs)));
+                let fallback_win = win.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(450));
+                    if !fallback_win.is_visible().unwrap_or(true) {
+                        let _ = fallback_win.show();
+                        let _ = fallback_win.set_focus();
+                    }
+                });
             }
             Ok(())
         })
@@ -915,7 +995,11 @@ fn main() {
             cmd_win_is_maximized,
             cmd_win_close,
             cmd_quit_app,
-            cmd_win_start_drag
+            cmd_win_start_drag,
+            cmd_win_show,
+            cmd_list_local_dir,
+            cmd_read_local_text,
+            cmd_list_media
         ])
         .run(tauri::generate_context!())
         .expect("error while running 页间");

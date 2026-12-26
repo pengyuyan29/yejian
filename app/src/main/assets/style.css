@@ -13,12 +13,24 @@
   --recessed: #ececf0;
   --rule: rgba(28, 32, 40, 0.08);
   --ease-out: cubic-bezier(0.22, 0.9, 0.3, 1);
+  --ease-in-exit: cubic-bezier(0.4, 0, 1, 1);
   --gap: clamp(12px, 1.52vw, 26px);
+  --sb-thumb: rgba(24, 34, 52, 0.14);
+  --sb-thumb-hover: rgba(24, 34, 52, 0.34);
+  --sb-thumb-active: rgba(24, 34, 52, 0.5);
   font:
-    14px/1.5 'MiSans',
-    'Microsoft YaHei',
+    14px/1.5 'Segoe UI Variable Text',
+    'Segoe UI Variable',
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei UI',
+    'MiSans',
     system-ui,
+    -apple-system,
     sans-serif;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   color: var(--ink);
 }
 body {
@@ -57,6 +69,16 @@ button {
 button:active {
   transform: scale(0.96);
 }
+.sample:active,
+.theme:active,
+.doc:active,
+.swapCard:active,
+.stylePickerBtn:active,
+.pickerBtn:active,
+.prefSkinCard:active,
+.qfSchemeBtn:active {
+  transform: scale(0.985);
+}
 button:disabled {
   opacity: 0.33;
   pointer-events: none;
@@ -66,8 +88,15 @@ button:disabled {
     background-color: #ffffff80;
   }
 }
-button:focus-visible {
-  outline: 2px solid #548bc7;
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 svg {
   flex-shrink: 0;
@@ -75,6 +104,7 @@ svg {
 small {
   font-size: 12px;
   font-weight: 400;
+  letter-spacing: 0.012em;
   color: var(--muted);
 }
 .glass {
@@ -140,13 +170,23 @@ header.menubar {
     rgba(247, 250, 254, calc(var(--alpha) * 0.95 + 0.34))
   );
   backdrop-filter: blur(var(--blur)) saturate(1.42);
-  border-bottom: 1px solid rgba(28, 28, 30, 0.08);
-  box-shadow:
-    inset 0 -1px 0 rgba(255, 255, 255, 0.52),
-    0 4px 16px -8px rgba(15, 23, 42, 0.12);
+  border-bottom: 1px solid rgba(28, 28, 30, 0.055);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.48);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+header.menubar::-webkit-scrollbar {
+  display: none;
+}
+header.menubar.is-scrolled {
+  border-bottom-color: rgba(28, 28, 30, 0.1);
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.56),
+    0 6px 20px -10px rgba(15, 23, 42, 0.18);
 }
 .menuBtn {
   min-height: 28px;
@@ -259,18 +299,17 @@ header em {
   padding: 0;
 }
 .bubble,
-.tabs .on,
 .sample,
 .theme,
 .tools,
 .actions,
 .styles button,
 .end button {
-  background: linear-gradient(145deg, #ffffffba, #ffffff5c);
+  background: rgba(255, 255, 255, 0.88);
   box-shadow:
-    inset 0 1px 1px #fff,
-    0 2px 6px #1234560b;
-  border: 1px solid #ffffff94;
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 1px 3px rgba(18, 36, 62, 0.055);
+  border: 1px solid rgba(24, 34, 52, 0.075);
 }
 .primary {
   color: white;
@@ -315,11 +354,19 @@ header em {
     0 8px 22px -8px rgba(15, 23, 42, 0.24),
     0 1px 4px rgba(15, 23, 42, 0.08);
   transition:
+    opacity 0.2s ease,
     transform 0.18s var(--ease-out),
     box-shadow 0.18s var(--ease-out);
 }
+#status.statusPill.is-yielding {
+  opacity: 0.26;
+  transform: translateY(2px) scale(0.97);
+}
 #status.statusPill:hover,
+#status.statusPill:focus-visible,
 #status.statusPill.is-hover {
+  opacity: 1;
+  transform: none;
   box-shadow:
     inset 0 1px 0 #fff,
     0 6px 16px -6px rgba(15, 23, 42, 0.24),
@@ -345,8 +392,12 @@ header em {
 main {
   flex: 1;
   min-height: 0;
+  position: relative;
   display: grid;
-  grid-template-columns: clamp(240px, 21.6vw, 326px) minmax(0, 1fr) clamp(256px, 22vw, 338px);
+  grid-template-columns: var(--left-col, clamp(240px, 21.6vw, 326px)) minmax(0, 1fr) var(
+      --right-col,
+      clamp(256px, 22vw, 338px)
+    );
   gap: var(--gap);
   padding: 12px var(--gap) 0;
 }
@@ -364,13 +415,45 @@ aside {
 .inside {
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
+}
+/* Apple-inspired refined slim floating scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
 }
 ::-webkit-scrollbar {
-  display: none;
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--sb-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  min-height: 36px;
+  min-width: 36px;
+}
+:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(24, 34, 52, 0.22);
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sb-thumb-hover);
+  border-width: 1.5px;
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--sb-thumb-active);
+  border-width: 1.5px;
 }
 .tabs {
-  background: #455d7a13;
+  background: rgba(24, 36, 56, 0.055);
   padding: 4px;
   border-radius: 16px;
   gap: 2px;
@@ -384,10 +467,11 @@ aside {
 }
 .tabs .on {
   color: var(--ink);
-  background-color: #ffffff70;
+  background: #ffffff;
+  border: 1px solid rgba(24, 34, 52, 0.06);
   box-shadow:
-    inset 0 1px 1px #fff,
-    0 2px 5px #2e44611a;
+    inset 0 1px 0 #fff,
+    0 2px 6px rgba(18, 36, 62, 0.09);
 }
 .cats {
   display: grid;
@@ -484,7 +568,9 @@ button.active,
   font-size: clamp(23px, 2.1vw, 32px);
   font-weight: 700;
   margin: 0 0 22px;
-  line-height: 1.4;
+  line-height: 1.34;
+  letter-spacing: -0.018em;
+  font-optical-sizing: auto;
   overflow-wrap: anywhere;
 }
 [contenteditable] {
@@ -670,6 +756,54 @@ button.active,
   backdrop-filter: blur(6px);
   animation: fadeIn 0.16s var(--ease-out);
 }
+#overlay.is-closing {
+  pointer-events: none;
+  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
+}
+#overlay.is-closing #dialog {
+  animation: modalOut 0.13s var(--ease-in-exit) forwards;
+}
+.exitGhost {
+  position: fixed;
+  inset: 0;
+  pointer-events: none !important;
+  user-select: none;
+  z-index: 35;
+}
+.exitGhost * {
+  pointer-events: none !important;
+}
+.exitGhost.exitGhostOverlay {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  background: rgba(16, 22, 34, 0.32);
+  backdrop-filter: blur(6px);
+  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
+}
+.exitGhost.exitGhostOverlay > section {
+  animation: modalOut 0.13s var(--ease-in-exit) forwards !important;
+}
+.exitGhost.exitGhostFinder {
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(8px);
+  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
+}
+.exitGhost.exitGhostFinder > section {
+  animation: modalOut 0.13s var(--ease-in-exit) forwards !important;
+}
+.exitGhost.exitGhostMenu .popoverMenu.open-down {
+  animation: menuDownOut 0.12s var(--ease-in-exit) forwards !important;
+}
+.exitGhost.exitGhostMenu .popoverMenu.open-up {
+  animation: menuUpOut 0.12s var(--ease-in-exit) forwards !important;
+}
+.exitGhost.exitGhostCtx .contextMenu {
+  animation: ctxOut 0.11s var(--ease-in-exit) forwards !important;
+}
 #dialog {
   width: min(460px, calc(100vw - 24px));
   max-height: 90vh;
@@ -688,6 +822,9 @@ button.active,
   padding: 0;
   animation: modalIn 0.22s var(--ease-out);
 }
+#dialog:focus {
+  outline: none;
+}
 #dialog .heading.macChrome {
   display: flex;
   align-items: center;
@@ -697,7 +834,11 @@ button.active,
   min-height: 48px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(243, 246, 251, 0.88));
   border-bottom: 1px solid rgba(28, 28, 30, 0.08);
+  transition: box-shadow 0.18s ease;
   flex-shrink: 0;
+}
+#dialog.is-body-scrolled .heading.macChrome {
+  box-shadow: 0 4px 14px -8px rgba(15, 23, 42, 0.18);
 }
 #dialog .macWinTitle {
   flex: 1;
@@ -709,7 +850,7 @@ button.active,
   font-size: 14.5px;
   font-weight: 700;
   color: var(--ink);
-  letter-spacing: -0.1px;
+  letter-spacing: -0.012em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -898,6 +1039,14 @@ body:has(.appearance) #overlay {
     opacity: 0;
   }
 }
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 @keyframes modalIn {
   from {
     opacity: 0;
@@ -906,6 +1055,16 @@ body:has(.appearance) #overlay {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+@keyframes modalOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
   }
 }
 @keyframes menuDown {
@@ -918,6 +1077,16 @@ body:has(.appearance) #overlay {
     transform: none;
   }
 }
+@keyframes menuDownOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.975);
+  }
+}
 @keyframes menuUp {
   from {
     opacity: 0;
@@ -926,6 +1095,16 @@ body:has(.appearance) #overlay {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+@keyframes menuUpOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(5px) scale(0.975);
   }
 }
 #mobile,
@@ -2022,6 +2201,15 @@ body:has(.appearance) #overlay {
   transform-origin: bottom center;
   animation: menuUp 0.18s var(--ease-out);
 }
+#menuLayer.is-closing {
+  pointer-events: none;
+}
+#menuLayer.is-closing .popoverMenu.open-down {
+  animation: menuDownOut 0.12s var(--ease-in-exit) forwards;
+}
+#menuLayer.is-closing .popoverMenu.open-up {
+  animation: menuUpOut 0.12s var(--ease-in-exit) forwards;
+}
 .menuBody {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2655,6 +2843,16 @@ body:has(.appearance) #overlay {
 #finderOverlay[hidden] {
   display: none;
 }
+#finderOverlay:not([hidden]) {
+  animation: fadeIn 0.16s var(--ease-out);
+}
+#finderOverlay.is-closing {
+  pointer-events: none;
+  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
+}
+#finderOverlay.is-closing .finderSheet {
+  animation: modalOut 0.13s var(--ease-in-exit) forwards;
+}
 .finderSheet {
   width: min(920px, calc(100vw - 28px));
   height: min(600px, calc(100dvh - 36px));
@@ -2669,6 +2867,10 @@ body:has(.appearance) #overlay {
     inset 0 1px 0 #fff,
     0 28px 70px -14px rgba(15, 23, 42, 0.36),
     0 4px 16px rgba(15, 23, 42, 0.12);
+  animation: modalIn 0.22s var(--ease-out);
+}
+.finderSheet:focus {
+  outline: none;
 }
 .finderChrome {
   display: flex;
@@ -3399,11 +3601,29 @@ body:has(.appearance) #overlay {
 }
 @keyframes ctxIn {
   from {
-    transform: translateY(-2px) scale(0.99);
+    opacity: 0;
+    transform: translateY(-2px) scale(0.975);
   }
   to {
+    opacity: 1;
     transform: none;
   }
+}
+@keyframes ctxOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+  }
+}
+#ctxLayer.is-closing {
+  pointer-events: none;
+}
+#ctxLayer.is-closing .contextMenu {
+  animation: ctxOut 0.11s var(--ease-in-exit) forwards;
 }
 .contextMenu {
   position: fixed;
@@ -4200,12 +4420,17 @@ button,
   flex-shrink: 0;
   max-width: 110px;
 }
-.inside > p,
 .mcpEmptyAgents,
 .finderEmpty p {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
+}
+.inside > p {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   max-width: 100%;
 }
 button > span {
@@ -4247,4 +4472,115 @@ button > span {
 .mdView pre,
 .mdView pre code {
   white-space: pre;
+}
+
+/* =========================================================================
+   系统无障碍偏好（减少动态效果 / 降低透明度 / 增强对比度）
+   ========================================================================= */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+  button:active,
+  .sample:active,
+  .theme:active,
+  .doc:active,
+  .swapCard:active,
+  .stylePickerBtn:active,
+  .pickerBtn:active,
+  .prefSkinCard:active,
+  .qfSchemeBtn:active {
+    transform: none !important;
+  }
+  #dialog,
+  .finderSheet,
+  .popoverMenu,
+  .popoverMenu.open-down,
+  .popoverMenu.open-up,
+  .contextMenu {
+    animation-name: fadeIn !important;
+    animation-duration: 0.12s !important;
+    transform: none !important;
+  }
+  #overlay.is-closing #dialog,
+  #finderOverlay.is-closing .finderSheet,
+  #menuLayer.is-closing .popoverMenu.open-down,
+  #menuLayer.is-closing .popoverMenu.open-up,
+  #ctxLayer.is-closing .contextMenu,
+  .exitGhost > section,
+  .exitGhost .popoverMenu,
+  .exitGhost .contextMenu {
+    animation-name: fadeOut !important;
+    animation-duration: 0.1s !important;
+    transform: none !important;
+  }
+  #toast {
+    transform: translate(-50%, 0) !important;
+    transition: opacity 0.14s ease !important;
+  }
+  #status.statusPill.is-yielding {
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  header.menubar,
+  #status.statusPill,
+  .popoverMenu,
+  #dialog,
+  .finderSheet,
+  #overlay,
+  #finderOverlay,
+  #toast {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .glass,
+  header.menubar,
+  #status.statusPill {
+    background: #f7f9fc !important;
+    border-color: rgba(24, 34, 52, 0.16) !important;
+  }
+  .popoverMenu,
+  #dialog,
+  .finderSheet {
+    background: #ffffff !important;
+    border-color: rgba(24, 34, 52, 0.18) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #454a54;
+    --rule: rgba(20, 26, 36, 0.22);
+    --sb-thumb: rgba(20, 26, 36, 0.34);
+    --sb-thumb-hover: rgba(20, 26, 36, 0.56);
+    --sb-thumb-active: rgba(20, 26, 36, 0.72);
+  }
+  .glass,
+  header.menubar,
+  #status.statusPill,
+  .popoverMenu,
+  #dialog,
+  .finderSheet,
+  .bubble,
+  .sample,
+  .theme,
+  .tools,
+  .actions {
+    border-color: rgba(20, 26, 36, 0.28) !important;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:not([tabindex='-1']):focus-visible {
+    outline-width: 2.5px;
+    outline-offset: 2px;
+  }
 }

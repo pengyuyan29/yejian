@@ -50,6 +50,12 @@ html[data-skin='warm-paper'] {
   --ink: #2a241d;
   --muted: #766a5c;
   --recessed: #ebe4d7;
+  --sb-thumb: rgba(94, 76, 52, 0.16);
+  --sb-thumb-hover: rgba(94, 76, 52, 0.36);
+  --sb-thumb-active: rgba(94, 76, 52, 0.52);
+}
+html[data-skin='warm-paper'] :hover::-webkit-scrollbar-thumb {
+  background-color: rgba(94, 76, 52, 0.24);
 }
 html[data-skin='warm-paper'] body {
   background: linear-gradient(150deg, #f6f1e7, #ece4d5) !important;
@@ -70,7 +76,33 @@ html[data-mode='dark'] {
   --blue: #6ba5ff;
   --recessed: rgba(255, 255, 255, 0.08);
   --rule: rgba(255, 255, 255, 0.1);
+  --sb-thumb: rgba(226, 236, 250, 0.16);
+  --sb-thumb-hover: rgba(226, 236, 250, 0.38);
+  --sb-thumb-active: rgba(226, 236, 250, 0.54);
   color-scheme: dark;
+}
+html[data-mode='dark'] :hover::-webkit-scrollbar-thumb {
+  background-color: rgba(226, 236, 250, 0.25);
+}
+html[data-mode='dark'] ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sb-thumb-hover);
+}
+html[data-mode='dark'] ::-webkit-scrollbar-thumb:active {
+  background-color: var(--sb-thumb-active);
+}
+html.theme-transitioning body,
+html.theme-transitioning header.menubar,
+html.theme-transitioning .glass,
+html.theme-transitioning #dialog,
+html.theme-transitioning #dialog .heading.macChrome,
+html.theme-transitioning .finderSheet,
+html.theme-transitioning .finderChrome,
+html.theme-transitioning #status.statusPill {
+  transition:
+    background 220ms ease,
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease !important;
 }
 html[data-skin='midnight'] body {
   background: #0b0d12 !important;
@@ -261,12 +293,72 @@ html[data-mode='dark'] .seg button.active {
   color: #ffffff !important;
 }
 html[data-mode='dark'] #menuLayer .macMenu,
+html[data-mode='dark'] #menuLayer .popoverMenu,
+html[data-mode='dark'] #ctxLayer .contextMenu,
 html[data-mode='dark'] #dialog,
 html[data-mode='dark'] .ctxMenu {
-  background: rgba(22, 26, 35, 0.96) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
+  background: linear-gradient(180deg, rgba(28, 33, 45, 0.96), rgba(20, 24, 34, 0.98)) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
   color: #edf2f8 !important;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 22px 54px rgba(0, 0, 0, 0.65) !important;
+}
+html[data-mode='dark'] #dialog .heading.macChrome,
+html[data-mode='dark'] .finderChrome {
+  background: linear-gradient(180deg, rgba(33, 39, 53, 0.96), rgba(24, 29, 40, 0.94)) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+  color: #f1f5fb !important;
+}
+html[data-mode='dark'] #dialog.is-body-scrolled .heading.macChrome {
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.55);
+}
+html[data-mode='dark'] #dialog .macWinTitle,
+html[data-mode='dark'] .finderTitleWrap strong {
+  color: #f1f5fb !important;
+}
+html[data-mode='dark'] #dialog .macWinTitle small {
+  background: rgba(255, 255, 255, 0.1);
+  color: #b7c4d8;
+}
+html[data-mode='dark'] .finderTitleWrap small,
+html[data-mode='dark'] .inside p,
+html[data-mode='dark'] .inside > p {
+  color: #b6c3d6;
+}
+html[data-mode='dark'] .tl {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+html[data-mode='dark'] .menuGroup {
+  color: #96a5bc;
+}
+html[data-mode='dark'] .menuFooter {
+  background: rgba(255, 255, 255, 0.03);
+  border-top-color: rgba(255, 255, 255, 0.09);
+}
+html[data-mode='dark'] .menuCatBtn,
+html[data-mode='dark'] .menuFilterChip {
+  background: rgba(255, 255, 255, 0.07);
+  color: #dce5f2;
+}
+html[data-mode='dark'] .menuCatBtn:hover,
+html[data-mode='dark'] .menuFilterChip:hover {
+  background: rgba(107, 165, 255, 0.16);
+  color: #a9ccff;
+}
+html[data-mode='dark'] .menuCatBtn.active,
+html[data-mode='dark'] .menuFilterChip.active {
+  background: rgba(107, 165, 255, 0.24);
+  color: #ffffff;
+}
+html[data-mode='dark'] .menuHint {
+  color: #8c9bb3;
+}
+html[data-mode='dark'] .menuItem:focus-visible,
+html[data-mode='dark'] .menuAction:focus-visible {
+  background: rgba(107, 165, 255, 0.18);
+  outline: 1.5px solid #6ba5ff;
+  outline-offset: -1.5px;
 }
 html[data-mode='dark'] .menuItem,
 html[data-mode='dark'] .menuAction,
@@ -529,9 +621,9 @@ html[data-mode='dark'] .syncGuideSteps code {
 }
 .prefSectionHead small {
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.4;
+  text-align: right;
 }
 .prefHeadBtns {
   display: inline-flex;
@@ -547,18 +639,20 @@ html[data-mode='dark'] .syncGuideSteps code {
 .prefSingleHint {
   display: block;
   margin-top: 7px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.48;
+  overflow: visible;
+  text-overflow: clip;
 }
 .prefSyncStatus {
   font-size: 12px;
   font-weight: 600;
   color: var(--blue);
   margin-top: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.45;
+  overflow: visible;
+  text-overflow: clip;
 }
 .prefSyncStatus:empty {
   display: none;
@@ -571,13 +665,20 @@ html[data-mode='dark'] .syncGuideSteps code {
   min-width: 0;
 }
 .prefToggleText b,
-.prefToggleText small,
-.prefToggleRow > div > b,
-.prefToggleRow > div > small {
+.prefToggleRow > div > b {
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.prefToggleText small,
+.prefToggleRow > div > small {
+  display: block;
+  margin-top: 2px;
+  white-space: normal;
+  line-height: 1.45;
+  overflow: visible;
+  text-overflow: clip;
 }
 .prefToggleRow > div {
   flex: 1;
@@ -1206,3 +1307,113 @@ html[data-mode='dark'] .mcpChipBadge {
   color: #b4303c;
 }
 .mcpDangerBtn:hover { background: rgba(201, 59, 71, 0.18) !important; }
+html[data-mode='dark'] .mcpDangerBtn {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
+html[data-mode='dark'] .mcpDangerBtn:hover {
+  background: rgba(248, 113, 113, 0.25) !important;
+}
+
+/* ---- 桌面端三栏可拖拽分割线 ---- */
+.paneResizer {
+  position: absolute;
+  top: 16px;
+  bottom: 20px;
+  width: 10px;
+  margin-left: -5px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.paneResizer::after {
+  content: '';
+  width: 3px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(28, 36, 52, 0.16);
+  opacity: 0;
+  transform: scaleY(0.8);
+  transition:
+    opacity 160ms ease,
+    transform 160ms var(--ease-out),
+    background-color 160ms ease;
+}
+.paneResizer:hover::after,
+.paneResizer.is-dragging::after {
+  opacity: 1;
+  transform: scaleY(1);
+  background: rgba(45, 91, 148, 0.45);
+}
+html[data-mode='dark'] .paneResizer::after {
+  background: rgba(226, 236, 250, 0.22);
+}
+html[data-mode='dark'] .paneResizer:hover::after,
+html[data-mode='dark'] .paneResizer.is-dragging::after {
+  background: rgba(107, 165, 255, 0.62);
+}
+body.is-resizing-panes {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+body.is-resizing-panes * {
+  pointer-events: none !important;
+}
+body.is-resizing-panes .paneResizer.is-dragging {
+  pointer-events: auto !important;
+}
+@media (max-width: 1099px) {
+  .paneResizer {
+    display: none !important;
+  }
+}
+
+/* ---- 桌面端无障碍暗色适配 ---- */
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transitioning body,
+  html.theme-transitioning header.menubar,
+  html.theme-transitioning .glass,
+  html.theme-transitioning #dialog,
+  html.theme-transitioning #dialog .heading.macChrome,
+  html.theme-transitioning .finderSheet,
+  html.theme-transitioning .finderChrome,
+  html.theme-transitioning #status.statusPill {
+    transition: none !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-mode='dark'] .glass,
+  html[data-mode='dark'] header.menubar,
+  html[data-mode='dark'] #status.statusPill {
+    background: #171b26 !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+  }
+  html[data-mode='dark'] #menuLayer .popoverMenu,
+  html[data-mode='dark'] #ctxLayer .contextMenu,
+  html[data-mode='dark'] #dialog,
+  html[data-mode='dark'] #finderDialog {
+    background: #1b202d !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+  }
+}
+@media (prefers-contrast: more) {
+  html[data-mode='dark'] {
+    --muted: #c2cede;
+    --rule: rgba(255, 255, 255, 0.26);
+    --sb-thumb: rgba(226, 236, 250, 0.36);
+    --sb-thumb-hover: rgba(226, 236, 250, 0.6);
+    --sb-thumb-active: rgba(226, 236, 250, 0.78);
+  }
+  html[data-mode='dark'] .glass,
+  html[data-mode='dark'] header.menubar,
+  html[data-mode='dark'] #status.statusPill,
+  html[data-mode='dark'] #menuLayer .popoverMenu,
+  html[data-mode='dark'] #ctxLayer .contextMenu,
+  html[data-mode='dark'] #dialog,
+  html[data-mode='dark'] #finderDialog {
+    border-color: rgba(255, 255, 255, 0.34) !important;
+  }
+}

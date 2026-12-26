@@ -1,4 +1,4 @@
-# 页间桌面端（v1.4.0 · Tauri 2）
+# 页间桌面端（v1.6.0 · Tauri 2）
 
 基于 **Tauri 2** 构建的 Windows 原生桌面软件，1:1 复刻 Android 平板版「页间」三栏界面与全部公众号排版功能。**全量内置全部模板、组件与 14 套插画，彻底脱离私有服务器依赖**，所有文章、首选项、自定义背景、更新缓存与 WebView2 缓存均存放于程序同级 `data/` 目录（零 C 盘写入）。
 
@@ -13,5 +13,5 @@
 
 ## 安装与运行
 
-- **Windows 安装包（推荐）**：从 [GitHub Releases](https://github.com/pengyuyan29/yejian/releases) 下载 `Yejian-Desktop-1.4.0-Setup.exe`，默认安装至 `F:\Yejian`，升级保留已有文章与首选项。
-- **便携绿色版**：下载 `Yejian-Desktop-1.4.0-Portable.zip` 解压至任意常规目录即可双击 `页间.exe` 运行。
+- **Windows 安装包（推荐）**：从 [GitHub Releases](https://github.com/pengyuyan29/yejian/releases) 下载 `Yejian-Desktop-1.6.0-Setup.exe`，默认安装至 `F:\Yejian`，升级保留已有文章与首选项。
+- **便携绿色版**：下载 `Yejian-Desktop-1.6.0-Portable.zip` 解压至任意常规目录即可双击 `页间.exe` 运行。

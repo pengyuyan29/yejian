@@ -10,6 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const DESKTOP_DIR = path.join(REPO_ROOT, 'desktop')
 const EXE_PATH = process.env.YEJIAN_EXE_PATH || path.join(DESKTOP_DIR, 'dist', '页间.exe')
+const DESKTOP_VERSION = JSON.parse(fs.readFileSync(path.join(DESKTOP_DIR, 'package.json'), 'utf8')).version
 
 const { Client } = await import(
   pathToFileURL(path.join(DESKTOP_DIR, 'node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js')).href
@@ -96,7 +97,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
 
     const info = await (await fetch(`http://127.0.0.1:${port}/api/mcp-info`)).json()
     assert.equal(info.ok, true)
-    assert.equal(info.appVersion, '1.4.0')
+    assert.equal(info.appVersion, DESKTOP_VERSION)
     assert.ok(info.stdioConfigJson.includes('--mcp'))
     assert.ok(Array.isArray(info.agents) && info.agents.length >= 10)
 
@@ -117,7 +118,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
         }),
       })
     ).json()
-    assert.equal(initResp.result.serverInfo.version, '1.4.0')
+    assert.equal(initResp.result.serverInfo.version, DESKTOP_VERSION)
 
     const mcpResp = await (
       await fetch(`http://127.0.0.1:${port}/mcp`, {

@@ -6,6 +6,7 @@ let longPressTimer = null
 let longPressStart = null
 let ctxOpenedAt = 0
 let ctxSubmenuCloseTimer = null
+let lastCtxTrigger = null
 let styleSwapState = { tab: 'all', applyAll: false }
 
 function closeContextSubmenu() {
@@ -15,12 +16,22 @@ function closeContextSubmenu() {
   $('ctxLayer')?.querySelectorAll('.ctxHasSub.is-sub-open').forEach((el) => el.classList.remove('is-sub-open'))
 }
 
-function closeContextMenu() {
+function closeContextMenu(immediate = false, restoreFocus = false) {
   clearTimeout(ctxSubmenuCloseTimer)
   const layer = $('ctxLayer')
   if (!layer || layer.hidden) return
+  if (!immediate && layer.firstElementChild && typeof spawnExitGhost === 'function') {
+    spawnExitGhost('ctx', layer.firstElementChild, 'exitGhostCtx', 125)
+  } else if (typeof clearExitGhost === 'function') {
+    clearExitGhost('ctx')
+  }
   layer.hidden = true
   layer.innerHTML = ''
+  const trigger = lastCtxTrigger
+  lastCtxTrigger = null
+  if (restoreFocus && trigger && typeof restoreFocusSafely === 'function') {
+    restoreFocusSafely(trigger)
+  }
 }
 
 function closeContextMenuOnScroll() {
@@ -171,6 +182,8 @@ function ctxMenuItem(action, ic, label, hint = '', extra = '', disabled = false)
 function openContextMenu(x, y, headerText, itemsHtml) {
   const layer = $('ctxLayer')
   if (!layer || !itemsHtml) return
+  if (typeof clearExitGhost === 'function') clearExitGhost('ctx')
+  lastCtxTrigger = document.activeElement
   ctxOpenedAt = Date.now()
   layer.hidden = false
   layer.innerHTML =
@@ -192,6 +205,9 @@ function openContextMenu(x, y, headerText, itemsHtml) {
   const top = Math.max(pad, Math.min(y, innerHeight - h - pad))
   menu.style.left = Math.round(left) + 'px'
   menu.style.top = Math.round(top) + 'px'
+  const ox = Math.max(8, Math.min(w - 8, x - left))
+  const oy = Math.max(8, Math.min(h - 8, y - top))
+  menu.style.transformOrigin = Math.round(ox) + 'px ' + Math.round(oy) + 'px'
 }
 
 function resolveContextSpec(target) {

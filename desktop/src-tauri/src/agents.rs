@@ -88,9 +88,16 @@ fn build_agent_specs() -> Vec<AgentSpec> {
             name: "Antigravity",
             category: "AI IDE",
             format: ConfigFormat::JsonMcpServers,
-            config_path: home.join(".gemini").join("antigravity").join("mcp_config.json"),
-            detect_paths: vec![home.join(".gemini").join("antigravity")],
-            note: "写入 ~/.gemini/antigravity/mcp_config.json",
+            config_path: if home.join(".gemini").join("config").exists() {
+                home.join(".gemini").join("config").join("mcp_config.json")
+            } else {
+                home.join(".gemini").join("antigravity").join("mcp_config.json")
+            },
+            detect_paths: vec![
+                home.join(".gemini").join("config"),
+                home.join(".gemini").join("antigravity"),
+            ],
+            note: "写入 ~/.gemini/config/mcp_config.json（旧版回退至 ~/.gemini/antigravity/mcp_config.json）",
         },
         AgentSpec {
             id: "claude-code",
