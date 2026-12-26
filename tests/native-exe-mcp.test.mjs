@@ -96,7 +96,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
 
     const info = await (await fetch(`http://127.0.0.1:${port}/api/mcp-info`)).json()
     assert.equal(info.ok, true)
-    assert.equal(info.appVersion, '1.1.0')
+    assert.equal(info.appVersion, '1.2.0')
     assert.ok(info.stdioConfigJson.includes('--mcp'))
     assert.ok(Array.isArray(info.agents) && info.agents.length >= 10)
 
@@ -117,7 +117,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
         }),
       })
     ).json()
-    assert.equal(initResp.result.serverInfo.version, '1.1.0')
+    assert.equal(initResp.result.serverInfo.version, '1.2.0')
 
     const mcpResp = await (
       await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -126,7 +126,78 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
         body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
       })
     ).json()
-    assert.ok(mcpResp.result.tools.length >= 15)
+    assert.ok(mcpResp.result.tools.length >= 19)
+
+    // Verify agent guide resource & prompts
+    const guideRes = await (
+      await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'resources/read', params: { uri: 'yejian://agent-guide' } }),
+      })
+    ).json()
+    assert.ok(guideRes.result.contents[0].text.includes('import_custom_component'))
+
+    const promptsRes = await (
+      await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'prompts/list', params: {} }),
+      })
+    ).json()
+    assert.ok(promptsRes.result.prompts.some((p) => p.name === 'create_custom_component'))
+
+    // Verify import_custom_component + insert_into_article + XSS sanitization
+    const importResp = await (
+      await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 5,
+          method: 'tools/call',
+          params: {
+            name: 'import_custom_component',
+            arguments: {
+              name: '测试霓虹角标',
+              category: 'card',
+              default_text: '自制组件测试正文',
+              insert_into_article: true,
+              html: '<section style="padding:12px;border:1px solid {{theme}}" onclick="alert(1)"><script>bad()</script>{{text}}</section>',
+            },
+          },
+        }),
+      })
+    ).json()
+    const imported = JSON.parse(importResp.result.content[0].text)
+    assert.equal(imported.ok, true)
+    assert.ok(!imported.component.html.includes('<script>'))
+    assert.ok(!imported.component.html.includes('onclick'))
+    assert.ok(imported.insertedIntoArticleId)
+
+    // Verify preferences persistence (skin, themeMode, closeAction=tray, customBg)
+    const savedPrefs = await (
+      await fetch(`http://127.0.0.1:${port}/api/prefs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          themeMode: 'dark',
+          skin: 'midnight',
+          closeAction: 'tray',
+          autoCheckUpdate: true,
+          customBgType: 'color',
+          customBgValue: '#0b0d12',
+          customBgBlur: 4,
+          customBgDim: 20,
+          darkSoftPaper: true,
+        }),
+      })
+    ).json()
+    assert.equal(savedPrefs.skin, 'midnight')
+    assert.equal(savedPrefs.closeAction, 'tray')
+    const reloadedPrefs = await (await fetch(`http://127.0.0.1:${port}/api/prefs`)).json()
+    assert.equal(reloadedPrefs.skin, 'midnight')
+    assert.equal(reloadedPrefs.closeAction, 'tray')
 
     const infoAfter = await (await fetch(`http://127.0.0.1:${port}/api/mcp-info`)).json()
     assert.ok(

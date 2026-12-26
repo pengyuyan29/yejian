@@ -1,5 +1,10 @@
+use crate::agent_guide::{AGENT_GUIDE_MD, USER_COPY_AGENT_PROMPT};
 use crate::agents::friendly_client_name;
 use crate::assets::catalog_meta;
+use crate::custom_parts::{
+    build_block_from_custom, delete_custom_component, get_custom_component,
+    list_custom_components, render_custom_html, sanitize_wechat_html, upsert_custom_component,
+};
 use crate::store::{
     append_mcp_log_with_client, article_stats, delete_article, disconnect_mcp_client,
     ensure_initial_articles, get_active_article, get_article, get_port, make_block, read_state,
@@ -34,6 +39,10 @@ impl McpSessionCtx {
 }
 
 pub const MCP_TOOL_NAMES: &[&str] = &[
+    "get_agent_guide",
+    "list_custom_components",
+    "import_custom_component",
+    "delete_custom_component",
     "list_articles",
     "get_article",
     "list_styles_and_templates",
@@ -187,6 +196,34 @@ fn apply_art_to_block(b: &mut Value, ed: &Value, art_type: &str) {
 }
 
 fn build_block_from_spec(spec: &Value) -> Result<Value, String> {
+    if let Some(cid) = spec
+        .get("custom_component_id")
+        .or_else(|| spec.get("customId"))
+        .and_then(|v| v.as_str())
+    {
+        let comp = get_custom_component(cid)
+            .ok_or_else(|| format!("未找到自制组件 ID: {cid}"))?;
+        let mut b = build_block_from_custom(&comp, spec.get("text").and_then(|v| v.as_str()));
+        patch_block_fields(&mut b, spec)?;
+        return Ok(b);
+    }
+    if let Some(raw_html) = spec
+        .get("custom_html")
+        .or_else(|| spec.get("customHtml"))
+        .and_then(|v| v.as_str())
+    {
+        let clean = sanitize_wechat_html(raw_html);
+        if clean.trim().is_empty() {
+            return Err("custom_html 内容无效".into());
+        }
+        let mut b = make_block("custom", 0, spec.get("text").and_then(|v| v.as_str()), None);
+        b["customHtml"] = json!(clean);
+        b["customName"] = json!(spec.get("custom_name").or_else(|| spec.get("name")).and_then(|v| v.as_str()).unwrap_or("自制组件"));
+        b["customCategory"] = json!(spec.get("category").and_then(|v| v.as_str()).unwrap_or("decoration"));
+        patch_block_fields(&mut b, spec)?;
+        return Ok(b);
+    }
+
     let kind = spec.get("kind").and_then(|v| v.as_str()).unwrap_or("text");
     let variant = spec.get("variant").and_then(|v| v.as_i64()).unwrap_or(0);
     let mut b = make_block(kind, variant, spec.get("text").and_then(|v| v.as_str()), None);
@@ -447,6 +484,17 @@ fn doc_to_wechat_html(d: &Value) -> String {
                     format!("<section style=\"display:table;width:100%;border-collapse:collapse;border:1px solid {theme}38;border-radius:8px;overflow:hidden;font-size:{size}px;line-height:{leading}\">{rows_html}</section>")
                 }
                 "line" => format!("<section style=\"text-align:center;color:{theme};letter-spacing:4px\">─── ✦ ───</section>"),
+                "custom" => {
+                    if let Some(tpl) = b.get("customHtml").and_then(|v| v.as_str()) {
+                        let raw_text = b.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                        let accent = b.get("color").and_then(|v| v.as_str()).unwrap_or("");
+                        let num = b.get("number").and_then(|v| v.as_str()).unwrap_or("01");
+                        let label = b.get("label").and_then(|v| v.as_str()).unwrap_or("");
+                        render_custom_html(tpl, raw_text, theme, accent, num, label)
+                    } else {
+                        format!("<section style=\"font-size:{size}px;line-height:{leading};color:#313944\">{text}</section>")
+                    }
+                }
                 _ => format!("<section style=\"font-size:{size}px;line-height:{leading};color:#313944\">{text}</section>"),
             };
             out.push_str(&format!("<section style=\"padding:0 0 {space}px\">{inner}</section>"));
@@ -475,12 +523,16 @@ fn summarize_blocks(blocks: &[Value]) -> Value {
 
 fn tools_schema() -> Value {
     json!([
+        { "name": "get_agent_guide", "description": "获取页间 MCP 完整使用说明与自制组件/装饰（WeChat安全HTML/SVG）开发规范", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "list_custom_components", "description": "列出当前组件库中已保存的全部自制组件与装饰", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "import_custom_component", "description": "创建或导入一个自制组件/装饰（支持微信安全内联 HTML/SVG 与 {{text}}/{{theme}}/{{accent}}/{{number}}/{{label}} 变量），可选直接插入当前文章", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "category": { "type": "string", "description": "title | card | quote | decoration | line" }, "html": { "type": "string", "description": "微信安全内联样式 HTML 或 SVG 片段" }, "default_text": { "type": "string" }, "label": { "type": "string" }, "accent": { "type": "string" }, "description": { "type": "string" }, "insert_into_article": { "type": "boolean" }, "article_id": { "type": "string" }, "text": { "type": "string" } }, "required": ["name", "html"] } },
+        { "name": "delete_custom_component", "description": "从组件库删除指定 ID 的自制组件", "inputSchema": { "type": "object", "properties": { "component_id": { "type": "string" } }, "required": ["component_id"] } },
         { "name": "list_articles", "description": "列出文章库中的全部文章", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "get_article", "description": "读取指定文章（默认当前文章）的完整组件与统计信息", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "include_image_data": { "type": "boolean" } } } },
         { "name": "list_styles_and_templates", "description": "获取全部组件类型、6 套色系、14 套插画系列与 28+ 全文主题模板", "inputSchema": { "type": "object", "properties": {} } },
-        { "name": "create_article", "description": "创建新推文（支持结构化 blocks 或 Markdown）并设为当前打开文章", "inputSchema": { "type": "object", "properties": { "title": { "type": "string" }, "theme": { "type": "string" }, "markdown": { "type": "string" }, "scheme": { "type": "string" }, "blocks": { "type": "array", "items": { "type": "object" } }, "template_id": { "type": "string" }, "set_active": { "type": "boolean" } } } },
+        { "name": "create_article", "description": "创建新推文（支持结构化 blocks、custom_component_id 或 Markdown）并设为当前打开文章", "inputSchema": { "type": "object", "properties": { "title": { "type": "string" }, "theme": { "type": "string" }, "markdown": { "type": "string" }, "scheme": { "type": "string" }, "blocks": { "type": "array", "items": { "type": "object" } }, "template_id": { "type": "string" }, "set_active": { "type": "boolean" } } } },
         { "name": "update_article_meta", "description": "修改文章标题或主题色", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "title": { "type": "string" }, "theme": { "type": "string" } } } },
-        { "name": "add_block", "description": "插入新组件（标题/正文/图片/引用/分隔线/双栏/表格/插画）", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "index": { "type": "integer" }, "block": { "type": "object" } }, "required": ["block"] } },
+        { "name": "add_block", "description": "插入新组件（标题/正文/图片/引用/分隔线/双栏/表格/插画/自制组件 custom_component_id 或 custom_html）", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "index": { "type": "integer" }, "block": { "type": "object" } }, "required": ["block"] } },
         { "name": "update_block", "description": "修改指定索引或 ID 的组件内容、图片或样式", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "block_index": { "type": "integer" }, "block_id": { "type": "string" }, "patch": { "type": "object" } }, "required": ["patch"] } },
         { "name": "delete_block", "description": "删除文章中的一个组件", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "block_index": { "type": "integer" }, "block_id": { "type": "string" } } } },
         { "name": "move_block", "description": "调整文章组件顺序", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "from_index": { "type": "integer" }, "to_index": { "type": "integer" } }, "required": ["from_index", "to_index"] } },
@@ -592,6 +644,64 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
         append_mcp_log_with_client(name, ok, summary, article_id, client)
     };
     match name {
+        "get_agent_guide" => {
+            log_it(true, "读取 Agent 使用说明与自制组件规范", "");
+            Ok(json!({
+                "guideMarkdown": AGENT_GUIDE_MD,
+                "userPromptTemplate": USER_COPY_AGENT_PROMPT,
+                "placeholders": ["{{text}}", "{{theme}}", "{{accent}}", "{{number}}", "{{label}}"],
+                "categories": ["title", "card", "quote", "decoration", "line"]
+            }))
+        }
+        "list_custom_components" => {
+            let items = list_custom_components();
+            log_it(true, &format!("查询自制组件库（共 {} 款）", items.len()), "");
+            Ok(json!({ "total": items.len(), "components": items }))
+        }
+        "import_custom_component" => {
+            let author = if client.is_empty() { "MCP Agent" } else { client };
+            let comp = upsert_custom_component(args, author)?;
+            let mut inserted_article_id = Value::Null;
+            if args.get("insert_into_article").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let mut d = resolve_target_doc(args)?;
+                let b = build_block_from_custom(&comp, args.get("text").and_then(|v| v.as_str()));
+                d.get_mut("blocks").and_then(|v| v.as_array_mut()).unwrap().push(b);
+                let saved = save_article(d, false)?;
+                let aid = saved.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                inserted_article_id = json!(aid.clone());
+                notify(json!({
+                    "type": "article_updated",
+                    "articleId": aid,
+                    "setActive": false,
+                    "source": "mcp",
+                    "client": client,
+                    "summary": format!("导入并插入自制组件「{}」", comp.name)
+                }));
+            }
+            let summary = format!("导入自制组件「{}」({})", comp.name, comp.category);
+            log_it(true, &summary, &comp.id);
+            notify(json!({
+                "type": "custom_parts_updated",
+                "componentId": comp.id,
+                "client": client,
+                "summary": summary
+            }));
+            Ok(json!({
+                "ok": true,
+                "component": comp,
+                "insertedIntoArticleId": inserted_article_id
+            }))
+        }
+        "delete_custom_component" => {
+            let cid = args.get("component_id").and_then(|v| v.as_str()).ok_or("缺少 component_id")?;
+            if !delete_custom_component(cid)? {
+                return Err(format!("未找到自制组件: {cid}"));
+            }
+            let summary = format!("删除自制组件 {cid}");
+            log_it(true, &summary, cid);
+            notify(json!({ "type": "custom_parts_updated", "componentId": cid, "client": client, "summary": summary }));
+            Ok(json!({ "deleted": true, "componentId": cid }))
+        }
         "list_articles" => {
             let docs = ensure_initial_articles();
             let st = read_state();
@@ -914,7 +1024,11 @@ pub fn handle_jsonrpc(req: &Value, notify: &NotifyFn, ctx: &mut McpSessionCtx) -
             }));
             Ok(json!({
                 "protocolVersion": params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or("2025-03-26"),
-                "capabilities": { "tools": { "listChanged": false }, "resources": { "subscribe": false, "listChanged": false } },
+                "capabilities": {
+                    "tools": { "listChanged": false },
+                    "resources": { "subscribe": false, "listChanged": false },
+                    "prompts": { "listChanged": false }
+                },
                 "serverInfo": { "name": "yejian-editor", "version": APP_VERSION }
             }))
         }
@@ -942,6 +1056,8 @@ pub fn handle_jsonrpc(req: &Value, notify: &NotifyFn, ctx: &mut McpSessionCtx) -
             touch_mcp_client(&ctx.session_id);
             Ok(json!({
                 "resources": [
+                    { "uri": "yejian://agent-guide", "name": "agent-guide", "description": "页间 MCP Agent 使用与自制组件/装饰规范指南", "mimeType": "text/markdown" },
+                    { "uri": "yejian://custom-components", "name": "custom-components", "description": "用户当前已保存的自制组件与装饰列表", "mimeType": "application/json" },
                     { "uri": "yejian://articles", "name": "articles", "mimeType": "application/json" },
                     { "uri": "yejian://active-article", "name": "active-article", "mimeType": "application/json" },
                     { "uri": "yejian://catalog", "name": "catalog", "mimeType": "application/json" }
@@ -951,20 +1067,80 @@ pub fn handle_jsonrpc(req: &Value, notify: &NotifyFn, ctx: &mut McpSessionCtx) -
         "resources/read" => {
             touch_mcp_client(&ctx.session_id);
             let uri = params.get("uri").and_then(|v| v.as_str()).unwrap_or("");
-            let payload = match uri {
-                "yejian://articles" => {
-                    let docs = ensure_initial_articles();
-                    let st = read_state();
-                    json!(docs.iter().map(|d| summarize_article(d, &st.active_doc_id)).collect::<Vec<_>>())
+            if uri == "yejian://agent-guide" {
+                Ok(json!({ "contents": [{ "uri": uri, "mimeType": "text/markdown", "text": AGENT_GUIDE_MD }] }))
+            } else {
+                let payload = match uri {
+                    "yejian://custom-components" => json!(list_custom_components()),
+                    "yejian://articles" => {
+                        let docs = ensure_initial_articles();
+                        let st = read_state();
+                        json!(docs.iter().map(|d| summarize_article(d, &st.active_doc_id)).collect::<Vec<_>>())
+                    }
+                    "yejian://active-article" => {
+                        let d = get_active_article();
+                        json!({ "id": d.get("id"), "title": d.get("title"), "theme": d.get("theme"), "stats": article_stats(&d), "blocks": summarize_blocks(d.get("blocks").and_then(|b| b.as_array()).map(|v| v.as_slice()).unwrap_or(&[])) })
+                    }
+                    "yejian://catalog" => catalog_meta().get("summary").cloned().unwrap_or(json!({})),
+                    _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": format!("Unknown resource: {uri}") } })),
+                };
+                Ok(json!({ "contents": [{ "uri": uri, "mimeType": "application/json", "text": serde_json::to_string_pretty(&payload).unwrap_or_default() }] }))
+            }
+        }
+        "prompts/list" => {
+            touch_mcp_client(&ctx.session_id);
+            Ok(json!({
+                "prompts": [
+                    {
+                        "name": "create_custom_component",
+                        "description": "引导 Agent 按微信安全 HTML/SVG 规范制作自制组件或装饰并导入页间",
+                        "arguments": [
+                            { "name": "requirement", "description": "用户想要的组件/装饰风格与用途", "required": false }
+                        ]
+                    },
+                    {
+                        "name": "write_wechat_article",
+                        "description": "引导 Agent 使用页间 MCP 创建一篇排版精美的微信公众号推文",
+                        "arguments": [
+                            { "name": "topic", "description": "推文主题", "required": false }
+                        ]
+                    }
+                ]
+            }))
+        }
+        "prompts/get" => {
+            touch_mcp_client(&ctx.session_id);
+            let pname = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            match pname {
+                "create_custom_component" => {
+                    let req_text = args.get("requirement").and_then(|v| v.as_str()).unwrap_or("请为用户设计一款美观、适配主题色的公众号自制组件");
+                    Ok(json!({
+                        "description": "自制微信安全组件与装饰",
+                        "messages": [{
+                            "role": "user",
+                            "content": {
+                                "type": "text",
+                                "text": format!("{AGENT_GUIDE_MD}\n\n---\n用户需求：{req_text}\n请直接调用 `import_custom_component`（可设 `insert_into_article: true`）完成导入。")
+                            }
+                        }]
+                    }))
                 }
-                "yejian://active-article" => {
-                    let d = get_active_article();
-                    json!({ "id": d.get("id"), "title": d.get("title"), "theme": d.get("theme"), "stats": article_stats(&d), "blocks": summarize_blocks(d.get("blocks").and_then(|b| b.as_array()).map(|v| v.as_slice()).unwrap_or(&[])) })
+                "write_wechat_article" => {
+                    let topic = args.get("topic").and_then(|v| v.as_str()).unwrap_or("由用户指定主题");
+                    Ok(json!({
+                        "description": "创作公众号推文",
+                        "messages": [{
+                            "role": "user",
+                            "content": {
+                                "type": "text",
+                                "text": format!("请使用页间 MCP 工具为以下主题创作一篇结构清晰、图文并茂的公众号推文：{topic}。先用 `list_styles_and_templates` 了解可用插画与模板，再用 `create_article` 生成，最后执行 `quick_format` 优化排版。")
+                            }
+                        }]
+                    }))
                 }
-                "yejian://catalog" => catalog_meta().get("summary").cloned().unwrap_or(json!({})),
-                _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": format!("Unknown resource: {uri}") } })),
-            };
-            Ok(json!({ "contents": [{ "uri": uri, "mimeType": "application/json", "text": serde_json::to_string_pretty(&payload).unwrap_or_default() }] }))
+                _ => Err((-32602, format!("Unknown prompt: {pname}"))),
+            }
         }
         _ => Err((-32601, format!("Method not found: {method}"))),
     };

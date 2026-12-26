@@ -1,5 +1,276 @@
-/* 页间桌面端扩展样式（与平板液态玻璃 + macOS 顶栏语言完全统一） */
+/* 页间桌面端扩展样式（融合标题栏 + 6套明暗皮肤 + 自定义背景 + 首选项 + 自制组件 + MCP） */
 
+/* ---- 自定义背景层 ---- */
+#yejianBgLayer,
+#yejianBgTint {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 220ms ease;
+}
+#yejianBgLayer {
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 0;
+}
+#yejianBgTint {
+  opacity: 0;
+}
+body > header,
+body > main {
+  position: relative;
+  z-index: 2;
+}
+html.has-custom-bg body {
+  background-image: none !important;
+}
+
+/* ---- 皮肤 1：极简白 (minimal-white) ---- */
+html[data-skin='minimal-white'] body {
+  background: #f6f7f9 !important;
+}
+html[data-skin='minimal-white'] header.menubar {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+}
+html[data-skin='minimal-white'] .glass {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.06);
+}
+html[data-skin='minimal-white'] .glass:before {
+  display: none;
+}
+
+/* ---- 皮肤 2：暖纸米白 (warm-paper) ---- */
+html[data-skin='warm-paper'] {
+  --ink: #2a241d;
+  --muted: #766a5c;
+  --recessed: #ebe4d7;
+}
+html[data-skin='warm-paper'] body {
+  background: linear-gradient(150deg, #f6f1e7, #ece4d5) !important;
+}
+html[data-skin='warm-paper'] header.menubar {
+  background: rgba(252, 249, 242, 0.9);
+  border-bottom-color: rgba(94, 76, 52, 0.12);
+}
+html[data-skin='warm-paper'] .glass {
+  background: rgba(253, 250, 243, 0.84);
+  border-color: rgba(120, 98, 70, 0.14);
+}
+
+/* ---- 暗色模式通用基底（午夜黑 / 深空曜石 / 松烟墨绿） ---- */
+html[data-mode='dark'] {
+  --ink: #ecf1f8;
+  --muted: #98a4b7;
+  --blue: #6ba5ff;
+  --recessed: rgba(255, 255, 255, 0.08);
+  --rule: rgba(255, 255, 255, 0.1);
+  color-scheme: dark;
+}
+html[data-skin='midnight'] body {
+  background: #0b0d12 !important;
+}
+html[data-skin='obsidian'] body {
+  background: radial-gradient(circle at 18% 12%, #1d2a40 0%, #101724 58%, #0a0f18 100%) !important;
+}
+html[data-skin='pine-ink'] body {
+  background: radial-gradient(circle at 20% 10%, #1a312c 0%, #0e1b18 58%, #08100e 100%) !important;
+}
+html[data-mode='dark'] header.menubar {
+  background: rgba(18, 22, 30, 0.84);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 4px 18px -8px rgba(0, 0, 0, 0.65);
+  color: #edf2f8;
+}
+html[data-skin='midnight'] header.menubar {
+  background: rgba(14, 16, 22, 0.94);
+}
+html[data-skin='pine-ink'] header.menubar {
+  background: rgba(14, 26, 24, 0.88);
+}
+html[data-mode='dark'] .menuBtn {
+  color: #e6ecf5;
+}
+html[data-mode='dark'] .menuBtn:hover,
+html[data-mode='dark'] button:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+html[data-mode='dark'] .menuBtn.open {
+  background: rgba(107, 165, 255, 0.2);
+  color: #9dc4ff;
+}
+html[data-mode='dark'] .winCtrlBtn {
+  color: #cbd5e1;
+}
+html[data-mode='dark'] .winCtrlBtn:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff;
+}
+html[data-mode='dark'] .winCtrlSep,
+html[data-mode='dark'] .barSep {
+  background: rgba(255, 255, 255, 0.14);
+}
+html[data-mode='dark'] .glass {
+  background: linear-gradient(
+    145deg,
+    rgba(26, 31, 42, calc(var(--alpha) * 1.45 + 0.48)),
+    rgba(19, 23, 32, calc(var(--alpha) * 0.95 + 0.56))
+  );
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.07),
+    0 12px 32px -12px rgba(0, 0, 0, 0.65);
+}
+html[data-skin='midnight'] .glass {
+  background: rgba(18, 20, 27, 0.92);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html[data-skin='pine-ink'] .glass {
+  background: rgba(17, 30, 27, 0.86);
+  border-color: rgba(130, 210, 190, 0.14);
+}
+html[data-mode='dark'] .glass:before {
+  opacity: 0.16;
+}
+html[data-mode='dark'] .tabs,
+html[data-mode='dark'] .seg,
+html[data-mode='dark'] .tabBar .tabs,
+html[data-mode='dark'] .cats button,
+html[data-mode='dark'] .pickerBtn,
+html[data-mode='dark'] .tools,
+html[data-mode='dark'] .actions,
+html[data-mode='dark'] .tones button,
+html[data-mode='dark'] .tabRefresh,
+html[data-mode='dark'] .iconAction,
+html[data-mode='dark'] .row output,
+html[data-mode='dark'] .stylePickerBtn,
+html[data-mode='dark'] .paletteBtn,
+html[data-mode='dark'] .settingsCard,
+html[data-mode='dark'] .mcpCard,
+html[data-mode='dark'] .mcpSubCard,
+html[data-mode='dark'] .prefSection,
+html[data-mode='dark'] .cpCard {
+  background: rgba(255, 255, 255, 0.065) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  color: #e9eff7 !important;
+  box-shadow: none !important;
+}
+html[data-mode='dark'] .pickerBtn .pickerMain,
+html[data-mode='dark'] .pickerBtn .pickerMeta,
+html[data-mode='dark'] .actions button,
+html[data-mode='dark'] .tools button {
+  color: #e4ebf5;
+}
+html[data-mode='dark'] .actions .danger {
+  color: #f87171 !important;
+}
+html[data-mode='dark'] .row output {
+  color: #8cc0ff !important;
+}
+html[data-mode='dark'] .row input::-webkit-slider-runnable-track {
+  background: rgba(255, 255, 255, 0.18);
+}
+html[data-mode='dark'] .menuBtn.quickFmtBtn {
+  background: rgba(107, 165, 255, 0.16);
+  color: #b7d4ff;
+}
+html[data-mode='dark'] .tabs button.on,
+html[data-mode='dark'] .cats button.active,
+html[data-mode='dark'] .tones button.active,
+html[data-mode='dark'] .tools button.on,
+html[data-mode='dark'] .seg button.active {
+  background: rgba(107, 165, 255, 0.24) !important;
+  color: #ffffff !important;
+}
+html[data-mode='dark'] #menuLayer .macMenu,
+html[data-mode='dark'] #dialog,
+html[data-mode='dark'] .ctxMenu {
+  background: rgba(22, 26, 35, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #edf2f8 !important;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65) !important;
+}
+html[data-mode='dark'] .menuItem,
+html[data-mode='dark'] .menuAction,
+html[data-mode='dark'] .dialogHead,
+html[data-mode='dark'] .prefSkinCard,
+html[data-mode='dark'] .mcpAgentRow,
+html[data-mode='dark'] .mcpLogItem,
+html[data-mode='dark'] .mcpConnBar.is-empty {
+  color: #e8eef7;
+}
+html[data-mode='dark'] .menuItem:hover,
+html[data-mode='dark'] .menuAction:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+html[data-mode='dark'] .menuSep,
+html[data-mode='dark'] .divider {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-mode='dark'] .mcpAgentRow,
+html[data-mode='dark'] .mcpLogItem,
+html[data-mode='dark'] .prefSkinCard,
+html[data-mode='dark'] .prefChip,
+html[data-mode='dark'] .cpInput,
+html[data-mode='dark'] .cpTextarea {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.11);
+  color: #edf2f8;
+}
+html[data-mode='dark'] .mcpCode {
+  background: rgba(0, 0, 0, 0.34);
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #cfe0f5;
+}
+html[data-mode='dark'] .mcpToolTag,
+html[data-mode='dark'] .mcpCatTag,
+html[data-mode='dark'] .mcpMiniBtn {
+  background: rgba(107, 165, 255, 0.14);
+  color: #a9ccff;
+  border-color: rgba(107, 165, 255, 0.22);
+}
+html[data-mode='dark'] .mcpBarBtn {
+  background: rgba(107, 165, 255, 0.15);
+  border-color: rgba(107, 165, 255, 0.28);
+  color: #b7d4ff;
+}
+html[data-mode='dark'] .mcpBarBtn.is-connected {
+  background: rgba(35, 165, 90, 0.18);
+  border-color: rgba(35, 165, 90, 0.36);
+  color: #7ee2a8;
+}
+html[data-mode='dark'] .mcpConnChip {
+  background: rgba(35, 165, 90, 0.16);
+  border-color: rgba(35, 165, 90, 0.34);
+  color: #93ebba;
+}
+html[data-mode='dark'] .mcpConnLabel,
+html[data-mode='dark'] .prefSectionHead b {
+  color: #f1f5fb;
+}
+/* Keep WeChat article paper faithful white (with optional gentle eye-comfort dim) */
+html[data-mode='dark'] #paper,
+html[data-mode='dark'] .paper,
+html[data-mode='dark'] .cpPreviewBox {
+  background: #ffffff;
+  color: #1c1c1e;
+}
+html[data-mode='dark'].dark-soft-paper #paper,
+html[data-mode='dark'].dark-soft-paper .paper {
+  filter: brightness(0.92);
+}
+html[data-mode='dark'] #status {
+  background: rgba(22, 27, 37, 0.88);
+  color: #d7e2f0;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* ---- 融合无边框标题栏与窗口控制 ---- */
 .is-desktop-frameless header.menubar {
   padding-left: 12px;
   padding-right: 6px;
@@ -44,9 +315,10 @@
 }
 .winCtrlBtn.is-close:hover {
   background: #e81123 !important;
-  color: #ffffff;
+  color: #ffffff !important;
 }
 
+/* ---- 顶栏 MCP 与更新按钮 ---- */
 .mcpBarBtn {
   gap: 6px;
   padding: 0 11px;
@@ -103,6 +375,265 @@
   flex-shrink: 0;
 }
 
+/* ---- 首选项弹窗 ---- */
+#dialog.prefsSheet {
+  width: min(680px, 92vw);
+}
+.prefSection {
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(28, 32, 40, 0.08);
+  border-radius: 16px;
+  padding: 13px 15px;
+  margin-bottom: 12px;
+}
+.prefSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.prefSectionHead b {
+  font-size: 13.5px;
+}
+.prefSegRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.prefSegBtn {
+  min-height: 34px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(28, 32, 40, 0.055);
+  border: 1px solid transparent;
+}
+.prefSegBtn.is-active {
+  background: linear-gradient(135deg, #2d5b94, #278477) !important;
+  color: #ffffff !important;
+}
+.prefSkinGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .prefSkinGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.prefSkinCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  min-height: 54px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1.5px solid rgba(28, 32, 40, 0.08);
+  text-align: left;
+  justify-content: flex-start;
+}
+.prefSkinCard.is-active {
+  border-color: #2d5b94 !important;
+  box-shadow: 0 0 0 2px rgba(45, 91, 148, 0.18);
+}
+.prefSwatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  flex-shrink: 0;
+}
+.prefSkinMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.prefSkinMeta b {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.prefSkinMeta small {
+  font-size: 11px;
+  line-height: 1.3;
+}
+.prefChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.prefChip {
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  background: rgba(28, 32, 40, 0.055);
+  border: 1px solid rgba(28, 32, 40, 0.08);
+}
+.prefChip.is-active {
+  border-color: #2d5b94 !important;
+  background: rgba(45, 91, 148, 0.14) !important;
+  color: #2d5b94;
+}
+.prefColorWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 9px;
+  background: rgba(28, 32, 40, 0.055);
+  font-size: 12px;
+  cursor: pointer;
+}
+.prefColorWrap input[type='color'] {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 5px;
+}
+.prefSlidersGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.prefSliderRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.prefSliderRow span {
+  display: flex;
+  justify-content: space-between;
+}
+.prefToggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.prefToggleRow:first-child { margin-top: 0; }
+.prefToggleRow b { display: block; font-size: 13px; }
+.prefSwitch {
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(28, 32, 40, 0.09);
+  color: var(--muted);
+}
+.prefSwitch.is-on {
+  background: rgba(35, 165, 90, 0.16) !important;
+  color: #167940 !important;
+}
+
+/* ---- 自制组件与装饰弹窗 ---- */
+.cpTabBar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.cpTabBtn {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(28, 32, 40, 0.06);
+}
+.cpTabBtn.is-active {
+  background: linear-gradient(135deg, #2d5b94, #278477) !important;
+  color: #fff !important;
+}
+.cpQuickBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cpList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 400px;
+  overflow-y: auto;
+  margin-bottom: 14px;
+}
+.cpCard {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(28, 32, 40, 0.08);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.cpCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cpCardTop > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cpCardBtns {
+  display: flex;
+  gap: 6px;
+}
+.cpDesc {
+  display: block;
+  margin-top: 4px;
+}
+.cpPreviewBox {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(28, 32, 40, 0.08);
+  overflow-x: auto;
+}
+.cpFormGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cpInput,
+.cpTextarea {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(28, 32, 40, 0.14);
+  background: rgba(255, 255, 255, 0.85);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: text;
+}
+.cpTextarea {
+  font: 12px/1.55 Consolas, 'JetBrains Mono', monospace;
+  resize: vertical;
+}
+.cpLiveLabel {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cpGuideBox {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* ---- MCP 服务弹窗 ---- */
 #dialog.mcpSheet {
   width: min(860px, 92vw);
 }
@@ -131,10 +662,7 @@
   flex-shrink: 0;
   box-shadow: 0 6px 16px rgba(45, 91, 148, 0.25);
 }
-.mcpHeroMeta {
-  flex: 1;
-  min-width: 0;
-}
+.mcpHeroMeta { flex: 1; min-width: 0; }
 .mcpHeroMeta strong {
   display: flex;
   align-items: center;
@@ -166,7 +694,6 @@
   background: rgba(45, 91, 148, 0.1);
   color: #2d5b94;
 }
-
 .mcpConnBar {
   display: flex;
   align-items: center;
@@ -188,11 +715,7 @@
   color: #1c2c40;
   flex-shrink: 0;
 }
-.mcpConnChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.mcpConnChips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mcpConnChip {
   display: inline-flex;
   align-items: center;
@@ -214,12 +737,7 @@
   background: rgba(35, 165, 90, 0.12);
   color: #167940;
 }
-
-.mcpAgentList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.mcpAgentList { display: flex; flex-direction: column; gap: 8px; }
 .mcpAgentRow {
   display: flex;
   align-items: center;
@@ -234,17 +752,8 @@
   background: rgba(35, 165, 90, 0.05);
   border-color: rgba(35, 165, 90, 0.22);
 }
-.mcpAgentInfo {
-  flex: 1;
-  min-width: 0;
-}
-.mcpAgentTitle {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 13px;
-}
+.mcpAgentInfo { flex: 1; min-width: 0; }
+.mcpAgentTitle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
 .mcpCatTag {
   font-size: 10.5px;
   padding: 1px 6px;
@@ -262,26 +771,11 @@
   border-radius: 99px;
 }
 .mcpStatusBadge.is-live,
-.mcpStatusBadge.is-connected {
-  background: rgba(35, 165, 90, 0.14);
-  color: #167940;
-}
-.mcpStatusBadge.is-outdated {
-  background: rgba(217, 130, 24, 0.15);
-  color: #9b5908;
-}
-.mcpStatusBadge.is-available {
-  background: rgba(45, 91, 148, 0.1);
-  color: #2d5b94;
-}
-.mcpStatusBadge.is-manual {
-  background: rgba(111, 79, 179, 0.12);
-  color: #5a3c9c;
-}
-.mcpStatusBadge.is-none {
-  background: rgba(28, 32, 40, 0.06);
-  color: #6b7788;
-}
+.mcpStatusBadge.is-connected { background: rgba(35, 165, 90, 0.14); color: #167940; }
+.mcpStatusBadge.is-outdated { background: rgba(217, 130, 24, 0.15); color: #9b5908; }
+.mcpStatusBadge.is-available { background: rgba(45, 91, 148, 0.1); color: #2d5b94; }
+.mcpStatusBadge.is-manual { background: rgba(111, 79, 179, 0.12); color: #5a3c9c; }
+.mcpStatusBadge.is-none { background: rgba(28, 32, 40, 0.06); color: #6b7788; }
 .mcpAgentPath {
   margin-top: 3px;
   font: 11px/1.4 Consolas, 'JetBrains Mono', monospace;
@@ -290,39 +784,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mcpAgentActions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-.mcpEmptyAgents {
-  font-size: 12px;
-  color: var(--muted);
-  padding: 8px 4px;
-}
-.mcpMoreAgents {
-  margin-top: 10px;
-}
-.mcpMoreAgents summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: #2d5b94;
-  font-weight: 600;
-  user-select: none;
-}
-
+.mcpAgentActions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.mcpEmptyAgents { font-size: 12px; color: var(--muted); padding: 8px 4px; }
+.mcpMoreAgents { margin-top: 10px; }
+.mcpMoreAgents summary { cursor: pointer; font-size: 12px; color: #2d5b94; font-weight: 600; user-select: none; }
 .mcpGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
   gap: 10px;
   margin-bottom: 12px;
 }
-@media (max-width: 720px) {
-  .mcpGrid {
-    grid-template-columns: 1fr;
-  }
-}
+@media (max-width: 720px) { .mcpGrid { grid-template-columns: 1fr; } }
 .mcpCard {
   min-width: 0;
   background: rgba(255, 255, 255, 0.68);
@@ -344,9 +816,7 @@
   gap: 8px;
   margin-bottom: 8px;
 }
-.mcpCardHead b {
-  font-size: 13px;
-}
+.mcpCardHead b { font-size: 13px; }
 .mcpCode {
   margin: 0;
   padding: 10px 12px;
@@ -360,12 +830,7 @@
   word-break: break-all;
   user-select: text;
 }
-.mcpToolsWrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
+.mcpToolsWrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mcpToolTag {
   font: 500 11.5px/1.4 Consolas, 'JetBrains Mono', monospace;
   padding: 4px 9px;
@@ -417,15 +882,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mcpLogItem time {
-  font-size: 11px;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.mcpLogItem.err code {
-  color: #c93b47;
-  background: rgba(201, 59, 71, 0.1);
-}
+.mcpLogItem time { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+.mcpLogItem.err code { color: #c93b47; background: rgba(201, 59, 71, 0.1); }
 .mcpMiniBtn {
   min-height: 28px;
   padding: 0 11px;
@@ -435,21 +893,14 @@
   background: rgba(45, 91, 148, 0.1);
   color: #2d5b94;
 }
-.mcpMiniBtn:hover {
-  background: rgba(45, 91, 148, 0.18) !important;
-}
+.mcpMiniBtn:hover { background: rgba(45, 91, 148, 0.18) !important; }
 .mcpPrimaryBtn {
-  background: linear-gradient(135deg, #2d5b94, #278477);
-  color: #fff;
-}
-.mcpPrimaryBtn:hover {
-  filter: brightness(1.06);
   background: linear-gradient(135deg, #2d5b94, #278477) !important;
+  color: #fff !important;
 }
+.mcpPrimaryBtn:hover { filter: brightness(1.06); }
 .mcpDangerBtn {
   background: rgba(201, 59, 71, 0.1);
   color: #b4303c;
 }
-.mcpDangerBtn:hover {
-  background: rgba(201, 59, 71, 0.18) !important;
-}
+.mcpDangerBtn:hover { background: rgba(201, 59, 71, 0.18) !important; }

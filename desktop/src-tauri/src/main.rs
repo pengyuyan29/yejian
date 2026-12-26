@@ -1,18 +1,28 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_guide;
 mod agents;
 mod assets;
+mod custom_parts;
 mod draft_client;
 mod local_fs;
 mod mcp;
+mod prefs;
 mod store;
 mod updater;
 
+use crate::agent_guide::{AGENT_GUIDE_MD, USER_COPY_AGENT_PROMPT};
 use crate::agents::{connect_agent, current_exe_string, disconnect_agent, discover_agents};
 use crate::assets::mime_for_name;
+use crate::custom_parts::{
+    delete_custom_component, list_custom_components, upsert_custom_component,
+};
 use crate::draft_client::{fetch_resource_pack_js, DraftClient};
 use crate::local_fs::LocalFs;
 use crate::mcp::{handle_jsonrpc, McpSessionCtx, NotifyFn, MCP_TOOL_NAMES};
+use crate::prefs::{
+    read_prefs, resolve_bg_file, save_custom_bg_data_url, write_prefs, Preferences,
+};
 use crate::store::{
     clear_mcp_logs, delete_article, ensure_initial_articles, get_data_dir, get_port,
     list_mcp_clients, read_state, save_article, set_active_article,
@@ -21,22 +31,26 @@ use crate::updater::{check_github_update, download_and_launch_update, UpdateInfo
 use axum::extract::{DefaultBodyLimit, Query, State as AxumState};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{Emitter, Manager, State};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager, State, WindowEvent};
 
 struct AppCore {
     #[allow(dead_code)]
     local_fs: Arc<LocalFs>,
     draft_client: Arc<DraftClient>,
     mcp_port: Arc<AtomicU16>,
+    close_to_tray: Arc<AtomicBool>,
+    quitting: Arc<AtomicBool>,
 }
 
 #[derive(Deserialize)]
@@ -182,6 +196,80 @@ fn cmd_clear_mcp_logs() -> Value {
 }
 
 #[tauri::command]
+fn cmd_get_prefs() -> Preferences {
+    read_prefs()
+}
+
+#[tauri::command]
+fn cmd_save_prefs(core: State<'_, AppCore>, prefs: Preferences) -> Result<Preferences, String> {
+    let saved = write_prefs(&prefs)?;
+    core.close_to_tray
+        .store(saved.close_action == "tray", Ordering::Relaxed);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn cmd_save_custom_bg(
+    core: State<'_, AppCore>,
+    data_url: String,
+    file_name: Option<String>,
+) -> Result<Preferences, String> {
+    let saved_file = save_custom_bg_data_url(&data_url, file_name.as_deref().unwrap_or("bg.jpg"))?;
+    let mut p = read_prefs();
+    p.custom_bg_type = "image".to_string();
+    p.custom_bg_value = saved_file;
+    let saved = write_prefs(&p)?;
+    core.close_to_tray
+        .store(saved.close_action == "tray", Ordering::Relaxed);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn cmd_list_custom_parts() -> Value {
+    let items = list_custom_components();
+    json!({ "ok": true, "components": items })
+}
+
+#[tauri::command]
+fn cmd_import_custom_part(spec: Value) -> Result<Value, String> {
+    let mut imported = Vec::new();
+    if let Some(arr) = spec.as_array() {
+        for item in arr {
+            imported.push(upsert_custom_component(item, "用户自制")?);
+        }
+    } else if let Some(arr) = spec.get("components").and_then(|v| v.as_array()) {
+        for item in arr {
+            imported.push(upsert_custom_component(item, "用户自制")?);
+        }
+    } else {
+        imported.push(upsert_custom_component(&spec, "用户自制")?);
+    }
+    Ok(json!({
+        "ok": true,
+        "imported": imported,
+        "components": list_custom_components()
+    }))
+}
+
+#[tauri::command]
+fn cmd_delete_custom_part(id: String) -> Result<Value, String> {
+    let ok = delete_custom_component(&id)?;
+    Ok(json!({
+        "ok": ok,
+        "components": list_custom_components()
+    }))
+}
+
+#[tauri::command]
+fn cmd_get_agent_guide() -> Value {
+    json!({
+        "ok": true,
+        "guideMarkdown": AGENT_GUIDE_MD,
+        "userPromptTemplate": USER_COPY_AGENT_PROMPT
+    })
+}
+
+#[tauri::command]
 fn cmd_paired(core: State<'_, AppCore>) -> bool {
     core.draft_client.paired()
 }
@@ -242,8 +330,19 @@ fn cmd_win_is_maximized(window: tauri::Window) -> bool {
 }
 
 #[tauri::command]
-fn cmd_win_close(window: tauri::Window) {
-    let _ = window.close();
+fn cmd_win_close(core: State<'_, AppCore>, window: tauri::Window) {
+    if core.close_to_tray.load(Ordering::Relaxed) {
+        let _ = window.hide();
+    } else {
+        core.quitting.store(true, Ordering::Relaxed);
+        let _ = window.close();
+    }
+}
+
+#[tauri::command]
+fn cmd_quit_app(core: State<'_, AppCore>, app: tauri::AppHandle) {
+    core.quitting.store(true, Ordering::Relaxed);
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -386,6 +485,43 @@ async fn bg_check_update() -> Response {
     }
 }
 
+async fn bg_get_prefs() -> Json<Preferences> {
+    Json(read_prefs())
+}
+
+async fn bg_save_prefs(Json(prefs): Json<Preferences>) -> Response {
+    match write_prefs(&prefs) {
+        Ok(saved) => Json(saved).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    }
+}
+
+async fn bg_list_custom_parts() -> Json<Value> {
+    Json(json!({ "ok": true, "components": list_custom_components() }))
+}
+
+async fn bg_import_custom_part(Json(spec): Json<Value>) -> Response {
+    match cmd_import_custom_part(spec) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+async fn bg_delete_custom_part(
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Json<Value> {
+    let ok = delete_custom_component(&id).unwrap_or(false);
+    Json(json!({ "ok": ok, "components": list_custom_components() }))
+}
+
+async fn bg_agent_guide() -> Json<Value> {
+    Json(json!({
+        "ok": true,
+        "guideMarkdown": AGENT_GUIDE_MD,
+        "userPromptTemplate": USER_COPY_AGENT_PROMPT
+    }))
+}
+
 fn start_bg_http_server(
     local_fs: Arc<LocalFs>,
     app_handle: Option<tauri::AppHandle>,
@@ -422,6 +558,10 @@ fn start_bg_http_server(
                 .route("/api/agents/connect", post(bg_connect_agent))
                 .route("/api/agents/disconnect", post(bg_disconnect_agent))
                 .route("/api/update/check", get(bg_check_update))
+                .route("/api/prefs", get(bg_get_prefs).post(bg_save_prefs))
+                .route("/api/custom-parts", get(bg_list_custom_parts).post(bg_import_custom_part))
+                .route("/api/custom-parts/{id}", delete(bg_delete_custom_part))
+                .route("/api/agent-guide", get(bg_agent_guide))
                 .route("/api/bridge/listLocalDir", get(bg_list_dir))
                 .route("/api/bridge/readLocalText", get(bg_read_text))
                 .route("/api/bridge/listMedia", get(bg_list_media))
@@ -464,6 +604,9 @@ fn main() {
     let local_fs = Arc::new(LocalFs::new());
     let draft_client = Arc::new(DraftClient::new());
     let mcp_port = Arc::new(AtomicU16::new(get_port()));
+    let initial_prefs = read_prefs();
+    let close_to_tray = Arc::new(AtomicBool::new(initial_prefs.close_action == "tray"));
+    let quitting = Arc::new(AtomicBool::new(false));
 
     // Mode 2: Headless server test mode (`页间.exe --server-only`)
     if args.iter().any(|a| a == "--server-only") {
@@ -474,7 +617,14 @@ fn main() {
         }
     }
 
-    // Mode 3: Real Tauri 2 Desktop Application (UI first, MCP in background)
+    // Mode 3: Real Tauri 2 Desktop Application (UI first, MCP + Tray in background)
+    // Keep WebView2 user data folder inside portable `<exe_dir>/data/webview2` (zero C: drive cache, isolated per install)
+    let wv2_dir = get_data_dir().join("webview2");
+    let _ = fs::create_dir_all(&wv2_dir);
+    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &wv2_dir);
+    }
+
     let fs_proto = local_fs.clone();
     let fs_bg = local_fs.clone();
     let port_bg = mcp_port.clone();
@@ -484,6 +634,8 @@ fn main() {
             local_fs,
             draft_client,
             mcp_port,
+            close_to_tray,
+            quitting,
         })
         .register_uri_scheme_protocol("yjfs", move |_ctx, req| {
             let uri = req.uri().to_string();
@@ -521,12 +673,110 @@ fn main() {
                             .unwrap();
                     }
                 }
+            } else if let Some(pos) = uri.find("/bg/") {
+                let fname = &uri[pos + "/bg/".len()..];
+                let clean_name = percent_decode(fname.split('?').next().unwrap_or(""));
+                if let Some(abs) = resolve_bg_file(&clean_name) {
+                    if let Ok(bytes) = fs::read(&abs) {
+                        let name = abs.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                        return tauri::http::Response::builder()
+                            .status(200)
+                            .header("Content-Type", mime_for_name(name))
+                            .header("Access-Control-Allow-Origin", "*")
+                            .body(bytes)
+                            .unwrap();
+                    }
+                }
             }
             resp_404()
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let core = window.state::<AppCore>();
+                if core.close_to_tray.load(Ordering::Relaxed)
+                    && !core.quitting.load(Ordering::Relaxed)
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .setup(move |app| {
             ensure_initial_articles();
             start_bg_http_server(fs_bg, Some(app.handle().clone()), port_bg);
+
+            // Build native Windows system tray icon + menu
+            if let (Ok(show_item), Ok(mcp_item), Ok(prefs_item), Ok(quit_item)) = (
+                MenuItemBuilder::with_id("tray_show", "显示页间").build(app),
+                MenuItemBuilder::with_id("tray_mcp", "MCP 服务…").build(app),
+                MenuItemBuilder::with_id("tray_prefs", "首选项…").build(app),
+                MenuItemBuilder::with_id("tray_quit", "退出页间").build(app),
+            ) {
+                if let Ok(tray_menu) = MenuBuilder::new(app)
+                    .item(&show_item)
+                    .item(&mcp_item)
+                    .item(&prefs_item)
+                    .separator()
+                    .item(&quit_item)
+                    .build()
+                {
+                    let mut builder = TrayIconBuilder::with_id("yejian-tray")
+                        .tooltip("页间")
+                        .menu(&tray_menu)
+                        .show_menu_on_left_click(false)
+                        .on_menu_event(|app, ev| match ev.id().as_ref() {
+                            "tray_show" => {
+                                if let Some(w) = app.get_webview_window("main") {
+                                    let _ = w.unminimize();
+                                    let _ = w.show();
+                                    let _ = w.set_focus();
+                                }
+                            }
+                            "tray_mcp" => {
+                                if let Some(w) = app.get_webview_window("main") {
+                                    let _ = w.unminimize();
+                                    let _ = w.show();
+                                    let _ = w.set_focus();
+                                }
+                                let _ = app.emit("yejian-ui-action", "open_mcp");
+                            }
+                            "tray_prefs" => {
+                                if let Some(w) = app.get_webview_window("main") {
+                                    let _ = w.unminimize();
+                                    let _ = w.show();
+                                    let _ = w.set_focus();
+                                }
+                                let _ = app.emit("yejian-ui-action", "open_prefs");
+                            }
+                            "tray_quit" => {
+                                let core = app.state::<AppCore>();
+                                core.quitting.store(true, Ordering::Relaxed);
+                                app.exit(0);
+                            }
+                            _ => {}
+                        })
+                        .on_tray_icon_event(|tray, event| {
+                            if let TrayIconEvent::Click {
+                                button: MouseButton::Left,
+                                button_state: MouseButtonState::Up,
+                                ..
+                            } = event
+                            {
+                                let app = tray.app_handle();
+                                if let Some(w) = app.get_webview_window("main") {
+                                    let _ = w.unminimize();
+                                    let _ = w.show();
+                                    let _ = w.set_focus();
+                                }
+                            }
+                        });
+                    if let Some(icon) = app.default_window_icon().cloned() {
+                        builder = builder.icon(icon);
+                    }
+                    let _ = builder.build(app);
+                }
+            }
+
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.set_focus();
             }
@@ -541,6 +791,13 @@ fn main() {
             cmd_connect_agent,
             cmd_disconnect_agent,
             cmd_clear_mcp_logs,
+            cmd_get_prefs,
+            cmd_save_prefs,
+            cmd_save_custom_bg,
+            cmd_list_custom_parts,
+            cmd_import_custom_part,
+            cmd_delete_custom_part,
+            cmd_get_agent_guide,
             cmd_paired,
             cmd_draft,
             cmd_refresh_pack,
@@ -552,6 +809,7 @@ fn main() {
             cmd_win_toggle_maximize,
             cmd_win_is_maximized,
             cmd_win_close,
+            cmd_quit_app,
             cmd_win_start_drag
         ])
         .run(tauri::generate_context!())

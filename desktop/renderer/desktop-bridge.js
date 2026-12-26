@@ -1,5 +1,5 @@
 'use strict'
-// 页间桌面端桥接（Tauri 2 原生 IPC + 本地 MCP 服务 + Agent 一键接入 + GitHub 自动更新）
+// 页间桌面端桥接（Tauri 2 原生 IPC + 融合标题栏 + 托盘 + 首选项/皮肤/背景 + 自制组件与装饰 + Agent 一键 MCP + GitHub 自动更新）
 ;(function initYejianDesktop() {
   const tauriCore = window.__TAURI__?.core
   const tauriEvent = window.__TAURI__?.event
@@ -7,12 +7,44 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.1.0'
+  let appVersion = '1.2.0'
   let pendingUpdate = null
   let lastMcpInfo = null
+  let customPartsCache = []
+  let agentGuideCache = null
   let desktopSyncMuted = false
   let initialSyncDone = false
   let sse = null
+
+  const DEFAULT_PREFS = {
+    themeMode: 'light',
+    skin: 'glass',
+    closeAction: 'exit',
+    autoCheckUpdate: true,
+    customBgType: 'none',
+    customBgValue: '',
+    customBgBlur: 0,
+    customBgDim: 14,
+    darkSoftPaper: false,
+  }
+  let prefs = { ...DEFAULT_PREFS }
+
+  const SKINS = [
+    { id: 'glass', name: '海雾琉璃', mode: 'light', swatch: 'linear-gradient(135deg,#e6eef8,#f7fafe)', desc: '经典液态玻璃' },
+    { id: 'minimal-white', name: '极简白', mode: 'light', swatch: 'linear-gradient(135deg,#ffffff,#f3f5f8)', desc: '纯净零干扰' },
+    { id: 'warm-paper', name: '暖纸米白', mode: 'light', swatch: 'linear-gradient(135deg,#f8f3e9,#eee6d8)', desc: '护眼暖调纸感' },
+    { id: 'midnight', name: '午夜黑', mode: 'dark', swatch: 'linear-gradient(135deg,#0c0e13,#171a22)', desc: '深邃纯净暗黑' },
+    { id: 'obsidian', name: '深空曜石', mode: 'dark', swatch: 'linear-gradient(135deg,#121926,#1d283a)', desc: '深蓝灰科技玻璃' },
+    { id: 'pine-ink', name: '松烟墨绿', mode: 'dark', swatch: 'linear-gradient(135deg,#0f1a18,#1a2c29)', desc: '沉静墨绿暗室' },
+  ]
+
+  const BG_PRESETS = [
+    { id: 'none', name: '皮肤默认', type: 'none', value: '' },
+    { id: 'pure-white', name: '纯净留白', type: 'color', value: '#f6f7f9' },
+    { id: 'aurora', name: '晨曦极光', type: 'gradient', value: 'linear-gradient(135deg,#dbeafe 0%,#e0f2fe 45%,#fce7f3 100%)' },
+    { id: 'night-nebula', name: '暗夜星云', type: 'gradient', value: 'radial-gradient(circle at 20% 20%,#1e3a5f 0%,#0f172a 55%,#090d16 100%)' },
+    { id: 'emerald-mist', name: '松林薄雾', type: 'gradient', value: 'linear-gradient(145deg,#0e2421 0%,#173832 52%,#0c1716 100%)' },
+  ]
 
   if (isTauri) {
     tauriCore.invoke('cmd_bridge_port').then((p) => { if (p) bridgePort = p }).catch(() => {})
@@ -42,6 +74,213 @@
     return data
   }
 
+  // ---- Preferences & Theme/Skin Engine ----
+  function ensureBgLayers() {
+    if (!document.getElementById('yejianBgLayer')) {
+      const layer = document.createElement('div')
+      layer.id = 'yejianBgLayer'
+      layer.setAttribute('aria-hidden', 'true')
+      const tint = document.createElement('div')
+      tint.id = 'yejianBgTint'
+      tint.setAttribute('aria-hidden', 'true')
+      document.body.prepend(tint)
+      document.body.prepend(layer)
+    }
+  }
+
+  function resolveEffectiveMode(p) {
+    if (p.themeMode === 'system') {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    }
+    return p.themeMode === 'dark' ? 'dark' : 'light'
+  }
+
+  function applyPreferencesToDOM(p) {
+    prefs = { ...DEFAULT_PREFS, ...(p || {}) }
+    ensureBgLayers()
+    const root = document.documentElement
+    const mode = resolveEffectiveMode(prefs)
+    const skinMeta = SKINS.find((s) => s.id === prefs.skin)
+    let activeSkin = prefs.skin || 'glass'
+    // If mode is explicitly dark/light via system, make sure skin aligns harmoniously when following system
+    if (prefs.themeMode === 'system' && skinMeta && skinMeta.mode !== mode) {
+      activeSkin = mode === 'dark' ? 'midnight' : 'glass'
+    }
+    root.dataset.mode = mode
+    root.dataset.skin = activeSkin
+    root.classList.toggle('dark-soft-paper', Boolean(prefs.darkSoftPaper && mode === 'dark'))
+
+    const layer = document.getElementById('yejianBgLayer')
+    const tint = document.getElementById('yejianBgTint')
+    if (layer && tint) {
+      const hasCustom = prefs.customBgType && prefs.customBgType !== 'none' && prefs.customBgValue
+      root.classList.toggle('has-custom-bg', Boolean(hasCustom))
+      if (!hasCustom) {
+        layer.style.backgroundImage = ''
+        layer.style.backgroundColor = ''
+        layer.style.filter = ''
+        layer.style.opacity = '0'
+        tint.style.opacity = '0'
+      } else {
+        layer.style.opacity = '1'
+        if (prefs.customBgType === 'image') {
+          const url = prefs.customBgValue.startsWith('data:')
+            ? prefs.customBgValue
+            : `http://yjfs.localhost/bg/${encodeURIComponent(prefs.customBgValue)}`
+          layer.style.backgroundColor = ''
+          layer.style.backgroundImage = `url("${url}")`
+        } else if (prefs.customBgType === 'gradient') {
+          layer.style.backgroundColor = ''
+          layer.style.backgroundImage = prefs.customBgValue
+        } else if (prefs.customBgType === 'color') {
+          layer.style.backgroundImage = 'none'
+          layer.style.backgroundColor = prefs.customBgValue
+        }
+        const blur = Math.max(0, Math.min(30, Number(prefs.customBgBlur || 0)))
+        layer.style.filter = blur > 0 ? `blur(${blur}px)` : 'none'
+        layer.style.transform = blur > 0 ? 'scale(1.06)' : 'none'
+        const dim = Math.max(0, Math.min(80, Number(prefs.customBgDim || 0))) / 100
+        tint.style.background = mode === 'dark' ? `rgba(6, 9, 14, ${dim})` : `rgba(255, 255, 255, ${dim})`
+        tint.style.opacity = '1'
+      }
+    }
+  }
+
+  async function loadPrefsFromBackend() {
+    try {
+      const loaded = isTauri ? await tauriCore.invoke('cmd_get_prefs') : await apiJson('/api/prefs')
+      applyPreferencesToDOM(loaded)
+    } catch {
+      applyPreferencesToDOM(prefs)
+    }
+  }
+
+  async function savePrefsToBackend(patch) {
+    const next = { ...prefs, ...patch }
+    applyPreferencesToDOM(next)
+    try {
+      const saved = isTauri
+        ? await tauriCore.invoke('cmd_save_prefs', { prefs: next })
+        : await apiJson('/api/prefs', { method: 'POST', body: JSON.stringify(next) })
+      applyPreferencesToDOM(saved)
+      return saved
+    } catch (err) {
+      notify(typeof err === 'string' ? err : err?.message || '保存首选项失败')
+      return next
+    }
+  }
+
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (prefs.themeMode === 'system') applyPreferencesToDOM(prefs)
+    })
+  }
+
+  // ---- Custom Component / Decoration Renderer (Patch global render()) ----
+  function sanitizeCustomHtml(raw) {
+    let s = String(raw || '').trim()
+    s = s.replace(/<(script|iframe|object|embed|form|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    s = s.replace(/<(script|iframe|object|embed|form|style)\b[^>]*\/?>/gi, '')
+    s = s.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    s = s.replace(/javascript:/gi, '')
+    return s
+  }
+
+  function renderCustomTemplateHtml(tpl, opts = {}) {
+    const safe = sanitizeCustomHtml(tpl)
+    const theme = opts.theme || '#2d5b94'
+    const accent = opts.accent || theme
+    const num = opts.number || '01'
+    const label = opts.label || ''
+    const rawText = opts.text ?? ''
+    const textHtml = opts.editable
+      ? '<span data-key="text" contenteditable="false" spellcheck="false">' +
+        (esc(rawText).replace(/\n/g, '<br>') || '双击编辑文字') +
+        '</span>'
+      : esc(rawText).replace(/\n/g, '<br>')
+    return safe
+      .replace(/\{\{text\}\}/g, textHtml)
+      .replace(/\{\{theme\}\}/g, esc(theme))
+      .replace(/\{\{accent\}\}/g, esc(accent))
+      .replace(/\{\{number\}\}/g, esc(num))
+      .replace(/\{\{label\}\}/g, esc(label))
+  }
+
+  const origRender = window.render
+  if (typeof origRender === 'function') {
+    window.render = function patchedRender(b, theme, edit, flow) {
+      if (b && (b.kind === 'custom' || b.customHtml)) {
+        const inner = renderCustomTemplateHtml(b.customHtml || '', {
+          theme: theme || '#2d5b94',
+          accent: b.color || theme || '#2d5b94',
+          number: b.number || '01',
+          label: b.label || '',
+          text: b.text || '',
+          editable: Boolean(edit),
+        })
+        return '<section style="box-sizing:border-box;width:100%">' + inner + '</section>'
+      }
+      return origRender(b, theme, edit, flow)
+    }
+  }
+
+  async function fetchCustomParts() {
+    try {
+      const res = isTauri
+        ? await tauriCore.invoke('cmd_list_custom_parts')
+        : await apiJson('/api/custom-parts')
+      customPartsCache = res?.components || []
+      return customPartsCache
+    } catch {
+      return customPartsCache
+    }
+  }
+
+  async function importCustomPartBackend(spec) {
+    const res = isTauri
+      ? await tauriCore.invoke('cmd_import_custom_part', { spec })
+      : await apiJson('/api/custom-parts', { method: 'POST', body: JSON.stringify(spec) })
+    if (res?.components) customPartsCache = res.components
+    return res
+  }
+
+  async function deleteCustomPartBackend(id) {
+    const res = isTauri
+      ? await tauriCore.invoke('cmd_delete_custom_part', { id })
+      : await apiJson('/api/custom-parts/' + encodeURIComponent(id), { method: 'DELETE' })
+    if (res?.components) customPartsCache = res.components
+    return res
+  }
+
+  async function fetchAgentGuide() {
+    if (agentGuideCache) return agentGuideCache
+    try {
+      agentGuideCache = isTauri
+        ? await tauriCore.invoke('cmd_get_agent_guide')
+        : await apiJson('/api/agent-guide')
+      return agentGuideCache
+    } catch {
+      return { guideMarkdown: '', userPromptTemplate: '' }
+    }
+  }
+
+  function insertCustomComponentIntoCanvas(comp) {
+    if (!comp || !doc || typeof change !== 'function') return
+    change(() => {
+      const b = block('text', 0, comp.defaultText || '')
+      b.kind = 'custom'
+      b.customId = comp.id
+      b.customName = comp.name
+      b.customCategory = comp.category || 'decoration'
+      b.customHtml = comp.html
+      if (comp.label) b.label = comp.label
+      if (comp.accent) b.color = comp.accent
+      doc.blocks.splice(++index, 0, b)
+    }, true)
+    notify('已插入自制组件「' + comp.name + '」')
+  }
+
+  // ---- GitHub Auto-Update ----
   async function checkAppUpdate(manual = false) {
     if (manual) notify('正在从 GitHub 检查更新…')
     try {
@@ -183,47 +422,35 @@
   }
   if (!window.Yejian?.isDesktop) return
 
+  // ---- Doc Sync Backend ----
   async function fetchDocsFromBackend() {
     if (isTauri) return tauriCore.invoke('cmd_get_docs')
     return apiJson('/api/docs')
   }
-
   async function saveDocToBackend(d, setActive = true) {
     if (isTauri) return tauriCore.invoke('cmd_save_doc', { doc: d, setActive })
     return apiJson('/api/docs', { method: 'POST', body: JSON.stringify({ doc: d, setActive }) })
   }
-
   async function deleteDocInBackend(id) {
     if (isTauri) return tauriCore.invoke('cmd_delete_doc', { id })
     return apiJson('/api/docs/' + encodeURIComponent(id), { method: 'DELETE' })
   }
-
   async function setActiveInBackend(id) {
     if (isTauri) return tauriCore.invoke('cmd_set_active', { id })
     return apiJson('/api/active', { method: 'POST', body: JSON.stringify({ id }) })
   }
-
   async function fetchMcpInfo() {
     if (isTauri) return tauriCore.invoke('cmd_mcp_info')
     return apiJson('/api/mcp-info')
   }
-
   async function connectAgentBackend(agentId, useHttp = false) {
     if (isTauri) return tauriCore.invoke('cmd_connect_agent', { agentId, useHttp })
-    return apiJson('/api/agents/connect', {
-      method: 'POST',
-      body: JSON.stringify({ agentId, useHttp }),
-    })
+    return apiJson('/api/agents/connect', { method: 'POST', body: JSON.stringify({ agentId, useHttp }) })
   }
-
   async function disconnectAgentBackend(agentId) {
     if (isTauri) return tauriCore.invoke('cmd_disconnect_agent', { agentId })
-    return apiJson('/api/agents/disconnect', {
-      method: 'POST',
-      body: JSON.stringify({ agentId }),
-    })
+    return apiJson('/api/agents/disconnect', { method: 'POST', body: JSON.stringify({ agentId }) })
   }
-
   async function clearMcpLogsBackend() {
     if (isTauri) return tauriCore.invoke('cmd_clear_mcp_logs')
     return apiJson('/api/mcp-logs', { method: 'DELETE' })
@@ -273,23 +500,15 @@
 
   async function mirrorDocToDisk(d, setActive = true) {
     if (desktopSyncMuted || !initialSyncDone || !d || !d.id) return
-    try {
-      await saveDocToBackend(d, setActive)
-    } catch {}
+    try { await saveDocToBackend(d, setActive) } catch {}
   }
-
   async function mirrorDeleteToDisk(id) {
     if (desktopSyncMuted || !initialSyncDone || !id) return
-    try {
-      await deleteDocInBackend(id)
-    } catch {}
+    try { await deleteDocInBackend(id) } catch {}
   }
-
   async function mirrorActiveToDisk(id) {
     if (desktopSyncMuted || !initialSyncDone || !id) return
-    try {
-      await setActiveInBackend(id)
-    } catch {}
+    try { await setActiveInBackend(id) } catch {}
   }
 
   const origFlush = window.flushDraft || flushDraft
@@ -307,6 +526,7 @@
     }
   }
 
+  // ---- Merged Frameless Header + Window Controls + Live MCP Pill ----
   function formatBarMcpLabel(info) {
     if (!info) return 'MCP'
     const names = info.connectedAgents || []
@@ -371,9 +591,7 @@
   function injectMcpHeaderButton() {
     const bar = $('bar')
     if (!bar) return
-    if (isTauri) {
-      document.documentElement.classList.add('is-desktop-frameless')
-    }
+    if (isTauri) document.documentElement.classList.add('is-desktop-frameless')
     if (!bar.querySelector('[data-do="mcpCenter"]')) {
       const previewBtn = bar.querySelector('[data-do="preview"]')
       const btnHtml =
@@ -423,7 +641,6 @@
       }).catch(() => {})
     })
 
-    // Native window drag & double-click maximize on merged top bar
     document.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return
       const bar = $('bar')
@@ -449,30 +666,56 @@
     } catch {}
   }
 
+  // ---- Logo Menu (首选项 + MCP + Agent 说明 + 退出) & Insert Menu (自制组件与装饰导入入口) ----
   const origOpenMacMenu = window.openMacMenu || openMacMenu
   window.openMacMenu = function patchedOpenMacMenu(kind, anchor, refresh = false) {
     origOpenMacMenu(kind, anchor, refresh)
-    if (kind === 'app') {
-      const bodyEl = $('menuLayer')?.querySelector('.menuBody')
-      if (bodyEl && !bodyEl.querySelector('[data-do="mcpCenter"]')) {
-        const firstSep = bodyEl.querySelector('.menuSep')
-        const connectedText = lastMcpInfo?.connectedAgents?.length
-          ? lastMcpInfo.connectedAgents[0]
-          : '未接入'
-        const mcpItem = macMenuItem('mcpCenter', 'device', 'MCP 服务…', connectedText)
-        const verItem = macMenuItem('update', 'update', '检查更新…', 'v' + appVersion)
-        if (firstSep) firstSep.insertAdjacentHTML('beforebegin', mcpItem + verItem)
-        else bodyEl.insertAdjacentHTML('beforeend', mcpItem + verItem)
+    const bodyEl = $('menuLayer')?.querySelector('.menuBody')
+    if (!bodyEl) return
+
+    if (kind === 'app' && !bodyEl.querySelector('[data-do="openPreferences"]')) {
+      const connectedText = lastMcpInfo?.connectedAgents?.length
+        ? lastMcpInfo.connectedAgents[0]
+        : '未接入'
+      const skinLabel = SKINS.find((s) => s.id === prefs.skin)?.name || '海雾琉璃'
+      // Hide duplicate legacy appearance/update rows and replace with unified desktop menu items
+      bodyEl.querySelector('[data-do="appearance"]')?.remove()
+      bodyEl.querySelector('[data-do="update"]')?.remove()
+      const topHtml =
+        macMenuItem('openPreferences', 'style', '首选项…', skinLabel) +
+        macMenuItem('mcpCenter', 'device', 'MCP 服务…', connectedText) +
+        macMenuItem('openAgentGuide', 'book', 'Agent 使用说明…', 'MCP / 自制规范') +
+        macMenuItem('update', 'update', '检查更新…', 'v' + appVersion) +
+        '<div class="menuSep"></div>'
+      bodyEl.insertAdjacentHTML('afterbegin', topHtml)
+      if (isTauri) {
+        bodyEl.insertAdjacentHTML(
+          'beforeend',
+          '<div class="menuSep"></div>' + macMenuItem('quitDesktopApp', 'close', '退出页间', '', 'danger'),
+        )
       }
+    }
+
+    if (kind === 'insert' && !bodyEl.querySelector('[data-do="openCustomParts"]')) {
+      const countHint = customPartsCache.length ? customPartsCache.length + ' 款' : '组件库'
+      const customHtml =
+        '<div class="menuSep"></div>' +
+        '<div class="menuGroup">自制组件与装饰</div>' +
+        macMenuItem('openCustomParts', 'layers', '自制组件 / 装饰库…', countHint) +
+        macMenuItem('importCustomFileQuick', 'download', '导入组件 / 装饰文件…', 'JSON / SVG') +
+        macMenuItem('openCustomGuideTab', 'wand', 'AI 自制组件引导…', 'MCP Agent')
+      bodyEl.insertAdjacentHTML('beforeend', customHtml)
     }
   }
 
+  // ---- Global Click Dispatch ----
   document.addEventListener(
     'click',
     (e) => {
       const el = e.target.closest('[data-do]')
       if (!el) return
       const action = el.dataset.do
+
       if (action === 'winMinimize') {
         e.stopImmediatePropagation()
         e.preventDefault()
@@ -493,6 +736,155 @@
           try { if (doc) mirrorDocToDisk(doc, true) } catch {}
           tauriCore.invoke('cmd_win_close').catch(() => {})
         }
+      } else if (action === 'quitDesktopApp') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        if (isTauri) {
+          try { if (doc) mirrorDocToDisk(doc, true) } catch {}
+          tauriCore.invoke('cmd_quit_app').catch(() => {})
+        }
+      } else if (action === 'openPreferences') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        openPreferencesDialog()
+      } else if (action === 'openCustomParts') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        openCustomPartsDialog('library')
+      } else if (action === 'importCustomFileQuick') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        triggerCustomFileImport(true)
+      } else if (action === 'openCustomGuideTab') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        openCustomPartsDialog('guide')
+      } else if (action === 'openAgentGuide') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        openAgentGuideDialog()
+      } else if (action === 'copyAgentPrompt') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        fetchAgentGuide().then((g) => {
+          if (g?.userPromptTemplate) copyPlainText(g.userPromptTemplate, '已复制 Agent 自制组件引导词，可直接粘贴给 AI')
+        })
+      } else if (action === 'copyAgentGuideMd') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        fetchAgentGuide().then((g) => {
+          if (g?.guideMarkdown) copyPlainText(g.guideMarkdown, '已复制完整 Agent 使用与开发说明')
+        })
+      } else if (action.startsWith('cpTab:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        openCustomPartsDialog(action.slice(6))
+      } else if (action.startsWith('insertCustom:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const cid = action.slice('insertCustom:'.length)
+        const comp = customPartsCache.find((c) => c.id === cid)
+        if (comp) {
+          insertCustomComponentIntoCanvas(comp)
+          closeDialog()
+        }
+      } else if (action.startsWith('exportCustom:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const cid = action.slice('exportCustom:'.length)
+        const comp = customPartsCache.find((c) => c.id === cid)
+        if (comp) {
+          const payload = JSON.stringify(
+            {
+              name: comp.name,
+              category: comp.category,
+              label: comp.label,
+              accent: comp.accent,
+              defaultText: comp.defaultText,
+              description: comp.description,
+              html: comp.html,
+            },
+            null,
+            2,
+          )
+          copyPlainText(payload, '已复制组件 JSON，可保存分享或交给 Agent 修改')
+        }
+      } else if (action.startsWith('delCustom:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const cid = action.slice('delCustom:'.length)
+        deleteCustomPartBackend(cid).then(() => {
+          notify('已删除自制组件')
+          openCustomPartsDialog('library')
+        })
+      } else if (action === 'pickCustomFile') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        triggerCustomFileImport(false)
+      } else if (action === 'saveCustomManual' || action === 'saveCustomAndInsert') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        handleManualCustomImport(action === 'saveCustomAndInsert')
+      } else if (action.startsWith('prefMode:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const mode = action.slice('prefMode:'.length)
+        const nextPatch = { themeMode: mode }
+        const curSkin = SKINS.find((s) => s.id === prefs.skin)
+        if (mode === 'dark' && curSkin && curSkin.mode !== 'dark') nextPatch.skin = 'midnight'
+        if (mode === 'light' && curSkin && curSkin.mode !== 'light') nextPatch.skin = 'glass'
+        savePrefsToBackend(nextPatch).then(() => openPreferencesDialog())
+      } else if (action.startsWith('prefSkin:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const skinId = action.slice('prefSkin:'.length)
+        const meta = SKINS.find((s) => s.id === skinId)
+        const nextPatch = { skin: skinId }
+        if (meta && prefs.themeMode !== 'system') nextPatch.themeMode = meta.mode
+        savePrefsToBackend(nextPatch).then(() => openPreferencesDialog())
+      } else if (action.startsWith('prefBgPreset:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const pid = action.slice('prefBgPreset:'.length)
+        const preset = BG_PRESETS.find((p) => p.id === pid)
+        if (preset) {
+          savePrefsToBackend({ customBgType: preset.type, customBgValue: preset.value }).then(() =>
+            openPreferencesDialog(),
+          )
+        }
+      } else if (action === 'prefUploadBg') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        triggerCustomBgUpload()
+      } else if (action === 'prefClearBg') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        savePrefsToBackend({ customBgType: 'none', customBgValue: '' }).then(() => {
+          notify('已恢复默认背景')
+          openPreferencesDialog()
+        })
+      } else if (action.startsWith('prefClose:')) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const mode = action.slice('prefClose:'.length)
+        savePrefsToBackend({ closeAction: mode }).then(() => {
+          notify(mode === 'tray' ? '关闭窗口时将收进系统托盘' : '关闭窗口时将直接退出程序')
+          openPreferencesDialog()
+        })
+      } else if (action === 'prefToggleAutoUpdate') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        savePrefsToBackend({ autoCheckUpdate: !prefs.autoCheckUpdate }).then(() => openPreferencesDialog())
+      } else if (action === 'prefToggleSoftPaper') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        savePrefsToBackend({ darkSoftPaper: !prefs.darkSoftPaper }).then(() => openPreferencesDialog())
       } else if (action === 'mcpCenter') {
         e.stopImmediatePropagation()
         e.preventDefault()
@@ -514,13 +906,11 @@
       } else if (action.startsWith('connectAgent:')) {
         e.stopImmediatePropagation()
         e.preventDefault()
-        const agentId = action.slice('connectAgent:'.length)
-        handleConnectAgent(agentId, el)
+        handleConnectAgent(action.slice('connectAgent:'.length), el)
       } else if (action.startsWith('disconnectAgent:')) {
         e.stopImmediatePropagation()
         e.preventDefault()
-        const agentId = action.slice('disconnectAgent:'.length)
-        handleDisconnectAgent(agentId, el)
+        handleDisconnectAgent(action.slice('disconnectAgent:'.length), el)
       } else if (action === 'copyMcpStdio') {
         e.stopImmediatePropagation()
         e.preventDefault()
@@ -551,11 +941,409 @@
     true,
   )
 
-  async function handleConnectAgent(agentId, btnEl) {
-    if (btnEl) {
-      btnEl.disabled = true
-      btnEl.textContent = '接入中…'
+  // Live range/color inputs inside Preferences & Custom Component Editor
+  document.addEventListener('input', (e) => {
+    const t = e.target
+    if (!t) return
+    if (t.id === 'prefBgBlur') {
+      const val = Number(t.value || 0)
+      const lbl = $('prefBgBlurVal')
+      if (lbl) lbl.textContent = val + 'px'
+      applyPreferencesToDOM({ ...prefs, customBgBlur: val })
+    } else if (t.id === 'prefBgDim') {
+      const val = Number(t.value || 0)
+      const lbl = $('prefBgDimVal')
+      if (lbl) lbl.textContent = val + '%'
+      applyPreferencesToDOM({ ...prefs, customBgDim: val })
+    } else if (t.id === 'prefBgColorPick') {
+      applyPreferencesToDOM({ ...prefs, customBgType: 'color', customBgValue: t.value })
+    } else if (t.id === 'cpCodeInput' || t.id === 'cpDefaultText' || t.id === 'cpLabel' || t.id === 'cpAccent') {
+      updateCustomLivePreview()
     }
+  })
+
+  document.addEventListener('change', (e) => {
+    const t = e.target
+    if (!t) return
+    if (t.id === 'prefBgBlur') {
+      savePrefsToBackend({ customBgBlur: Number(t.value || 0) })
+    } else if (t.id === 'prefBgDim') {
+      savePrefsToBackend({ customBgDim: Number(t.value || 0) })
+    } else if (t.id === 'prefBgColorPick') {
+      savePrefsToBackend({ customBgType: 'color', customBgValue: t.value })
+    }
+  })
+
+  // ---- Preferences Dialog (首选项) ----
+  function openPreferencesDialog() {
+    const curOpacity = Number(localStorage.opacity || 25)
+    const curBlur = Number(localStorage.blur || 22)
+    const skinCards = SKINS.map(
+      (s) =>
+        '<button type="button" class="prefSkinCard ' +
+        (prefs.skin === s.id ? 'is-active' : '') +
+        '" data-do="prefSkin:' +
+        s.id +
+        '">' +
+        '<span class="prefSwatch" style="background:' +
+        s.swatch +
+        '"></span>' +
+        '<span class="prefSkinMeta"><b>' +
+        esc(s.name) +
+        '</b><small>' +
+        esc(s.desc) +
+        '</small></span></button>',
+    ).join('')
+
+    const bgPresetsHtml = BG_PRESETS.map((p) => {
+      const active =
+        (p.type === 'none' && prefs.customBgType === 'none') ||
+        (prefs.customBgType === p.type && prefs.customBgValue === p.value)
+      return (
+        '<button type="button" class="prefChip ' +
+        (active ? 'is-active' : '') +
+        '" data-do="prefBgPreset:' +
+        p.id +
+        '">' +
+        esc(p.name) +
+        '</button>'
+      )
+    }).join('')
+
+    const bgStatus =
+      prefs.customBgType === 'image'
+        ? '已使用自定义背景图'
+        : prefs.customBgType === 'gradient'
+          ? '已使用渐变背景'
+          : prefs.customBgType === 'color'
+            ? '已使用纯色 ' + prefs.customBgValue
+            : '当前使用皮肤默认背景'
+
+    showDialog(
+      '首选项',
+      '<div class="prefSection">' +
+        '<div class="prefSectionHead"><b>外观与明暗模式</b><small>切换浅色、深色或跟随 Windows 系统</small></div>' +
+        '<div class="prefSegRow">' +
+        '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'light' ? 'is-active' : '') + '" data-do="prefMode:light">浅色</button>' +
+        '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'dark' ? 'is-active' : '') + '" data-do="prefMode:dark">深色</button>' +
+        '<button type="button" class="prefSegBtn ' + (prefs.themeMode === 'system' ? 'is-active' : '') + '" data-do="prefMode:system">跟随系统</button>' +
+        '</div>' +
+        '<div class="prefSkinGrid">' + skinCards + '</div>' +
+        (resolveEffectiveMode(prefs) === 'dark'
+          ? '<div class="prefToggleRow"><div><b>暗色模式柔和画布亮度</b><small>略微降低白色文章纸张刺眼感（不影响公众号导出颜色）</small></div>' +
+            '<button type="button" class="prefSwitch ' + (prefs.darkSoftPaper ? 'is-on' : '') + '" data-do="prefToggleSoftPaper">' +
+            (prefs.darkSoftPaper ? '已开启' : '未开启') +
+            '</button></div>'
+          : '') +
+        '</div>' +
+        '<div class="prefSection">' +
+        '<div class="prefSectionHead"><b>自定义背景</b><small>' + esc(bgStatus) + '</small></div>' +
+        '<div class="prefChipRow">' +
+        bgPresetsHtml +
+        '<label class="prefColorWrap" title="选择纯色背景"><input type="color" id="prefBgColorPick" value="' +
+        esc(prefs.customBgType === 'color' && /^#[0-9a-f]{6}$/i.test(prefs.customBgValue) ? prefs.customBgValue : '#e9eef6') +
+        '"><span>自定义纯色</span></label>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="prefUploadBg">选择本地图片…</button>' +
+        (prefs.customBgType !== 'none'
+          ? '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="prefClearBg">恢复默认</button>'
+          : '') +
+        '</div>' +
+        (prefs.customBgType !== 'none'
+          ? '<div class="prefSlidersGrid">' +
+            '<label class="prefSliderRow"><span>背景模糊 <b id="prefBgBlurVal">' + Number(prefs.customBgBlur || 0) + 'px</b></span>' +
+            '<input type="range" id="prefBgBlur" min="0" max="24" step="1" value="' + Number(prefs.customBgBlur || 0) + '"></label>' +
+            '<label class="prefSliderRow"><span>背景遮罩 <b id="prefBgDimVal">' + Number(prefs.customBgDim || 0) + '%</b></span>' +
+            '<input type="range" id="prefBgDim" min="0" max="70" step="2" value="' + Number(prefs.customBgDim || 0) + '"></label>' +
+            '</div>'
+          : '') +
+        '</div>' +
+        '<div class="prefSection">' +
+        '<div class="prefSectionHead"><b>液态玻璃调节</b><button type="button" class="linkBtn" data-do="reset">恢复默认</button></div>' +
+        range('opacity', '面板不透明度', curOpacity, 5, 90, 1, '%') +
+        range('blur', '玻璃模糊强度', curBlur, 0, 40, 1, 'px') +
+        '</div>' +
+        '<div class="prefSection">' +
+        '<div class="prefSectionHead"><b>窗口与系统托盘</b><small>收进托盘后 MCP 服务保持后台运行，点击托盘图标可随时唤回</small></div>' +
+        '<div class="prefSegRow">' +
+        '<button type="button" class="prefSegBtn ' + (prefs.closeAction === 'tray' ? 'is-active' : '') + '" data-do="prefClose:tray">关闭窗口时收进系统托盘</button>' +
+        '<button type="button" class="prefSegBtn ' + (prefs.closeAction !== 'tray' ? 'is-active' : '') + '" data-do="prefClose:exit">关闭窗口时直接退出</button>' +
+        '</div></div>' +
+        '<div class="prefSection">' +
+        '<div class="prefToggleRow"><div><b>打开时自动检查 GitHub 更新</b><small>当前版本：页间 v' + esc(appVersion) + '</small></div>' +
+        '<div style="display:flex;gap:8px;align-items:center">' +
+        '<button type="button" class="prefSwitch ' + (prefs.autoCheckUpdate ? 'is-on' : '') + '" data-do="prefToggleAutoUpdate">' +
+        (prefs.autoCheckUpdate ? '已开启' : '已关闭') +
+        '</button>' +
+        '<button type="button" class="mcpMiniBtn" data-do="update">立即检查</button>' +
+        '</div></div></div>' +
+        btn('close', '', '完成', 'primary wide'),
+      'prefsSheet',
+    )
+  }
+
+  function triggerCustomBgUpload() {
+    const inp = document.createElement('input')
+    inp.type = 'file'
+    inp.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml'
+    inp.onchange = () => {
+      const f = inp.files?.[0]
+      if (!f) return
+      const reader = new FileReader()
+      reader.onload = async () => {
+        const dataUrl = String(reader.result || '')
+        if (!dataUrl) return
+        try {
+          if (isTauri) {
+            const saved = await tauriCore.invoke('cmd_save_custom_bg', { dataUrl, fileName: f.name })
+            applyPreferencesToDOM(saved)
+          } else {
+            await savePrefsToBackend({ customBgType: 'image', customBgValue: dataUrl })
+          }
+          notify('已设置自定义背景图片')
+          openPreferencesDialog()
+        } catch (err) {
+          notify(typeof err === 'string' ? err : err?.message || '设置背景图片失败')
+        }
+      }
+      reader.readAsDataURL(f)
+    }
+    inp.click()
+  }
+
+  // ---- Custom Components & Decorations Studio (插入菜单入口) ----
+  const CP_CAT_LABELS = {
+    title: '标题',
+    card: '卡片',
+    quote: '引用',
+    decoration: '装饰',
+    line: '分割线',
+  }
+
+  function updateCustomLivePreview() {
+    const box = $('cpLivePreview')
+    const code = $('cpCodeInput')?.value || ''
+    if (!box) return
+    if (!code.trim()) {
+      box.innerHTML = '<small>输入微信安全 HTML / SVG 或 JSON 后这里将实时预览效果。</small>'
+      return
+    }
+    let htmlTpl = code.trim()
+    let defText = $('cpDefaultText')?.value || '示例文字内容'
+    let label = $('cpLabel')?.value || 'LABEL'
+    let accent = $('cpAccent')?.value || ''
+    if (htmlTpl.startsWith('{') || htmlTpl.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(htmlTpl)
+        const first = Array.isArray(parsed) ? parsed[0] : Array.isArray(parsed.components) ? parsed.components[0] : parsed
+        if (first?.html) {
+          htmlTpl = first.html
+          defText = first.defaultText || first.default_text || defText
+          label = first.label || label
+          accent = first.accent || accent
+        }
+      } catch {}
+    }
+    box.innerHTML = renderCustomTemplateHtml(htmlTpl, {
+      theme: doc?.theme || '#2d5b94',
+      accent: accent || doc?.theme || '#2d5b94',
+      number: '01',
+      label,
+      text: defText,
+      editable: false,
+    })
+  }
+
+  function triggerCustomFileImport(autoInsert = false) {
+    const inp = document.createElement('input')
+    inp.type = 'file'
+    inp.accept = '.json,.svg,.html,.htm,application/json,image/svg+xml,text/html'
+    inp.onchange = async () => {
+      const f = inp.files?.[0]
+      if (!f) return
+      try {
+        const raw = await f.text()
+        const lower = f.name.toLowerCase()
+        const baseName = f.name.replace(/\.[^.]+$/, '')
+        let spec
+        if (lower.endsWith('.json')) {
+          spec = JSON.parse(raw)
+        } else if (lower.endsWith('.svg')) {
+          spec = {
+            name: baseName || '自制 SVG 装饰',
+            category: 'decoration',
+            html: raw,
+            description: '从本地 SVG 导入的装饰组件',
+          }
+        } else {
+          spec = {
+            name: baseName || '自制 HTML 组件',
+            category: 'card',
+            html: raw,
+            defaultText: '双击编辑文字',
+            description: '从本地 HTML 导入的自制组件',
+          }
+        }
+        const res = await importCustomPartBackend(spec)
+        const first = res?.imported?.[0]
+        if (first && autoInsert) {
+          insertCustomComponentIntoCanvas(first)
+        } else {
+          notify('已导入 ' + (res?.imported?.length || 1) + ' 款自制组件')
+          openCustomPartsDialog('library')
+        }
+      } catch (err) {
+        notify('导入失败：' + (typeof err === 'string' ? err : err?.message || '文件格式不正确'))
+      }
+    }
+    inp.click()
+  }
+
+  async function handleManualCustomImport(andInsert = false) {
+    const rawCode = ($('cpCodeInput')?.value || '').trim()
+    if (!rawCode) return notify('请先粘贴组件 HTML / SVG 或 JSON 代码')
+    let spec
+    if (rawCode.startsWith('{') || rawCode.startsWith('[')) {
+      try {
+        spec = JSON.parse(rawCode)
+      } catch (e) {
+        return notify('JSON 解析失败：' + e.message)
+      }
+    } else {
+      const name = ($('cpNameInput')?.value || '').trim() || '我的自制组件'
+      spec = {
+        name,
+        category: $('cpCatInput')?.value || 'decoration',
+        defaultText: $('cpDefaultText')?.value || '',
+        label: $('cpLabel')?.value || '',
+        accent: ($('cpAccent')?.value || '').trim(),
+        html: rawCode,
+      }
+    }
+    try {
+      const res = await importCustomPartBackend(spec)
+      const first = res?.imported?.[0]
+      notify('已保存到自制组件库（共 ' + (res?.imported?.length || 1) + ' 款）')
+      if (andInsert && first) {
+        insertCustomComponentIntoCanvas(first)
+        closeDialog()
+      } else {
+        openCustomPartsDialog('library')
+      }
+    } catch (err) {
+      notify(typeof err === 'string' ? err : err?.message || '保存失败')
+    }
+  }
+
+  async function openCustomPartsDialog(activeTab = 'library') {
+    const [parts, guide] = await Promise.all([fetchCustomParts(), fetchAgentGuide()])
+    const curTheme = doc?.theme || '#2d5b94'
+
+    const tabsHtml =
+      '<div class="cpTabBar">' +
+      '<button type="button" class="cpTabBtn ' + (activeTab === 'library' ? 'is-active' : '') + '" data-do="cpTab:library">自制库（' + parts.length + '）</button>' +
+      '<button type="button" class="cpTabBtn ' + (activeTab === 'import' ? 'is-active' : '') + '" data-do="cpTab:import">导入组件 / 装饰</button>' +
+      '<button type="button" class="cpTabBtn ' + (activeTab === 'guide' ? 'is-active' : '') + '" data-do="cpTab:guide">AI Agent 自制引导</button>' +
+      '</div>'
+
+    let bodyHtml = ''
+    if (activeTab === 'library') {
+      const cardsHtml = parts.length
+        ? parts
+            .map((c) => {
+              const preview = renderCustomTemplateHtml(c.html, {
+                theme: curTheme,
+                accent: c.accent || curTheme,
+                number: '01',
+                label: c.label || 'LABEL',
+                text: c.defaultText || c.name,
+                editable: false,
+              })
+              return (
+                '<div class="cpCard">' +
+                '<div class="cpCardTop"><div><strong>' + esc(c.name) + '</strong>' +
+                '<span class="mcpCatTag">' + esc(CP_CAT_LABELS[c.category] || c.category) + '</span>' +
+                (c.author ? '<span class="mcpCatTag">' + esc(c.author) + '</span>' : '') +
+                '</div><div class="cpCardBtns">' +
+                '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="insertCustom:' + esc(c.id) + '">插入画布</button>' +
+                '<button type="button" class="mcpMiniBtn" data-do="exportCustom:' + esc(c.id) + '">复制 JSON</button>' +
+                '<button type="button" class="mcpMiniBtn mcpDangerBtn" data-do="delCustom:' + esc(c.id) + '">删除</button>' +
+                '</div></div>' +
+                (c.description ? '<small class="cpDesc">' + esc(c.description) + '</small>' : '') +
+                '<div class="cpPreviewBox">' + preview + '</div>' +
+                '</div>'
+              )
+            })
+            .join('')
+        : '<div class="mcpEmptyAgents">暂无自制组件，可点击上方「导入组件 / 装饰」或让已接入的 AI Agent 直接生成并导入。</div>'
+      bodyHtml =
+        '<div class="cpQuickBar">' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="pickCustomFile">导入 .json / .svg / .html 文件…</button>' +
+        '<button type="button" class="mcpMiniBtn" data-do="copyAgentPrompt">复制给 AI Agent 的制作引导词</button>' +
+        '</div><div class="cpList">' + cardsHtml + '</div>'
+    } else if (activeTab === 'import') {
+      bodyHtml =
+        '<div class="mcpCard" style="margin-bottom:12px">' +
+        '<div class="mcpCardHead"><b>从本地文件导入</b>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="pickCustomFile">选择 .json / .svg / .html 文件…</button></div>' +
+        '<small>支持单组件 JSON、批量组件包 <code>{"components":[...]}</code>、纯内联 SVG 装饰文件或微信安全 HTML 片段。</small></div>' +
+        '<div class="mcpCard" style="margin-bottom:12px">' +
+        '<div class="mcpCardHead"><b>手动粘贴或微调代码</b><small>支持变量：<code>{{text}}</code> <code>{{theme}}</code> <code>{{accent}}</code> <code>{{number}}</code> <code>{{label}}</code></small></div>' +
+        '<div class="cpFormGrid">' +
+        '<input id="cpNameInput" class="cpInput" type="text" placeholder="组件名称（粘贴 JSON 时可留空）">' +
+        '<select id="cpCatInput" class="cpInput"><option value="decoration">装饰</option><option value="title">标题</option><option value="card">卡片</option><option value="quote">引用</option><option value="line">分割线</option></select>' +
+        '<input id="cpDefaultText" class="cpInput" type="text" placeholder="默认文字（对应 {{text}}）">' +
+        '<input id="cpLabel" class="cpInput" type="text" placeholder="英文眉标（对应 {{label}}，可选）">' +
+        '</div>' +
+        '<textarea id="cpCodeInput" class="cpTextarea" rows="5" placeholder="粘贴微信安全内联样式 HTML / SVG 代码，或完整的组件 JSON…"></textarea>' +
+        '<div class="cpLiveLabel">实时预览（当前文章主题色）</div>' +
+        '<div id="cpLivePreview" class="cpPreviewBox"><small>输入 HTML / SVG 或 JSON 后这里将实时预览效果。</small></div>' +
+        '<div class="dialogActions" style="margin-top:10px">' +
+        '<button type="button" class="mcpMiniBtn" data-do="saveCustomManual">仅保存到组件库</button>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="saveCustomAndInsert">保存并插入画布</button>' +
+        '</div></div>'
+    } else {
+      bodyHtml =
+        '<div class="mcpHero" style="margin-bottom:12px">' +
+        '<div class="mcpBadgeIcon">AI</div>' +
+        '<div class="mcpHeroMeta"><strong>让 MCP Agent 帮你自制组件与装饰</strong>' +
+        '<small>页间 MCP 已内置 <code>get_agent_guide</code> 与 <code>import_custom_component</code> 工具，以及 <code>yejian://agent-guide</code> 规范文档。只需复制下方引导词发给已接入的 Agent，即可自动设计并直接导入画布。</small></div></div>' +
+        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>一键复制给 Agent 的提示词</b>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyAgentPrompt">复制提示词</button></div>' +
+        '<pre class="mcpCode">' + esc(guide?.userPromptTemplate || '') + '</pre></div>' +
+        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>完整 Agent 使用与开发说明</b>' +
+        '<button type="button" class="mcpMiniBtn" data-do="copyAgentGuideMd">复制全文说明</button></div>' +
+        '<pre class="mcpCode cpGuideBox">' + esc(guide?.guideMarkdown || '') + '</pre></div>'
+    }
+
+    showDialog(
+      '自制组件与装饰',
+      tabsHtml + bodyHtml + btn('close', '', '完成', 'primary wide'),
+      'mcpSheet',
+    )
+  }
+
+  async function openAgentGuideDialog() {
+    const guide = await fetchAgentGuide()
+    showDialog(
+      'MCP Agent 使用说明',
+      '<div class="mcpHero" style="margin-bottom:12px">' +
+        '<div class="mcpBadgeIcon">DOC</div>' +
+        '<div class="mcpHeroMeta"><strong>页间 MCP Agent 使用与自制组件规范</strong>' +
+        '<small>AI Agent 连接页间 MCP 后可自动读取 <code>yejian://agent-guide</code> 或调用 <code>get_agent_guide</code> 获取本说明。</small></div></div>' +
+        '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>快速让 Agent 自制组件的提示词</b>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyAgentPrompt">复制引导词</button></div>' +
+        '<pre class="mcpCode">' + esc(guide?.userPromptTemplate || '') + '</pre></div>' +
+        '<div class="mcpCard" style="margin-bottom:14px"><div class="mcpCardHead"><b>完整文档（19 项工具 · 资源 · 自制组件规范）</b>' +
+        '<button type="button" class="mcpMiniBtn" data-do="copyAgentGuideMd">复制完整文档</button></div>' +
+        '<pre class="mcpCode cpGuideBox">' + esc(guide?.guideMarkdown || '') + '</pre></div>' +
+        btn('close', '', '完成', 'primary wide'),
+      'mcpSheet',
+    )
+  }
+
+  // ---- MCP Center Dialog ----
+  async function handleConnectAgent(agentId, btnEl) {
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '接入中…' }
     try {
       const res = await connectAgentBackend(agentId, false)
       if (res?.info) {
@@ -567,18 +1355,12 @@
       renderMcpDialog(lastMcpInfo || (await fetchMcpInfo()))
     } catch (err) {
       notify(typeof err === 'string' ? err : err?.message || '接入失败')
-      if (btnEl) {
-        btnEl.disabled = false
-        btnEl.textContent = '一键接入'
-      }
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '一键接入' }
     }
   }
 
   async function handleDisconnectAgent(agentId, btnEl) {
-    if (btnEl) {
-      btnEl.disabled = true
-      btnEl.textContent = '断开中…'
-    }
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '断开中…' }
     try {
       const res = await disconnectAgentBackend(agentId)
       if (res?.info) {
@@ -590,10 +1372,7 @@
       renderMcpDialog(lastMcpInfo || (await fetchMcpInfo()))
     } catch (err) {
       notify(typeof err === 'string' ? err : err?.message || '断开失败')
-      if (btnEl) {
-        btnEl.disabled = false
-        btnEl.textContent = '断开'
-      }
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '断开' }
     }
   }
 
@@ -666,21 +1445,12 @@
       (agent.status === 'connected' || isLive ? 'is-connected' : '') +
       '">' +
       '<div class="mcpAgentInfo">' +
-      '<div class="mcpAgentTitle"><strong>' +
-      esc(agent.name) +
-      '</strong><span class="mcpCatTag">' +
-      esc(agent.category) +
-      '</span>' +
-      statusBadge +
-      '</div>' +
-      '<div class="mcpAgentPath" title="' +
-      esc(agent.configPath) +
-      '">' +
+      '<div class="mcpAgentTitle"><strong>' + esc(agent.name) + '</strong>' +
+      '<span class="mcpCatTag">' + esc(agent.category) + '</span>' + statusBadge + '</div>' +
+      '<div class="mcpAgentPath" title="' + esc(agent.configPath) + '">' +
       esc(agent.canAutoConnect ? agent.configPath : agent.note) +
       '</div></div>' +
-      '<div class="mcpAgentActions">' +
-      actionHtml +
-      '</div></div>'
+      '<div class="mcpAgentActions">' + actionHtml + '</div></div>'
     )
   }
 
@@ -698,7 +1468,6 @@
     const detectedAgents = agents.filter((a) => a.detected || a.status === 'connected' || a.status === 'outdated')
     const otherAgents = agents.filter((a) => !a.detected && a.status !== 'connected' && a.status !== 'outdated')
 
-    // Build currently connected agent chips
     const connectedChips = []
     const shownNames = new Set()
     for (const c of activeLive) {
@@ -709,9 +1478,7 @@
       connectedChips.push(
         '<span class="mcpConnChip is-live"><i class="mcpLiveDot"></i>' +
           esc(c.name + ver) +
-          '<em>' +
-          esc(c.transport === 'http' ? 'HTTP' : 'stdio') +
-          '</em></span>',
+          '<em>' + esc(c.transport === 'http' ? 'HTTP' : 'stdio') + '</em></span>',
       )
     }
     for (const a of agents) {
@@ -735,9 +1502,8 @@
       : '<div class="mcpEmptyAgents">未自动检测到常见本机 Agent 配置，可展开下方列表或使用手动接入指引。</div>'
 
     const otherHtml = otherAgents.length
-      ? '<details class="mcpMoreAgents"><summary>其他支持的 Agent（' +
-        otherAgents.length +
-        ' 个未检测到）</summary><div class="mcpAgentList" style="margin-top:8px">' +
+      ? '<details class="mcpMoreAgents"><summary>其他支持的 Agent（' + otherAgents.length + ' 个未检测到）</summary>' +
+        '<div class="mcpAgentList" style="margin-top:8px">' +
         otherAgents.map((a) => renderAgentRow(a, liveNamesSet)).join('') +
         '</div></details>'
       : ''
@@ -748,17 +1514,9 @@
           .slice(0, 20)
           .map(
             (l) =>
-              '<div class="mcpLogItem ' +
-              (l.ok === false ? 'err' : '') +
-              '">' +
+              '<div class="mcpLogItem ' + (l.ok === false ? 'err' : '') + '">' +
               (l.client ? '<em class="mcpLogClient">' + esc(l.client) + '</em>' : '') +
-              '<code>' +
-              esc(l.tool) +
-              '</code><span>' +
-              esc(l.summary) +
-              '</span><time>' +
-              esc(fmtLogTime(l.time)) +
-              '</time></div>',
+              '<code>' + esc(l.tool) + '</code><span>' + esc(l.summary) + '</span><time>' + esc(fmtLogTime(l.time)) + '</time></div>',
           )
           .join('')
       : '<small>暂无调用记录。</small>'
@@ -771,52 +1529,35 @@
         '<div class="mcpBadgeIcon">MCP</div>' +
         '<div class="mcpHeroMeta">' +
         '<strong>MCP 服务 <span class="mcpPill"><i class="mcpLiveDot"></i>运行中 · ' +
-        (info.tools?.length || 15) +
-        ' 项工具</span><span class="mcpVerTag">v' +
-        esc(appVersion) +
-        '</span></strong>' +
-        '<small>自动发现本机 AI Agent 一键接入，接入后 AI 可直接创建推文、插图、套用模板并实时同步画布。</small>' +
+        (info.tools?.length || 19) +
+        ' 项工具</span><span class="mcpVerTag">v' + esc(appVersion) + '</span>' +
+        '<button type="button" class="mcpMiniBtn" data-do="openAgentGuide" style="margin-left:auto">Agent 使用说明</button></strong>' +
+        '<small>支持本机 Agent 自动发现与一键接入，AI 可直接写稿、插图、换肤，并支持按规范自制组件与装饰直接导入画布。</small>' +
         '</div></div>' +
         connectedSummaryHtml +
         '<div class="mcpCard" style="margin-bottom:12px">' +
-        '<div class="mcpCardHead"><b>本机 Agent · 已发现 ' +
-        detectedAgents.length +
-        ' 个</b><button type="button" class="mcpMiniBtn" data-do="refreshMcpCenter">重新扫描</button></div>' +
-        '<div class="mcpAgentList">' +
-        detectedHtml +
-        '</div>' +
-        otherHtml +
-        '</div>' +
+        '<div class="mcpCardHead"><b>本机 Agent · 已发现 ' + detectedAgents.length + ' 个</b>' +
+        '<button type="button" class="mcpMiniBtn" data-do="refreshMcpCenter">重新扫描</button></div>' +
+        '<div class="mcpAgentList">' + detectedHtml + '</div>' + otherHtml + '</div>' +
         '<div class="mcpCard" style="margin-bottom:12px">' +
         '<div class="mcpCardHead"><b>手动接入指引</b><small>支持自定义 MCP 客户端或 Cherry Studio 手动粘贴</small></div>' +
         '<div class="mcpGrid" style="margin-bottom:0">' +
         '<div class="mcpSubCard"><div class="mcpCardHead"><b>stdio 模式（推荐）</b>' +
         '<button type="button" class="mcpMiniBtn" data-do="copyMcpStdio">复制配置</button></div>' +
-        '<pre class="mcpCode">' +
-        esc(info.stdioConfigJson) +
-        '</pre></div>' +
+        '<pre class="mcpCode">' + esc(info.stdioConfigJson) + '</pre></div>' +
         '<div class="mcpSubCard"><div class="mcpCardHead"><b>Streamable HTTP</b>' +
         '<div style="display:flex;gap:6px">' +
         '<button type="button" class="mcpMiniBtn" data-do="copyMcpHttp">复制地址</button>' +
         '<button type="button" class="mcpMiniBtn" data-do="copyMcpHttpJson">复制配置</button>' +
-        '</div></div>' +
-        '<pre class="mcpCode">' +
-        esc(info.httpConfigJson) +
-        '</pre></div></div></div>' +
+        '</div></div><pre class="mcpCode">' + esc(info.httpConfigJson) + '</pre></div></div></div>' +
         '<div class="mcpCard" style="margin-bottom:12px"><div class="mcpCardHead"><b>可用工具 · ' +
-        (info.tools?.length || 0) +
-        '</b><small>数据目录：' +
-        esc(info.dataDir) +
-        '</small></div><div class="mcpToolsWrap">' +
-        toolsHtml +
-        '</div></div>' +
+        (info.tools?.length || 0) + '</b><small>数据目录：' + esc(info.dataDir) + '</small></div>' +
+        '<div class="mcpToolsWrap">' + toolsHtml + '</div></div>' +
         '<div class="mcpCard" style="margin-bottom:14px"><div class="mcpCardHead"><b>调用记录</b>' +
         '<div style="display:flex;gap:6px">' +
         '<button type="button" class="mcpMiniBtn" data-do="refreshMcpCenter">刷新</button>' +
         '<button type="button" class="mcpMiniBtn" data-do="clearMcpLogs">清空</button>' +
-        '</div></div><div class="mcpLogList">' +
-        logsHtml +
-        '</div></div>' +
+        '</div></div><div class="mcpLogList">' + logsHtml + '</div></div>' +
         btn('close', '', '完成', 'primary wide'),
       'mcpSheet',
     )
@@ -841,6 +1582,11 @@
         if (msg.summary) notify(who + ' · ' + msg.summary)
       })
       refreshMcpStatusSilently()
+    }
+    if (msg.type === 'custom_parts_updated') {
+      fetchCustomParts().then(() => {
+        if (msg.summary) notify('自制组件 · ' + msg.summary)
+      })
     }
     if (msg.type === 'mcp_client_connected' || msg.type === 'mcp_client_disconnected') {
       refreshMcpStatusSilently().then(() => {
@@ -871,6 +1617,10 @@
           window.updateProgress(Number(p.pct || 0), String(p.text || ''), Boolean(p.failed))
         }
       })
+      tauriEvent.listen('yejian-ui-action', (ev) => {
+        if (ev.payload === 'open_mcp') openMcpCenter(false)
+        else if (ev.payload === 'open_prefs') openPreferencesDialog()
+      })
       return
     }
     if (sse) return
@@ -888,15 +1638,19 @@
     } catch {}
   }
 
+  // Load preferences immediately to avoid theme flash
+  loadPrefsFromBackend()
+
   const waitReady = setInterval(async () => {
     if (typeof db !== 'undefined' && db && typeof doc !== 'undefined' && doc) {
       clearInterval(waitReady)
-      await syncFromDisk({ silent: true })
+      await Promise.all([syncFromDisk({ silent: true }), fetchCustomParts()])
       initialSyncDone = true
       connectEvents()
       refreshMcpStatusSilently()
-      // Open-time automatic GitHub update check (non-blocking)
-      setTimeout(() => checkAppUpdate(false), 1800)
+      setTimeout(() => {
+        if (prefs.autoCheckUpdate !== false) checkAppUpdate(false)
+      }, 1800)
 
       let lastObservedUpdated = doc.updated || 0
       let lastObservedId = doc.id || ''
