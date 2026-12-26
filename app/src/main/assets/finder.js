@@ -250,7 +250,7 @@ async function readLocalDocTextAsync(relPath) {
 function openFilePicker(opts) {
   lastFinderTrigger = (typeof menuAnchor !== 'undefined' && menuAnchor) || document.activeElement
   closeMenu(true)
-  if (typeof clearExitGhost === 'function') clearExitGhost('finder')
+  if (typeof cancelLayerClose === 'function') cancelLayerClose('finder', $('finderOverlay'))
   localTextCache.clear()
   finderDirCache.clear()
   finderMediaCache.clear()
@@ -298,7 +298,7 @@ function openFilePicker(opts) {
   dlg.setAttribute('tabindex', '-1')
   renderFinder()
   requestAnimationFrame(() => {
-    if (!ov.hidden && !dlg.contains(document.activeElement)) {
+    if ((typeof isLayerOpen === 'function' ? isLayerOpen(ov) : !ov.hidden) && !dlg.contains(document.activeElement)) {
       dlg.focus({ preventScroll: true })
     }
   })
@@ -307,16 +307,24 @@ function openFilePicker(opts) {
 function closeFilePicker(immediate = false, restoreFocus = true) {
   const ov = $('finderOverlay')
   if (!ov || ov.hidden) return
-  if (!immediate && $('finderDialog') && typeof spawnExitGhost === 'function') {
-    spawnExitGhost('finder', $('finderDialog'), 'exitGhostFinder', 145)
-  } else if (typeof clearExitGhost === 'function') {
-    clearExitGhost('finder')
-  }
-  ov.hidden = true
-  $('finderDialog').innerHTML = ''
+  if (ov.classList.contains('is-closing') && !immediate) return
   finderState = null
   const trigger = lastFinderTrigger
   lastFinderTrigger = null
+  if (typeof finishLayerClose === 'function') {
+    finishLayerClose(
+      'finder',
+      ov,
+      () => {
+        $('finderDialog').innerHTML = ''
+      },
+      115,
+      immediate,
+    )
+  } else {
+    ov.hidden = true
+    $('finderDialog').innerHTML = ''
+  }
   if (restoreFocus && trigger && typeof restoreFocusSafely === 'function') {
     restoreFocusSafely(trigger)
   }

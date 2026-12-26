@@ -418,9 +418,270 @@ html[data-mode='dark'] .mcpConnLabel,
 html[data-mode='dark'] .prefSectionHead b {
   color: #f1f5fb;
 }
+html[data-mode='dark'] .mcpPill {
+  background: rgba(35, 165, 90, 0.22);
+  color: #79e8a8;
+}
+html[data-mode='dark'] .mcpVerTag {
+  background: rgba(107, 165, 255, 0.2);
+  color: #a9ccff;
+}
+html[data-mode='dark'] .mcpConnBar.is-empty {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+html[data-mode='dark'] .prefSwitch {
+  background: rgba(255, 255, 255, 0.1);
+  color: #c2cede;
+}
+html[data-mode='dark'] .prefSwitch.is-on {
+  background: rgba(35, 165, 90, 0.24) !important;
+  color: #79e8a8 !important;
+}
+html[data-mode='dark'] .cpTabBtn {
+  background: rgba(255, 255, 255, 0.08);
+  color: #dce5f2;
+}
+html[data-mode='dark'] .bubble,
+html[data-mode='dark'] .end button {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e9eff7;
+  box-shadow: none;
+}
+html[data-mode='dark'] .bubble:hover,
+html[data-mode='dark'] .end button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+html[data-mode='dark'] button:disabled {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+/* Dark mode: Outline & Word Count, Find & Replace, Quick Format, Table Builder, Color Studio, Markdown, Finder */
+html[data-mode='dark'] .statBox,
+html[data-mode='dark'] .presetOpt,
+html[data-mode='dark'] .checkRow,
+html[data-mode='dark'] .studioTop,
+html[data-mode='dark'] .tbGridBox,
+html[data-mode='dark'] .tbOptions,
+html[data-mode='dark'] .tbPreviewWrap,
+html[data-mode='dark'] .qfCard,
+html[data-mode='dark'] .qfSchemeBtn {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.11);
+  color: #e9eff7;
+}
+html[data-mode='dark'] .statBox strong {
+  color: #84b8ff;
+}
+html[data-mode='dark'] .statBox strong.danger {
+  color: #f87171;
+}
+html[data-mode='dark'] .statBox small {
+  color: #a7b6cc;
+}
+html[data-mode='dark'] .outlineTop {
+  background: rgba(255, 255, 255, 0.06);
+}
+html[data-mode='dark'] .outlineItem {
+  color: #e8eef7;
+}
+html[data-mode='dark'] .outlineItem:hover:not(.active),
+html[data-mode='dark'] .outlineItem.is-hover:not(.active) {
+  background: rgba(255, 255, 255, 0.09);
+}
+html[data-mode='dark'] .outlineItem.active {
+  background: rgba(107, 165, 255, 0.2);
+  color: #b7d4ff;
+}
+html[data-mode='dark'] .outlineNum {
+  background: rgba(107, 165, 255, 0.22);
+  color: #cfe0ff;
+}
+html[data-mode='dark'] .presetOpt:has(input:checked),
+html[data-mode='dark'] .checkRow:has(input:checked) {
+  background: rgba(107, 165, 255, 0.18);
+  border-color: rgba(107, 165, 255, 0.36);
+}
+html[data-mode='dark'] .qfSchemeBtn:hover,
+html[data-mode='dark'] .qfSchemeBtn.is-hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(107, 165, 255, 0.4);
+  box-shadow: none;
+}
+html[data-mode='dark'] .qfSchemeBtn.active {
+  background: rgba(107, 165, 255, 0.2);
+  border-color: #6ba5ff;
+}
+html[data-mode='dark'] .qfSchemeBtn.active strong {
+  color: #b7d4ff;
+}
+html[data-mode='dark'] .qfDropBtn {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e9eff7;
+}
+html[data-mode='dark'] .qfDropBtn:hover,
+html[data-mode='dark'] .qfDropBtn.is-hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(107, 165, 255, 0.4);
+}
+html[data-mode='dark'] .qfDropBtn.qfPicked {
+  background: rgba(107, 165, 255, 0.18);
+  border-color: rgba(107, 165, 255, 0.42);
+}
+html[data-mode='dark'] .qfDropBtn.qfPicked .pickerLabel {
+  color: #b7d4ff;
+}
+html[data-mode='dark'] .qfToggle {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #dce5f2;
+}
+html[data-mode='dark'] .qfToggle:hover,
+html[data-mode='dark'] .qfToggle.is-hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(107, 165, 255, 0.36);
+}
+html[data-mode='dark'] .qfToggle i {
+  background: rgba(12, 16, 24, 0.7);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+html[data-mode='dark'] .qfToggle.on {
+  background: rgba(107, 165, 255, 0.2);
+  border-color: rgba(107, 165, 255, 0.42);
+  color: #cfe0ff;
+}
+html[data-mode='dark'] .qfToggle.on i {
+  background: #6ba5ff;
+  border-color: #6ba5ff;
+}
+html[data-mode='dark'] .qfFooter {
+  background: rgba(18, 22, 31, 0.96);
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+html[data-mode='dark'] .qfSummary {
+  color: #93c0ff;
+}
+html[data-mode='dark'] .tbCell {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+html[data-mode='dark'] .tbCell.lit {
+  background: rgba(107, 165, 255, 0.34);
+  border-color: #6ba5ff;
+}
+html[data-mode='dark'] .toneChip {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cfd9e8;
+}
+html[data-mode='dark'] .toneChip.active {
+  background: rgba(107, 165, 255, 0.24);
+  border-color: #6ba5ff;
+  color: #ffffff;
+}
+html[data-mode='dark'] .studioHex,
+html[data-mode='dark'] .mdRow select,
+html[data-mode='dark'] #mdExportBox,
+html[data-mode='dark'] .draft input,
+html[data-mode='dark'] .draft textarea,
+html[data-mode='dark'] .libraryTools input {
+  background: rgba(12, 16, 24, 0.78);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #eef3f9;
+}
+html[data-mode='dark'] #draftStatus {
+  color: #8cc0ff;
+}
+html[data-mode='dark'] #draftStatus.danger {
+  color: #fca5a5;
+}
+html[data-mode='dark'] .cardGrid .doc {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.11);
+  color: #e9eff7;
+}
+html[data-mode='dark'] #mdInput {
+  background: rgba(12, 16, 24, 0.84);
+  border-color: rgba(255, 255, 255, 0.13);
+  color: #e7eef8;
+}
+html[data-mode='dark'] .schemePick {
+  color: #e6eef8;
+}
+html[data-mode='dark'] .schemePick:hover,
+html[data-mode='dark'] .schemePick.is-hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-mode='dark'] .schemeRow.active .schemePick {
+  background: rgba(107, 165, 255, 0.22);
+  color: #b7d4ff;
+}
+html[data-mode='dark'] .finderSidebar,
+html[data-mode='dark'] .finderInspector,
+html[data-mode='dark'] .finderFooter,
+html[data-mode='dark'] .finderPathBar {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #e6eef8;
+}
+html[data-mode='dark'] .finderSearch,
+html[data-mode='dark'] .finderViewSeg,
+html[data-mode='dark'] .finderVariantSeg {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.13);
+}
+html[data-mode='dark'] .finderSearch input {
+  color: #eef3f9;
+}
+html[data-mode='dark'] .finderViewSeg button,
+html[data-mode='dark'] .finderSegBtn,
+html[data-mode='dark'] .finderSideItem,
+html[data-mode='dark'] .finderCrumb,
+html[data-mode='dark'] .finderPathBtn {
+  color: #d8e2f0;
+}
+html[data-mode='dark'] .finderViewSeg button.active,
+html[data-mode='dark'] .finderSegBtn.active,
+html[data-mode='dark'] .finderSideItem.active {
+  background: rgba(107, 165, 255, 0.24);
+  color: #ffffff;
+}
+html[data-mode='dark'] .finderSideItem:hover:not(.active),
+html[data-mode='dark'] .finderRow:hover:not(.selected),
+html[data-mode='dark'] .finderPathBtn:hover:not(:disabled),
+html[data-mode='dark'] .finderCrumb:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-mode='dark'] .finderTile {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #e8eef7;
+}
+html[data-mode='dark'] .finderTile:hover,
+html[data-mode='dark'] .finderTile.is-hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(107, 165, 255, 0.42);
+}
+html[data-mode='dark'] .finderTile.selected,
+html[data-mode='dark'] .finderRow.selected {
+  background: rgba(107, 165, 255, 0.22);
+  border-color: #6ba5ff;
+}
+html[data-mode='dark'] .finderRow:nth-child(even) {
+  background: rgba(255, 255, 255, 0.03);
+}
+html[data-mode='dark'] .finderPreviewDoc {
+  background: rgba(12, 16, 24, 0.72);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #dce7f5;
+}
 /* Keep WeChat article paper faithful white (with optional gentle eye-comfort dim) */
 html[data-mode='dark'] #paper,
 html[data-mode='dark'] .paper,
+html[data-mode='dark'] .tbPreview,
+html[data-mode='dark'] #mdPreview,
+html[data-mode='dark'] .preview,
 html[data-mode='dark'] .cpPreviewBox {
   background: #ffffff;
   color: #1c1c1e;

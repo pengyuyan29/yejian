@@ -7,7 +7,7 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.5.0'
+  let appVersion = '1.6.1'
   let pendingUpdate = null
   let lastMcpInfo = null
   let articlesDirInfo = { articlesDir: '', defaultDir: '', isCustom: false }
@@ -837,7 +837,7 @@
       } else if (action === 'quitDesktopApp') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         if (isTauri) {
           try { if (doc) mirrorDocToDisk(doc, true) } catch {}
           tauriCore.invoke('cmd_quit_app').catch(() => {})
@@ -845,7 +845,7 @@
       } else if (action === 'openWechatSyncGuide') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         openWechatSyncGuideDialog()
       } else if (action === 'backToSyncConnect') {
         e.stopImmediatePropagation()
@@ -971,32 +971,32 @@
       } else if (action === 'openPreferences') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         openDesktopSettings('appearance')
       } else if (action === 'openCustomParts') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         openDesktopSettings('custom', 'library')
       } else if (action === 'importCustomFileQuick') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         triggerCustomFileImport(true)
       } else if (action === 'openCustomGuideTab') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         openDesktopSettings('custom', 'guide')
       } else if (action === 'openAgentGuide') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         openDesktopSettings('about', 'agent')
       } else if (action === 'credits') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         openDesktopSettings('about', 'license')
       } else if (action === 'copyAgentPrompt') {
         e.stopImmediatePropagation()
@@ -1140,12 +1140,12 @@
       } else if (action === 'mcpCenter') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         openMcpCenter()
       } else if (action === 'openPendingUpdate') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        closeMenu()
+        closeMenu(true)
         if (pendingUpdate && typeof window.showUpdateDialog === 'function') {
           window.showUpdateDialog({
             version: pendingUpdate.latest,
@@ -1727,11 +1727,15 @@
     else if (activeSettingsTab === 'custom') paneBody = buildCustomPartsPaneHtml(customPartsCache, guide, activeCustomSubTab)
     else paneBody = buildAboutPaneHtml(activeAboutSubTab, guide)
 
+    const overlayOpen = () => {
+      const ov = $('overlay')
+      return Boolean(ov && !ov.hidden && !ov.classList.contains('is-closing'))
+    }
     const prevScroll = $('dialog')?.querySelector('.settingsPaneBody')?.scrollTop || 0
     const wasSameTab =
       $('dialog')?.classList.contains('settingsSplitSheet') &&
       $('dialog')?.dataset.settingsTab === activeSettingsTab &&
-      !$('overlay').hidden
+      overlayOpen()
 
     showDialog(
       '设置 <small>' + esc(paneMeta[0]) + '</small>',
@@ -2065,17 +2069,21 @@
       })
       refreshMcpStatusSilently()
     }
+    const isModalLive = () => {
+      const ov = $('overlay')
+      return Boolean(ov && !ov.hidden && !ov.classList.contains('is-closing'))
+    }
     if (msg.type === 'custom_parts_updated') {
       fetchCustomParts().then(() => {
         if (msg.summary) notify('自制组件 · ' + msg.summary)
-        if ($('dialog')?.dataset.settingsTab === 'custom' && !$('overlay').hidden) {
+        if ($('dialog')?.dataset.settingsTab === 'custom' && isModalLive()) {
           openDesktopSettings('custom')
         }
       })
     }
     if (msg.type === 'mcp_client_connected' || msg.type === 'mcp_client_disconnected') {
       refreshMcpStatusSilently().then(() => {
-        if ($('dialog')?.dataset.settingsTab === 'mcp' && !$('overlay').hidden) {
+        if ($('dialog')?.dataset.settingsTab === 'mcp' && isModalLive()) {
           openDesktopSettings('mcp')
         }
       })
@@ -2083,7 +2091,7 @@
         notify('Agent 已连接：' + msg.client.name)
       }
     }
-    if (msg.type === 'mcp_log' && $('dialog')?.dataset.settingsTab === 'mcp' && !$('overlay').hidden) {
+    if (msg.type === 'mcp_log' && $('dialog')?.dataset.settingsTab === 'mcp' && isModalLive()) {
       openDesktopSettings('mcp')
     }
   }
@@ -2132,10 +2140,25 @@
 
     const clampWidth = (v) => Math.max(216, Math.min(420, Math.round(v)))
     const applySavedWidths = () => {
+      const mainW = mainEl.clientWidth || window.innerWidth
+      if (mainW < 1100) {
+        mainEl.style.removeProperty('--left-col')
+        mainEl.style.removeProperty('--right-col')
+        return
+      }
       const lw = Number(localStorage.yejianLeftCol || 0)
       const rw = Number(localStorage.yejianRightCol || 0)
-      if (lw >= 216 && lw <= 420) mainEl.style.setProperty('--left-col', lw + 'px')
-      if (rw >= 216 && rw <= 420) mainEl.style.setProperty('--right-col', rw + 'px')
+      const maxPerSide = Math.max(216, Math.min(420, Math.floor((mainW - 440) / 2)))
+      if (lw >= 216 && lw <= 420) {
+        mainEl.style.setProperty('--left-col', Math.min(lw, maxPerSide) + 'px')
+      } else {
+        mainEl.style.removeProperty('--left-col')
+      }
+      if (rw >= 216 && rw <= 420) {
+        mainEl.style.setProperty('--right-col', Math.min(rw, maxPerSide) + 'px')
+      } else {
+        mainEl.style.removeProperty('--right-col')
+      }
     }
     applySavedWidths()
 
@@ -2194,7 +2217,9 @@
 
         const onMove = (ev) => {
           const dx = ev.clientX - startX
-          const maxAllowed = Math.min(420, Math.floor(mainEl.clientWidth * 0.34))
+          const otherW = (side === 'left' ? rightAside : leftAside).getBoundingClientRect().width
+          const maxByStage = Math.max(216, mainEl.clientWidth - otherW - 440)
+          const maxAllowed = Math.min(420, Math.floor(mainEl.clientWidth * 0.34), maxByStage)
           const nextW = Math.max(216, Math.min(maxAllowed, Math.round(side === 'left' ? startW + dx : startW - dx)))
           mainEl.style.setProperty(side === 'left' ? '--left-col' : '--right-col', nextW + 'px')
           positionHandles()
@@ -2224,7 +2249,10 @@
       ro.observe(leftAside)
       ro.observe(rightAside)
     }
-    window.addEventListener('resize', positionHandles)
+    window.addEventListener('resize', () => {
+      applySavedWidths()
+      positionHandles()
+    })
     requestAnimationFrame(positionHandles)
   }
 

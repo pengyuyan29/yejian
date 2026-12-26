@@ -193,7 +193,7 @@ function loadPack(raw, manual = false) {
       editions = builtInEditions
     }
     rebuildSkins()
-    if (doc && $('dialog').classList.contains('market') && !$('overlay').hidden) {
+    if (doc && $('dialog').classList.contains('market') && (typeof isLayerOpen === 'function' ? isLayerOpen($('overlay')) : !$('overlay').hidden)) {
       shopSeries = 'all'
       market()
     }

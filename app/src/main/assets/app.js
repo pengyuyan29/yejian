@@ -815,36 +815,40 @@ function openStyleMenu(anchor) {
   openMenu(anchor, { body, footer, minWidth: Math.max(248, Math.round(anchor.getBoundingClientRect().width)) })
 }
 let lastDialogTrigger = null
-const exitGhosts = new Map()
+const closeTimers = new Map()
 function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 }
-function clearExitGhost(kind) {
-  const prev = exitGhosts.get(kind)
-  if (!prev) return
-  clearTimeout(prev.timer)
-  prev.el?.remove()
-  exitGhosts.delete(kind)
+function isLayerOpen(el) {
+  return Boolean(el && !el.hidden && !el.classList.contains('is-closing'))
 }
-function spawnExitGhost(kind, sourceEl, extraClass, duration = 140) {
-  clearExitGhost(kind)
-  if (!sourceEl || prefersReducedMotion()) return
-  const clone = sourceEl.cloneNode(true)
-  clone.removeAttribute('id')
-  clone.removeAttribute('data-do')
-  clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'))
-  clone.querySelectorAll('[data-do]').forEach((n) => n.removeAttribute('data-do'))
-  clone.querySelectorAll('input,textarea,select,button').forEach((n) => {
-    n.setAttribute('tabindex', '-1')
-    n.setAttribute('disabled', 'disabled')
-  })
-  const wrap = document.createElement('div')
-  wrap.className = 'exitGhost ' + extraClass
-  wrap.setAttribute('aria-hidden', 'true')
-  wrap.appendChild(clone)
-  document.body.appendChild(wrap)
-  const timer = setTimeout(() => clearExitGhost(kind), duration)
-  exitGhosts.set(kind, { el: wrap, timer })
+function cancelLayerClose(kind, el) {
+  const timer = closeTimers.get(kind)
+  if (timer) {
+    clearTimeout(timer)
+    closeTimers.delete(kind)
+  }
+  el?.classList.remove('is-closing')
+}
+function finishLayerClose(kind, el, onFinalize, duration = 115, immediate = false) {
+  cancelLayerClose(kind, el)
+  if (!el || el.hidden) {
+    onFinalize?.()
+    return
+  }
+  if (immediate || prefersReducedMotion()) {
+    el.hidden = true
+    onFinalize?.()
+    return
+  }
+  el.classList.add('is-closing')
+  const timer = setTimeout(() => {
+    closeTimers.delete(kind)
+    el.classList.remove('is-closing')
+    el.hidden = true
+    onFinalize?.()
+  }, duration)
+  closeTimers.set(kind, timer)
 }
 function restoreFocusSafely(el) {
   if (!el || !el.isConnected || el === document.body) return
@@ -856,7 +860,7 @@ function restoreFocusSafely(el) {
 }
 function openMenu(anchor, { body, footer = '', minWidth = 220, offsetY = 8, refresh = false }) {
   const layer = $('menuLayer')
-  if (refresh && menuAnchor === anchor && !layer.hidden) {
+  if (refresh && menuAnchor === anchor && isLayerOpen(layer)) {
     const menu = layer.firstElementChild
     if (menu) {
       menu.querySelector('.menuBody').innerHTML = body
@@ -875,13 +879,13 @@ function openMenu(anchor, { body, footer = '', minWidth = 220, offsetY = 8, refr
       return
     }
   }
-  if (menuAnchor === anchor && !layer.hidden) {
+  if (menuAnchor === anchor && isLayerOpen(layer)) {
     if (Date.now() - menuHoverAt < 400) return
     closeMenu()
     return
   }
   closeMenu(true)
-  clearExitGhost('menu')
+  cancelLayerClose('menu', layer)
   menuAnchor = anchor
   anchor.classList.add('open')
   anchor.setAttribute('aria-expanded', 'true')
@@ -924,20 +928,23 @@ function openMenu(anchor, { body, footer = '', minWidth = 220, offsetY = 8, refr
 function closeMenu(immediate = false, restoreFocus = false) {
   const layer = $('menuLayer')
   if (!layer || layer.hidden) return
+  if (layer.classList.contains('is-closing') && !immediate) return
   const prevAnchor = menuAnchor
-  if (!immediate && layer.firstElementChild) {
-    spawnExitGhost('menu', layer.firstElementChild, 'exitGhostMenu', 135)
-  } else {
-    clearExitGhost('menu')
-  }
-  layer.hidden = true
-  layer.classList.remove('fromBar')
-  layer.innerHTML = ''
   if (menuAnchor) {
     menuAnchor.classList.remove('open', 'opened-up')
     menuAnchor.setAttribute('aria-expanded', 'false')
     menuAnchor = null
   }
+  finishLayerClose(
+    'menu',
+    layer,
+    () => {
+      layer.classList.remove('fromBar')
+      layer.innerHTML = ''
+    },
+    115,
+    immediate,
+  )
   if (restoreFocus && prevAnchor) restoreFocusSafely(prevAnchor)
 }
 function renderAll() {
@@ -976,13 +983,14 @@ function change(fn, follow = false) {
   if (follow) requestAnimationFrame(reveal)
 }
 function showDialog(title, body, cls = '') {
-  const wasHidden = $('overlay').hidden
+  const ov = $('overlay')
+  const wasHidden = !isLayerOpen(ov)
   if (wasHidden) {
     lastDialogTrigger = menuAnchor || document.activeElement
   }
+  cancelLayerClose('dialog', ov)
   closeMenu(true)
-  clearExitGhost('dialog')
-  $('overlay').hidden = false
+  ov.hidden = false
   const dlg = $('dialog')
   dlg.className = 'glass macWindow ' + cls
   dlg.setAttribute('role', 'dialog')
@@ -1011,7 +1019,7 @@ function showDialog(title, body, cls = '') {
   }
   if (wasHidden) {
     requestAnimationFrame(() => {
-      if ($('overlay').hidden) return
+      if (!isLayerOpen(ov)) return
       const autoEl = dlg.querySelector('[autofocus]')
       if (autoEl && typeof autoEl.focus === 'function') {
         autoEl.focus({ preventScroll: true })
@@ -1025,18 +1033,21 @@ function closeDialog(immediate = false) {
   if (sending) return
   const ov = $('overlay')
   if (!ov || ov.hidden) return
+  if (ov.classList.contains('is-closing') && !immediate) return
   closeMenu(true)
   mdSession = null
   clearTimeout(mdTimer)
-  if (!immediate && $('dialog')) {
-    spawnExitGhost('dialog', $('dialog'), 'exitGhostOverlay', 145)
-  } else {
-    clearExitGhost('dialog')
-  }
-  ov.hidden = true
-  $('dialog').innerHTML = ''
   const trigger = lastDialogTrigger
   lastDialogTrigger = null
+  finishLayerClose(
+    'dialog',
+    ov,
+    () => {
+      $('dialog').innerHTML = ''
+    },
+    115,
+    immediate,
+  )
   restoreFocusSafely(trigger)
 }
 function hideTools() {
@@ -1044,19 +1055,19 @@ function hideTools() {
   document.body.classList.remove('left', 'right')
 }
 function goBack() {
-  if ($('ctxLayer') && !$('ctxLayer').hidden) {
+  if (isLayerOpen($('ctxLayer'))) {
     closeContextMenu(false, true)
     return true
   }
-  if (!$('menuLayer').hidden) {
+  if (isLayerOpen($('menuLayer'))) {
     closeMenu(false, true)
     return true
   }
-  if ($('finderOverlay') && !$('finderOverlay').hidden) {
+  if (isLayerOpen($('finderOverlay'))) {
     closeFilePicker(false, true)
     return true
   }
-  if (!$('overlay').hidden) {
+  if (isLayerOpen($('overlay'))) {
     closeDialog()
     return true
   }

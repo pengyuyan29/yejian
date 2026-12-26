@@ -628,7 +628,7 @@ document.addEventListener('click', (e) => {
   handlePaperTap(e)
 })
 $('bar').addEventListener('pointerenter', (e) => {
-  if (e.pointerType !== 'mouse' || $('menuLayer').hidden || !menuAnchor?.closest('#bar')) return
+  if (e.pointerType !== 'mouse' || !isLayerOpen($('menuLayer')) || !menuAnchor?.closest('#bar')) return
   const btnEl = e.target.closest('[data-do^="macMenu:"]')
   if (btnEl && btnEl !== menuAnchor) {
     menuHoverAt = Date.now()
@@ -782,15 +782,15 @@ document.addEventListener('keydown', (e) => {
     if (goBack()) e.preventDefault()
     return
   }
-  if ($('ctxLayer') && !$('ctxLayer').hidden) {
+  if (isLayerOpen($('ctxLayer'))) {
     if (handleMenuArrowKeys($('ctxLayer'), e)) return
-  } else if (!$('menuLayer').hidden) {
+  } else if (isLayerOpen($('menuLayer'))) {
     if (handleMenuArrowKeys($('menuLayer'), e)) return
   }
   if (e.key === 'Tab') {
     const activeModal =
-      ($('finderOverlay') && !$('finderOverlay').hidden && $('finderDialog')) ||
-      (!$('overlay').hidden && $('dialog')) ||
+      (isLayerOpen($('finderOverlay')) && $('finderDialog')) ||
+      (isLayerOpen($('overlay')) && $('dialog')) ||
       null
     if (activeModal) {
       const focusables = focusableElementsIn(activeModal)
@@ -810,7 +810,7 @@ document.addEventListener('keydown', (e) => {
       return
     }
   }
-  if (e.target.matches('input,textarea,select') || !$('overlay').hidden || ($('finderOverlay') && !$('finderOverlay').hidden))
+  if (e.target.matches('input,textarea,select') || isLayerOpen($('overlay')) || isLayerOpen($('finderOverlay')))
     return
   if (e.ctrlKey || e.metaKey) {
     if (e.key === ',') {

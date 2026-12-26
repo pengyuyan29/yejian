@@ -20,15 +20,23 @@ function closeContextMenu(immediate = false, restoreFocus = false) {
   clearTimeout(ctxSubmenuCloseTimer)
   const layer = $('ctxLayer')
   if (!layer || layer.hidden) return
-  if (!immediate && layer.firstElementChild && typeof spawnExitGhost === 'function') {
-    spawnExitGhost('ctx', layer.firstElementChild, 'exitGhostCtx', 125)
-  } else if (typeof clearExitGhost === 'function') {
-    clearExitGhost('ctx')
-  }
-  layer.hidden = true
-  layer.innerHTML = ''
+  if (layer.classList.contains('is-closing') && !immediate) return
   const trigger = lastCtxTrigger
   lastCtxTrigger = null
+  if (typeof finishLayerClose === 'function') {
+    finishLayerClose(
+      'ctx',
+      layer,
+      () => {
+        layer.innerHTML = ''
+      },
+      105,
+      immediate,
+    )
+  } else {
+    layer.hidden = true
+    layer.innerHTML = ''
+  }
   if (restoreFocus && trigger && typeof restoreFocusSafely === 'function') {
     restoreFocusSafely(trigger)
   }
@@ -182,7 +190,7 @@ function ctxMenuItem(action, ic, label, hint = '', extra = '', disabled = false)
 function openContextMenu(x, y, headerText, itemsHtml) {
   const layer = $('ctxLayer')
   if (!layer || !itemsHtml) return
-  if (typeof clearExitGhost === 'function') clearExitGhost('ctx')
+  if (typeof cancelLayerClose === 'function') cancelLayerClose('ctx', layer)
   lastCtxTrigger = document.activeElement
   ctxOpenedAt = Date.now()
   layer.hidden = false

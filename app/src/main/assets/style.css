@@ -754,55 +754,21 @@ button.active,
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
   backdrop-filter: blur(6px);
+  will-change: opacity;
   animation: fadeIn 0.16s var(--ease-out);
 }
-#overlay.is-closing {
-  pointer-events: none;
-  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
-}
-#overlay.is-closing #dialog {
-  animation: modalOut 0.13s var(--ease-in-exit) forwards;
-}
-.exitGhost {
-  position: fixed;
-  inset: 0;
+#overlay:not([hidden]).is-closing {
   pointer-events: none !important;
-  user-select: none;
-  z-index: 35;
+  animation: fadeOut 0.11s var(--ease-in-exit) forwards;
 }
-.exitGhost * {
+#overlay.is-closing *,
+#finderOverlay.is-closing *,
+#menuLayer.is-closing *,
+#ctxLayer.is-closing * {
   pointer-events: none !important;
 }
-.exitGhost.exitGhostOverlay {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  place-items: center;
-  background: rgba(16, 22, 34, 0.32);
-  backdrop-filter: blur(6px);
-  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
-}
-.exitGhost.exitGhostOverlay > section {
-  animation: modalOut 0.13s var(--ease-in-exit) forwards !important;
-}
-.exitGhost.exitGhostFinder {
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, 0.28);
-  backdrop-filter: blur(8px);
-  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
-}
-.exitGhost.exitGhostFinder > section {
-  animation: modalOut 0.13s var(--ease-in-exit) forwards !important;
-}
-.exitGhost.exitGhostMenu .popoverMenu.open-down {
-  animation: menuDownOut 0.12s var(--ease-in-exit) forwards !important;
-}
-.exitGhost.exitGhostMenu .popoverMenu.open-up {
-  animation: menuUpOut 0.12s var(--ease-in-exit) forwards !important;
-}
-.exitGhost.exitGhostCtx .contextMenu {
-  animation: ctxOut 0.11s var(--ease-in-exit) forwards !important;
+#overlay:not([hidden]).is-closing #dialog {
+  animation: modalOut 0.11s var(--ease-in-exit) forwards;
 }
 #dialog {
   width: min(460px, calc(100vw - 24px));
@@ -820,6 +786,7 @@ button.active,
     0 28px 70px -14px rgba(15, 23, 42, 0.34),
     0 4px 16px rgba(15, 23, 42, 0.12);
   padding: 0;
+  will-change: opacity, transform;
   animation: modalIn 0.22s var(--ease-out);
 }
 #dialog:focus {
@@ -2202,13 +2169,13 @@ body:has(.appearance) #overlay {
   animation: menuUp 0.18s var(--ease-out);
 }
 #menuLayer.is-closing {
-  pointer-events: none;
+  pointer-events: none !important;
 }
 #menuLayer.is-closing .popoverMenu.open-down {
-  animation: menuDownOut 0.12s var(--ease-in-exit) forwards;
+  animation: menuDownOut 0.11s var(--ease-in-exit) forwards;
 }
 #menuLayer.is-closing .popoverMenu.open-up {
-  animation: menuUpOut 0.12s var(--ease-in-exit) forwards;
+  animation: menuUpOut 0.11s var(--ease-in-exit) forwards;
 }
 .menuBody {
   overflow-y: auto;
@@ -2844,14 +2811,15 @@ body:has(.appearance) #overlay {
   display: none;
 }
 #finderOverlay:not([hidden]) {
+  will-change: opacity;
   animation: fadeIn 0.16s var(--ease-out);
 }
-#finderOverlay.is-closing {
-  pointer-events: none;
-  animation: fadeOut 0.13s var(--ease-in-exit) forwards;
+#finderOverlay:not([hidden]).is-closing {
+  pointer-events: none !important;
+  animation: fadeOut 0.11s var(--ease-in-exit) forwards;
 }
-#finderOverlay.is-closing .finderSheet {
-  animation: modalOut 0.13s var(--ease-in-exit) forwards;
+#finderOverlay:not([hidden]).is-closing .finderSheet {
+  animation: modalOut 0.11s var(--ease-in-exit) forwards;
 }
 .finderSheet {
   width: min(920px, calc(100vw - 28px));
@@ -2867,6 +2835,7 @@ body:has(.appearance) #overlay {
     inset 0 1px 0 #fff,
     0 28px 70px -14px rgba(15, 23, 42, 0.36),
     0 4px 16px rgba(15, 23, 42, 0.12);
+  will-change: opacity, transform;
   animation: modalIn 0.22s var(--ease-out);
 }
 .finderSheet:focus {
@@ -3620,10 +3589,11 @@ body:has(.appearance) #overlay {
   }
 }
 #ctxLayer.is-closing {
-  pointer-events: none;
+  pointer-events: none !important;
 }
-#ctxLayer.is-closing .contextMenu {
-  animation: ctxOut 0.11s var(--ease-in-exit) forwards;
+#ctxLayer.is-closing .contextMenu,
+#ctxLayer.is-closing .ctxSubmenu {
+  animation: ctxOut 0.1s var(--ease-in-exit) forwards;
 }
 .contextMenu {
   position: fixed;
@@ -4509,9 +4479,7 @@ button > span {
   #menuLayer.is-closing .popoverMenu.open-down,
   #menuLayer.is-closing .popoverMenu.open-up,
   #ctxLayer.is-closing .contextMenu,
-  .exitGhost > section,
-  .exitGhost .popoverMenu,
-  .exitGhost .contextMenu {
+  #ctxLayer.is-closing .ctxSubmenu {
     animation-name: fadeOut !important;
     animation-duration: 0.1s !important;
     transform: none !important;
