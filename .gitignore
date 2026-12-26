@@ -15,3 +15,11 @@ dist/
 server/data/
 *.env
 .env.*
+node_modules/
+desktop/out/
+desktop/dist/
+desktop/web-dist/
+desktop/src-tauri/target/
+desktop/src-tauri/.cargo/
+desktop/src-tauri/gen/
+desktop/showcase/verify-*.png
