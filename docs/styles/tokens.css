@@ -1,68 +1,49 @@
-/* 页间展示站设计令牌：杂志编辑 × 雾蓝纸面 */
+/* 页间官网设计变量 · 与桌面端/平板端液态玻璃视觉体系完全一致 */
 :root {
-  /* 色彩系统（60% 纸白底 / 30% 雾蓝面 / 10% 海岸深蓝强调） */
-  --color-bg: #f5f2eb;
-  --color-bg-mist: #e8eef5;
-  --color-surface: rgba(255, 255, 255, 0.78);
-  --color-surface-solid: #fcfbf8;
-  --color-surface-elevated: rgba(255, 255, 255, 0.9);
-  --color-text: #181c22;
-  --color-muted: #4a5668;
-  --color-subtle: #667385;
-  --color-accent: #244f82;
-  --color-accent-hover: #1a3d66;
-  --color-accent-soft: rgba(36, 79, 130, 0.09);
-  --color-warm: #c97f43;
-  --color-border: rgba(24, 28, 34, 0.13);
-  --color-border-strong: rgba(24, 28, 34, 0.24);
-  --color-glass-edge: rgba(255, 255, 255, 0.88);
+  --bg-page: #edf2f8;
+  --bg-surface: rgba(255, 255, 255, 0.74);
+  --bg-surface-strong: rgba(255, 255, 255, 0.92);
+  --bg-subtle: rgba(45, 91, 148, 0.06);
+  --bg-code: #141c28;
+  --ink: #131a24;
+  --ink-secondary: #435166;
+  --ink-muted: #6b7a90;
+  --brand: #2d5b94;
+  --brand-2: #278477;
+  --brand-soft: rgba(45, 91, 148, 0.11);
+  --accent: #ff8253;
+  --border: rgba(20, 32, 52, 0.09);
+  --border-strong: rgba(20, 32, 52, 0.16);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --shadow-sm: 0 4px 16px -6px rgba(18, 35, 62, 0.12);
+  --shadow-md: 0 18px 46px -18px rgba(18, 35, 62, 0.2);
+  --shadow-lg: 0 32px 72px -22px rgba(15, 28, 52, 0.28);
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
+  --font-sans: 'MiSans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, ui-monospace, monospace;
+  --series-ink: #2d5b94;
+  --series-accent: #ff8253;
+}
 
-  /* 插画标本动态色（由 main.js 随当前选中系列切换） */
-  --series-ink: #bd466a;
-  --series-accent: #ffbf5c;
-
-  /* 字体家族（拒绝默认通用展示字） */
-  --font-display: 'Noto Serif SC', 'Cormorant Garamond', 'Songti SC', 'STSong', serif;
-  --font-serif-latin: 'Cormorant Garamond', 'Noto Serif SC', Georgia, serif;
-  --font-body: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
-
-  /* 模块化字阶（1.25 比例） */
-  --text-xs: 0.78rem;
-  --text-sm: 0.88rem;
-  --text-base: 1rem;
-  --text-md: 1.18rem;
-  --text-lg: 1.5rem;
-  --text-xl: clamp(1.85rem, 2.8vw, 2.5rem);
-  --text-2xl: clamp(2.4rem, 4.2vw, 3.6rem);
-  --text-hero: clamp(3.3rem, 7.6vw, 6.2rem);
-
-  /* 间距梯度 */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 16px;
-  --space-4: 24px;
-  --space-5: 40px;
-  --space-6: 64px;
-  --space-7: 96px;
-  --container: 1240px;
-  --gutter: clamp(18px, 4vw, 48px);
-
-  /* 圆角 */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --radius-pill: 999px;
-
-  /* 三级环境色阴影（Y 偏移 2 / 8 / 24px） */
-  --shadow-1: 0 2px 8px rgba(24, 38, 62, 0.06);
-  --shadow-2: 0 8px 26px rgba(24, 38, 62, 0.1);
-  --shadow-3: 0 24px 60px -14px rgba(20, 35, 58, 0.18);
-
-  /* 动效曲线与时长 */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 170ms;
-  --dur-base: 360ms;
-  --dur-slow: 680ms;
+html[data-site-theme='dark'] {
+  --bg-page: #0a0d14;
+  --bg-surface: rgba(20, 25, 36, 0.78);
+  --bg-surface-strong: rgba(24, 30, 44, 0.94);
+  --bg-subtle: rgba(107, 165, 255, 0.1);
+  --bg-code: #06090f;
+  --ink: #edf2fa;
+  --ink-secondary: #b4c0d3;
+  --ink-muted: #8492a8;
+  --brand: #6ba5ff;
+  --brand-2: #48c9b0;
+  --brand-soft: rgba(107, 165, 255, 0.16);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.17);
+  --glass-border: rgba(255, 255, 255, 0.11);
+  --shadow-sm: 0 4px 16px -6px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 18px 46px -18px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 32px 72px -22px rgba(0, 0, 0, 0.8);
+  color-scheme: dark;
 }

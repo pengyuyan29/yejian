@@ -96,7 +96,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
 
     const info = await (await fetch(`http://127.0.0.1:${port}/api/mcp-info`)).json()
     assert.equal(info.ok, true)
-    assert.equal(info.appVersion, '1.2.0')
+    assert.equal(info.appVersion, '1.3.0')
     assert.ok(info.stdioConfigJson.includes('--mcp'))
     assert.ok(Array.isArray(info.agents) && info.agents.length >= 10)
 
@@ -117,7 +117,7 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
         }),
       })
     ).json()
-    assert.equal(initResp.result.serverInfo.version, '1.2.0')
+    assert.equal(initResp.result.serverInfo.version, '1.3.0')
 
     const mcpResp = await (
       await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -190,14 +190,17 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
           customBgBlur: 4,
           customBgDim: 20,
           darkSoftPaper: true,
+          syncServerUrl: 'https://sync.example.com',
         }),
       })
     ).json()
     assert.equal(savedPrefs.skin, 'midnight')
     assert.equal(savedPrefs.closeAction, 'tray')
+    assert.equal(savedPrefs.syncServerUrl, 'https://sync.example.com')
     const reloadedPrefs = await (await fetch(`http://127.0.0.1:${port}/api/prefs`)).json()
     assert.equal(reloadedPrefs.skin, 'midnight')
     assert.equal(reloadedPrefs.closeAction, 'tray')
+    assert.equal(reloadedPrefs.syncServerUrl, 'https://sync.example.com')
 
     const infoAfter = await (await fetch(`http://127.0.0.1:${port}/api/mcp-info`)).json()
     assert.ok(

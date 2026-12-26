@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="228" viewBox="0 0 240 228"><defs>
+    <linearGradient id="te_cb_wood" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e8b36b"/>
+      <stop offset="50%" stop-color="#c4833a"/>
+      <stop offset="100%" stop-color="#8c541f"/>
+    </linearGradient>
+    <linearGradient id="te_cb_slate" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c6355"/>
+      <stop offset="55%" stop-color="#214d42"/>
+      <stop offset="100%" stop-color="#173830"/>
+    </linearGradient>
+    
+    <linearGradient id="te_bk_pageL" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7f1e3"/>
+      <stop offset="85%" stop-color="#fffdf8"/>
+      <stop offset="100%" stop-color="#ded5c3"/>
+    </linearGradient>
+    <linearGradient id="te_bk_pageR" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d9ceba"/>
+      <stop offset="18%" stop-color="#fffdf8"/>
+      <stop offset="100%" stop-color="#f5eedf"/>
+    </linearGradient>
+    </defs><rect width="240" height="228" fill="#ffffff"/>
+    <g transform="translate(120.0 92.0) scale(1.020)">
+      <rect x="-86" y="-58" width="172" height="114" rx="8" fill="url(#te_cb_wood)" stroke="#7a4618" stroke-width="1.4"/>
+      <rect x="-76" y="-48" width="152" height="94" rx="3" fill="url(#te_cb_slate)"/>
+      <!-- Subtle chalk dust wash -->
+      <ellipse cx="-18" cy="-8" rx="46" ry="24" fill="#ffffff" opacity="0.05"/>
+      <!-- Chalk writing lines & geometric sketch -->
+      <line x1="-58" y1="-26" x2="18" y2="-26" stroke="#e8f5ef" stroke-width="3" stroke-linecap="round" opacity="0.88"/>
+      <line x1="-58" y1="-10" x2="4" y2="-10" stroke="#e8f5ef" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>
+      <line x1="-58" y1="6" x2="26" y2="6" stroke="#ffe5a3" stroke-width="2.4" stroke-linecap="round" opacity="0.82"/>
+      <line x1="-58" y1="22" x2="-8" y2="22" stroke="#e8f5ef" stroke-width="2.2" stroke-linecap="round" opacity="0.62"/>
+      <polygon points="46.00,-28.00 49.76,-17.18 61.22,-16.94 52.09,-10.02 55.40,0.94 46.00,-5.60 36.60,0.94 39.91,-10.02 30.78,-16.94 42.24,-17.18" fill="none" stroke="#ffd878" stroke-width="1.8" opacity="0.85"/>
+      <!-- Chalk tray with chalk sticks & wooden eraser -->
+      <rect x="-66" y="45" width="132" height="9" rx="2.5" fill="#9c5f24" stroke="#6e3e12" stroke-width="0.9"/>
+      <rect x="20" y="38" width="26" height="8" rx="1.5" fill="#d99c52" stroke="#7a4618" stroke-width="0.7"/>
+      <rect x="20" y="43" width="26" height="3" fill="#3a3a3a"/>
+      <rect x="-26" y="41" width="18" height="4" rx="1.5" fill="#fffdf8"/>
+      <rect x="-4" y="41" width="16" height="4" rx="1.5" fill="#ffd98a"/>
+    </g>
+    
+    <g transform="translate(120.0 168.0) scale(1.120)">
+      <path d="M-66 10 Q-34 -2 0 12 Q34 -2 66 10 L70 34 Q34 22 0 36 Q-34 22 -70 34 Z" fill="#1e4a3f"/>
+      <path d="M-62 4 Q-32 -8 0 6 L0 30 Q-32 16 -62 28 Z" fill="url(#te_bk_pageL)" stroke="#c7baa2" stroke-width="0.8"/>
+      <path d="M62 4 Q32 -8 0 6 L0 30 Q32 16 62 28 Z" fill="url(#te_bk_pageR)" stroke="#c7baa2" stroke-width="0.8"/>
+      <path d="M-50 8 Q-30 2 -10 10 M-50 16 Q-30 10 -10 18 M10 10 Q30 2 50 8 M10 18 Q30 10 50 16"
+            fill="none" stroke="#8aa399" stroke-width="1.4" stroke-linecap="round"/>
+      <!-- Red silk bookmark ribbon -->
+      <path d="M-2 6 L4 6 L4 44 L1 38 L-2 44 Z" fill="#d9453c"/>
+    </g>
+    <g transform="translate(36.0 44.0) scale(0.920)"><g transform="rotate(0)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(72)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(144)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(216)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(288)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><circle cx="0" cy="0" r="4.5" fill="#f2b844"/></g><g transform="translate(204.0 152.0) scale(0.850)"><g transform="rotate(0)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(72)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(144)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(216)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><g transform="rotate(288)"><path d="M0 0 C-7 -6, -8 -18, 0 -20 C8 -18, 7 -6, 0 0 Z" fill="#f7a3b4" stroke="#e07b92" stroke-width="0.6"/><path d="M0 -2 C-3 -7, -3 -13, 0 -15 C3 -13, 3 -7, 0 -2 Z" fill="#ffd4de" opacity="0.7"/></g><circle cx="0" cy="0" r="4.5" fill="#f2b844"/></g></svg>

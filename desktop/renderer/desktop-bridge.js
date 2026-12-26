@@ -7,7 +7,7 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.2.0'
+  let appVersion = '1.3.0'
   let pendingUpdate = null
   let lastMcpInfo = null
   let customPartsCache = []
@@ -26,6 +26,7 @@
     customBgBlur: 0,
     customBgDim: 14,
     darkSoftPaper: false,
+    syncServerUrl: '',
   }
   let prefs = { ...DEFAULT_PREFS }
 
@@ -174,6 +175,101 @@
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (prefs.themeMode === 'system') applyPreferencesToDOM(prefs)
     })
+  }
+
+  // Fallback loader for future GitHub hot-updated art assets downloaded to `<exe_dir>/data/art/`
+  if (isTauri) {
+    document.addEventListener(
+      'error',
+      (e) => {
+        const img = e.target
+        if (!img || img.tagName !== 'IMG' || img.dataset.artRetried) return
+        const rawSrc = img.getAttribute('src') || ''
+        if (rawSrc.startsWith('art/')) {
+          img.dataset.artRetried = '1'
+          img.src = 'http://yjfs.localhost/' + rawSrc
+        }
+      },
+      true,
+    )
+  }
+
+  // ---- Override WeChat Draft Connection Dialog (Self-Hosted Server URL + Setup Guide, Zero Private Server) ----
+  const DEPLOY_BASH_SNIPPET =
+    'git clone https://github.com/pengyuyan29/yejian.git\n' +
+    'cd yejian/server\n' +
+    'sudo bash install.sh\n' +
+    'sudo bash https.sh sync.example.com\n' +
+    'sudo /opt/yejian/configure.sh\n' +
+    'curl -fsS https://sync.example.com/healthz'
+
+  const NGINX_PROXY_SNIPPET =
+    'location ~ ^/(healthz|v1/(check|drafts))$ {\n' +
+    '    proxy_pass http://127.0.0.1:18743;\n' +
+    '    proxy_set_header Host $host;\n' +
+    '    proxy_set_header Authorization $http_authorization;\n' +
+    '    proxy_read_timeout 300s;\n' +
+    '    proxy_next_upstream off;\n' +
+    '}'
+
+  function openWechatSyncGuideDialog() {
+    showDialog(
+      '公众号一键导入配置指引',
+      '<div class="mcpHero" style="margin-bottom:12px">' +
+        '<div class="mcpBadgeIcon">WX</div>' +
+        '<div class="mcpHeroMeta"><strong>自建公众号草稿箱同步服务（3 分钟部署）</strong>' +
+        '<small>页间完全离线运行，不连接任何第三方或作者私有服务器。如需一键推送草稿到微信公众号后台，请使用你自己的 Linux 服务器部署开源同步服务。</small>' +
+        '</div></div>' +
+        '<div class="mcpCard" style="margin-bottom:10px">' +
+        '<div class="mcpCardHead"><b>五步完成配置</b></div>' +
+        '<ol class="syncGuideSteps">' +
+        '<li><b>配置公众号后台：</b>登录微信公众平台 → <code>设置与开发 → 开发接口管理 → 基本配置</code>，记下 <code>AppID</code> 与 <code>AppSecret</code>，并将你的服务器公网出口 IP 加入 <b>IP 白名单</b>。</li>' +
+        '<li><b>准备域名与环境：</b>将域名（如 <code>sync.example.com</code>）A 记录指向你的 Linux 服务器，放行 80/443 端口，确保已安装 Node.js 20+、Nginx 与 Certbot。</li>' +
+        '<li><b>一键部署服务端：</b>在服务器执行下方命令（零 npm 依赖，自动注册 systemd 与申请 HTTPS 证书）。</li>' +
+        '<li><b>生成连接码：</b>运行 <code>sudo /opt/yejian/configure.sh</code> 录入 AppID / AppSecret（仅存服务器 <code>/etc/yejian/sync.env</code>），终端会输出一串客户端连接码。</li>' +
+        '<li><b>填入页间客户端：</b>返回「公众号连接」填写你的 <code>https://域名</code> 和连接码，点「测试连接并保存」即可一键同步草稿。</li>' +
+        '</ol></div>' +
+        '<div class="mcpCard" style="margin-bottom:10px">' +
+        '<div class="mcpCardHead"><b>Linux 一键部署命令（将 sync.example.com 换成你的域名）</b>' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="copyDeployCmd">复制命令</button></div>' +
+        '<pre class="mcpCode">' + esc(DEPLOY_BASH_SNIPPET) + '</pre></div>' +
+        '<div class="mcpCard" style="margin-bottom:10px">' +
+        '<div class="mcpCardHead"><b>已有 Nginx 反代参考配置</b>' +
+        '<button type="button" class="mcpMiniBtn" data-do="copyNginxSnippet">复制片段</button></div>' +
+        '<pre class="mcpCode">' + esc(NGINX_PROXY_SNIPPET) + '</pre>' +
+        '<small style="display:block;margin-top:6px">常见报错：<code>401</code> 连接码不匹配 · <code>40164</code> 服务器出口 IP 未加白名单 · <code>48001</code> 缺少草稿接口权限。</small></div>' +
+        '<div class="dialogActions">' +
+        '<button type="button" class="mcpMiniBtn" data-do="backToSyncConnect">返回连接配置</button>' +
+        btn('close', '', '完成', 'primary') +
+        '</div>',
+      'mcpSheet',
+    )
+  }
+
+  window.connectionDialog = function desktopConnectionDialog(message = '') {
+    const paired = Yejian.paired()
+    const savedHost = prefs.syncServerUrl || ''
+    showDialog(
+      '公众号一键导入连接',
+      '<div class="hint" style="margin-bottom:10px">' +
+        '页间已切断私有服务器依赖。填写你自己部署的同步服务器地址与连接码即可一键创建微信草稿（仅存草稿箱，不会自动发布）。' +
+        '</div>' +
+        '<label>自建同步服务器地址（HTTPS）<input id="syncServerInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://sync.example.com" value="' +
+        esc(savedHost) +
+        '"></label>' +
+        '<label>客户端连接码<input id="pairKey" type="password" autocomplete="off" maxlength="128" spellcheck="false" placeholder="' +
+        (paired ? '留空沿用已保存的连接码' : '输入服务器 configure.sh 生成的连接码') +
+        '"></label>' +
+        '<div id="draftStatus" role="status">' +
+        esc(message) +
+        '</div>' +
+        btn('checkDraftDesktop', 'check', '测试连接并保存', 'primary wide') +
+        (paired
+          ? btn('sync', 'send', '返回草稿设置', 'wide') + btn('unpair', '', '清除本机连接码', 'danger wide')
+          : '') +
+        btn('openWechatSyncGuide', 'book', '公众号一键导入部署与配置指引…', 'wide'),
+      'draft',
+    )
   }
 
   // ---- Custom Component / Decoration Renderer (Patch global render()) ----
@@ -744,6 +840,51 @@
           try { if (doc) mirrorDocToDisk(doc, true) } catch {}
           tauriCore.invoke('cmd_quit_app').catch(() => {})
         }
+      } else if (action === 'openWechatSyncGuide') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        closeMenu()
+        openWechatSyncGuideDialog()
+      } else if (action === 'backToSyncConnect') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        window.connectionDialog && window.connectionDialog('')
+      } else if (action === 'copyDeployCmd') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        copyPlainText(DEPLOY_BASH_SNIPPET, '已复制服务器部署命令')
+      } else if (action === 'copyNginxSnippet') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        copyPlainText(NGINX_PROXY_SNIPPET, '已复制 Nginx 反代片段')
+      } else if (action === 'checkDraftDesktop') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const urlVal = ($('syncServerInput')?.value || '').trim().replace(/\/+$/, '')
+        const keyVal = ($('pairKey')?.value || '').trim()
+        if (!urlVal) return statusDraft('请先填写你自建的同步服务器地址（如 https://sync.example.com）', true)
+        if (!/^https:\/\//i.test(urlVal) && !/^http:\/\/(127\.0\.0\.1|localhost)/i.test(urlVal)) {
+          return statusDraft('服务器地址请以 https:// 开头', true)
+        }
+        if (!keyVal && !Yejian.paired()) return statusDraft('请填写客户端连接码', true)
+        savePrefsToBackend({ syncServerUrl: urlVal }).then(() => {
+          if (typeof connectDraft === 'function') connectDraft('check')
+        })
+      } else if (action === 'savePrefSyncUrl') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const raw = ($('prefSyncUrlInput')?.value || '').trim().replace(/\/+$/, '')
+        if (raw && !/^https:\/\//i.test(raw) && !/^http:\/\/(127\.0\.0\.1|localhost)/i.test(raw)) {
+          return notify('服务器地址请以 https:// 开头')
+        }
+        savePrefsToBackend({ syncServerUrl: raw }).then(() => {
+          notify(raw ? '已保存自建同步服务器：' + raw : '已清空同步服务器地址（纯离线模式）')
+          openPreferencesDialog()
+        })
+      } else if (action === 'openSyncFromPrefs') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        window.connectionDialog && window.connectionDialog('')
       } else if (action === 'openPreferences') {
         e.stopImmediatePropagation()
         e.preventDefault()
@@ -1067,6 +1208,24 @@
         '<div class="prefSegRow">' +
         '<button type="button" class="prefSegBtn ' + (prefs.closeAction === 'tray' ? 'is-active' : '') + '" data-do="prefClose:tray">关闭窗口时收进系统托盘</button>' +
         '<button type="button" class="prefSegBtn ' + (prefs.closeAction !== 'tray' ? 'is-active' : '') + '" data-do="prefClose:exit">关闭窗口时直接退出</button>' +
+        '</div></div>' +
+        '<div class="prefSection">' +
+        '<div class="prefSectionHead"><b>公众号一键导入 · 自建同步服务器</b>' +
+        '<div style="display:flex;gap:6px">' +
+        '<button type="button" class="mcpMiniBtn" data-do="openWechatSyncGuide">配置指引</button>' +
+        '<button type="button" class="mcpMiniBtn" data-do="openSyncFromPrefs">连接码与测试</button>' +
+        '</div></div>' +
+        '<div class="prefInlineRow">' +
+        '<input id="prefSyncUrlInput" class="cpInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-sync-domain.com（留空则完全离线运行）" value="' +
+        esc(prefs.syncServerUrl || '') +
+        '">' +
+        '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="savePrefSyncUrl">保存地址</button>' +
+        '</div>' +
+        '<small style="display:block;margin-top:6px">配置存于同级 <code>data/preferences.json</code>，后续升级自动保留，不连接任何第三方服务器。</small>' +
+        '</div>' +
+        '<div class="prefSection">' +
+        '<div class="prefToggleRow"><div><b>模板与组件热更新（GitHub 仓库）</b><small>已内置全量模板与 14 套专题插画，可随时从 GitHub 拉取新增素材</small></div>' +
+        '<button type="button" class="mcpMiniBtn" data-do="refresh">从 GitHub 刷新</button>' +
         '</div></div>' +
         '<div class="prefSection">' +
         '<div class="prefToggleRow"><div><b>打开时自动检查 GitHub 更新</b><small>当前版本：页间 v' + esc(appVersion) + '</small></div>' +

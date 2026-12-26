@@ -1,92 +1,135 @@
-# 页间 · Android 平板图文编辑器
+# 页间（Yejian）· Windows 桌面端 & Android 平板公众号编辑器
 
-> 在线展示站：<https://pengyuyan29.github.io/yejian/> · 安装包下载：[GitHub Releases](https://github.com/pengyuyan29/yejian/releases/latest) · 发布说明：[docs/releases.md](docs/releases.md)
+> 在线官网：<https://pengyuyan29.github.io/yejian/> · 安装包下载：[GitHub Releases](https://github.com/pengyuyan29/yejian/releases) · MCP Agent 指南：[desktop/MCP-AGENT-GUIDE.md](desktop/MCP-AGENT-GUIDE.md)
 
-页间在本机编辑公众号文章。横屏时左侧选组件或模板，中间直接修改图文，右侧调整配色和布局。宽度小于 960 CSS 像素时，两个侧栏收进底部工具条。
+**页间** 是一款本地优先、全量内置模板与 14 套原创/专题插画的微信公众号图文编辑器，现同时提供 **Windows 原生桌面端（Tauri 2 · 支持 MCP）** 与 **Android 平板端**。
 
-![页间平板编辑界面](docs/pad.png)
+**零私有服务器依赖**：软件开箱即用、全量离线运行；模板与组件支持从本 GitHub 仓库热更新拉取；应用版本支持从 GitHub Releases 自动检查与下载更新；如需「一键同步到微信公众号草稿箱」，只需按本文下方教程在自己的 Linux 服务器 3 分钟部署开源同步服务并在软件「首选项」中填入地址即可。
 
-## 开始排版
+![页间 Windows 桌面端浅色工作台](docs/desktop-light.png)
 
-1. 首次启动会打开「海岸来信」。单击选中组件，双击标题或正文会在点击处进入编辑并唤起键盘，双击图片可从设备中换图。顶部加号新建空白文章。
-2. 点选画布中的组件，再点左侧样式，在该组件下方插入新内容。右侧「当前样式」可修改选中组件的样式。
-3. 使用右侧控件调节当前样式（自适应上拉/下拉菜单）、全文配色、单块文字强调色、字号、字距、行距、对齐方式和段后距。组件支持上移、下移、复制、格式刷和删除。
-4. 顶部采用 macOS 风格通栏菜单栏（左侧 `页间 / 文件 / 编辑 / 插入 / 样式 / 配色` + 撤销重做，最右侧仅保留 `预览` 与 `同步公众号` 图标）：完整覆盖两侧面板的所有设置，并内置「配色」色系（经典、马卡龙、莫兰迪、东方国风、清新活力、我的常用色）与自研 2D 磨砂调色盘；右侧栏配色收口为单行快捷条，正文右下角独立悬浮液态玻璃状态胶囊。
-5. 点模板预览全文，选择「套用到本文」保留图文并换肤，或选「新建文章」另存新稿。文章库以卡片展示封面、摘要和修改时间，支持搜索标题和正文以及复制文章副本。
-6. 顶部水滴图标打开「外观与设置」，带实时玻璃预览条可调节不透明度与模糊强度。「预览」按手机宽度显示正文并支持一键复制排版与导出 Markdown。微信可能调整样式，发送前请核对微信预览。
-7. 支持 `Ctrl+Z`、`Ctrl+Y`、`Ctrl+S`、`Ctrl+F`。草稿与所选图片保存在应用的本地 IndexedDB 中。卸载或清除应用数据会移除本地文章。
+![页间 Windows 桌面端午夜黑皮肤](docs/desktop-midnight.png)
 
-## 正文与 Markdown
+---
 
-点选任意组件，点顶部「插入正文」即可在下方继续写。窄屏用底部「正文」，在文末用「添加正文」。正文里按回车从光标处拆出下一段，外接键盘 Shift+Enter 只换行。右侧「全文配色」可选 18 种颜色。
+## 一、Windows 桌面端核心能力（v1.3.0）
 
-点「MD」打开 UTF-8 编码的 .md、.markdown 或 .txt 文件，或在输入框粘贴原文。向正在编辑的正文粘贴带 Markdown 标记的内容，也会自动打开预览。选择清爽、杂志或插画系列后，点「插入本文」或「新建文章」。已有的纯文本 Markdown 段落可选中后点「MD → 排版本段」。
+- **一体化融合窄标题栏**：隐藏 Windows 原生标题栏，顶栏菜单与右侧最小化 / 最大化 / 关闭窗口控制无缝融合，空白区支持原生拖拽与双击最大化。
+- **首选项、6 套明暗皮肤与自定义背景**：点击左上角 **「页间 → 首选项…」** 可切换 `浅色 / 深色 / 跟随系统`，内置 **海雾琉璃、极简白、暖纸米白、午夜黑、深空曜石、松烟墨绿** 6 套皮肤，支持上传本地背景图、调节模糊度/遮罩与液态玻璃通透度。
+- **系统托盘驻留**：在「首选项…」开启 **关闭窗口时收进系统托盘** 后，点关闭按钮可隐藏至托盘并保持后台 MCP 服务运行，点击托盘图标随时唤回。
+- **本机 AI Agent 自动发现与一键 MCP 接入**：
+  - 点击顶栏 **`● MCP`** 自动发现本机已安装的 Antigravity、Claude Code、Codex、Claude Desktop、Cursor、Windsurf、Gemini CLI、VS Code、Cline、Roo Code、Trae、Kiro、OpenCode、Cherry Studio，支持一键无损写入配置、更新路径与断开，并保留完整的 `stdio` / `Streamable HTTP` 手动配置指引。
+  - 顶栏与 MCP 面板实时展示当前在线或已配置的 Agent 名称，调用日志同步标注来源 Agent。
+- **自制组件与装饰（MCP + 「插入」菜单）**：
+  - 顶部 **「插入」菜单** 提供「自制组件 / 装饰库…」「导入组件 / 装饰文件…（`.json` / `.svg` / `.html`）」「AI 自制组件引导…」。
+  - MCP 内置 **19 项工具 + 5 项资源 + 2 项提示词模板**（含 `get_agent_guide`、`import_custom_component` 等），详见 [desktop/MCP-AGENT-GUIDE.md](desktop/MCP-AGENT-GUIDE.md)。
+- **全量内置素材 + GitHub 热更新 + 零 C 盘缓存**：
+  - 已完整内置全部模板、组件与 14 套写实/矢量插画；支持从本仓库 [`packs/`](packs/) 目录热更新拉取新模板与插画（自动校验 SHA-256）。
+  - 所有文章、首选项、自定义背景、更新安装包与 WebView2 缓存均保存在程序同级 `data/` 目录，**不写入 C 盘**。
 
-首行一级标题优先填入空文章标题。标题、正文、列表、引语、分隔线和代码会转成独立组件。表格按行排版，外部图片保留为文字占位，按需插入本机照片。解析在设备端完成。
+---
 
-![Markdown 自动排版](docs/markdown.png)
+## 二、Android 平板端能力
 
-## 插画组件馆
+![页间 Android 平板编辑界面](docs/pad.png)
 
-在「组件」中点「插画组件馆」，可按类型和系列筛选。点卡片或「插入」把样式放在选中块下方，点「替换」给同类组件换装。双击修改标题、引语、小标签和编号，双击照片从相册换图。双栏文字和双图布局请保留原布局，使用「插入」另加图文卡。
+- 横屏三栏液态玻璃工作台，窄于 960px 自动收进底部工具条；支持悬停高亮、右键/长按菜单、原生可编辑表格、类 Finder 统一文件选择器、Markdown 离线解析与 14 大原创/专题插画组件馆。
+- 安装包采用独立永久发布签名（SHA-256：`6b9cee56a1d9f32bdd3f44cba5701bcda595d253accc33c502c3ed6169c07177`），覆盖升级保留本地文章。
 
-「模板 → 插画」可预览整套效果，选择新建或套用到当前文章。随稿保存插画的样式和用色。微信同步时将装饰插画转成 JPEG，相同图片仅上传一次，正文仍可编辑。
+---
 
-![插画组件馆](docs/art-shop.png)
+## 三、自建公众号一键导入服务器部署指南
 
-![插画分隔线](docs/art-dividers.png)
+页间桌面端已彻底切断任何作者私有服务器依赖。若你需要使用 **「一键同步到微信公众号草稿箱」**，可按以下步骤将本仓库 [`server/`](server/) 目录独立部署到你自己的 Linux 服务器（纯 Node.js 20+，**零 npm 依赖**，仅保存请求摘要与草稿回执，微信 `AppSecret` 永远只留在你的服务器 `/etc/yejian/sync.env`）。
 
-## 获取新模板和应用更新
+### 1. 部署前准备
+1. **一台具备固定公网 IP 的 Linux 服务器**（Ubuntu / Debian / CentOS / Rocky 均可），以及一个已将 A 记录解析到该 IP 的域名（例如 `sync.example.com`），开放 `80` 和 `443` 端口。
+2. **在微信公众平台配置白名单与密钥**：
+   - 登录 [微信公众平台](https://mp.weixin.qq.com/) → **设置与开发 → 开发接口管理 → 基本配置**。
+   - 获取 **开发者 ID (AppID)** 与 **开发者密码 (AppSecret)**。
+   - 将你的服务器 **公网出口 IP** 添加至 **IP 白名单**（否则调用微信接口会返回 `40164`）。
+3. **安装基础环境**：确认服务器已安装 `node`（v20+）、`nginx`、`certbot`、`openssl` 与 `systemd`。
 
-首次从 0.2.0 升级时，直接覆盖安装同签名 APK，保留本机文章。此后启动时自动检查两类更新。
+### 2. 一键部署命令
 
-- 模板与组件共用一个素材包。打开「模板」或「组件」点「刷新」也能立即检查。应用校验并缓存新包，断网时沿用本地版本。旧稿保留原样式，需要换版时手动套用。
-- 应用有新版时点「下载并安装」，按系统提示授权并确认更新。也可从顶部水滴图标打开「外观与设置 → 检查应用更新」进入。
-- 维护者可按[发布说明](docs/releases.md)增加模板和组件样式，单独发布素材包。
+```bash
+git clone https://github.com/pengyuyan29/yejian.git
+cd yejian/server
 
-![模板库](docs/templates.png)
+# 1) 安装无依赖 Node.js 同步服务到 /opt/yejian 并注册 systemd（仅监听 127.0.0.1:18743）
+sudo bash install.sh
 
-![文章库卡片](docs/articles.png)
+# 2) 自动申请 Let's Encrypt HTTPS 证书并配置 Nginx 反代（请替换为你自己的域名）
+sudo bash https.sh sync.example.com
 
-## 同步到个人订阅号
+# 3) 交互式填入 AppID 与 AppSecret，并生成客户端连接码
+sudo /opt/yejian/configure.sh
 
-先按 [服务端安装说明](server/README.md) 在 Linux 上配置微信 AppID、AppSecret、API IP 白名单和 HTTPS。默认服务地址是 `https://editer.660304.xyz`。自建其他域名时，修改 DraftClient.kt、Updates.kt、draft.js 及 Nginx 与部署脚本的域名设置并重新构建。
+# 4) 验证健康检查（返回 {"ok":true,"configured":true} 即部署成功）
+curl -fsS https://sync.example.com/healthz
+```
 
-首次使用「同步公众号」时，填写服务端生成的平板连接码，点「测试连接并保存」。页面会显示公众号 AppID 尾号和草稿数，连接码用 Android Keystore 中的密钥加密保存。选择正文图片或相册图片作封面，按需填写作者和摘要，点「创建微信草稿」。成功后会显示微信返回的草稿编号。请在微信草稿箱核对排版，确认后手动发布。
+> 若服务器已有其他 Nginx 站点或反代（如 Caddy / 宝塔 / 1Panel），可跳过 `https.sh`，直接参考 [`server/nginx.conf`](server/nginx.conf) 配置反向代理到 `http://127.0.0.1:18743`，务必保留 `Authorization` 请求头、`client_max_body_size 16m` 与 `proxy_read_timeout 300s`。
 
-「连接设置」中保留旧版网页写入入口供测试。使用官方接口同步时无需打开微信网页。文章的标题、图片、署名和正文会通过 HTTPS 传给自己的同步服务。服务器只保存请求摘要和草稿回执，封面作为永久素材上传。
+常用运维命令：
+- 查看已生成的连接码：`sudo /opt/yejian/configure.sh show`
+- 更换/吊销旧连接码：`sudo /opt/yejian/configure.sh replace`
+- 查看服务状态：`sudo systemctl status yejian --no-pager`
 
-![平板连接设置](docs/connection.png)
+### 3. 在页间客户端填入配置
+1. 打开页间桌面端，进入左上角 **「页间 → 首选项… → 公众号一键导入」**（或直接点顶栏最右侧 **同步图标**）。
+2. 填入你的 **自建同步服务器地址**（如 `https://sync.example.com`）并点击 **「保存地址」**（存于 `data/preferences.json`，后续升级自动保留）。
+3. 点击 **「连接码与测试」**，填入上一步 `configure.sh` 生成的连接码并点击 **「测试连接并保存」**。
+4. 看到公众号 AppID 尾号与现有草稿数后，即可一键选择封面、填写作者摘要并创建微信官方草稿（仅写入草稿箱，不会自动发布）。
 
-## 构建与测试
+### 4. 常见错误码排查
+- **`401`**：客户端连接码与服务器不匹配，在服务器执行 `sudo /opt/yejian/configure.sh show` 核对。
+- **微信 `40164`**：服务器公网出口 IP 未添加到微信公众平台「开发接口管理 → IP 白名单」。
+- **微信 `48001`**：当前公众号类型或接口权限不支持草稿箱/素材 API。
 
-Android Studio 打开项目根目录，使用 JDK 17 或 21、Android SDK 36 和 Build Tools 36.0.0。应用最低系统为 Android 8.0，建议更新 Android System WebView。构建机的 SDK 路径可通过 Android Studio 生成的 local.properties 配置。
+更多服务端细节见 [`server/README.md`](server/README.md)。
+
+---
+
+## 四、通过 GitHub 仓库热更新模板与组件
+
+桌面端默认内置全量模板与 14 套插画，并从本仓库 [`packs/`](packs/) 目录自动拉取增量更新（优先 `raw.githubusercontent.com`，自动回退 `cdn.jsdelivr.net` 镜像并校验 SHA-256）：
+
+1. 修改 `resources/extra.json`、`resources/editions.json` 或新增素材到 `resources/art/`。
+2. 生成新版本素材包（如版本 `6`）：
+   ```powershell
+   node scripts/resources.mjs 6
+   ```
+3. 将 `dist/releases/resources.json`、`dist/releases/library-6.json` 与 `dist/releases/art/*` 同步复制到仓库根目录 `packs/` 并推送到 `main` 分支。
+4. 客户端点击「模板 → 刷新」或「首选项 → 从 GitHub 刷新」即可免重装加载最新模板与插画。
+
+---
+
+## 五、从源码构建与测试
+
+### Windows 桌面端（Tauri 2）
+
+```powershell
+node desktop/scripts/prepare-web-dist.mjs
+$env:CARGO_TARGET_DIR = "$env:TEMP\yejian-tauri-target"
+cd desktop\src-tauri
+cargo build --release
+```
+
+### Android 平板端（仅 Release）
 
 ```powershell
 .\gradlew.bat :app:assembleRelease
 ```
 
-不要构建 Debug 包；已签名的发布版生成在 `app/build/outputs/apk/release/app-release.apk`，永久签名校验与上传发布流程见 [docs/releases.md](docs/releases.md)。
-
-安装 Node.js 20+、Python、Playwright 和 Chrome 后，在项目根目录运行下列测试。测试使用本地页面模拟微信编辑器，不登录公众号。
+### 自动化测试
 
 ```powershell
-python -m pip install playwright
-node --test tests/server.test.mjs
-python tests/editor.py
-python tests/art.py
-python tests/markdown.py
+node --test tests/server.test.mjs tests/desktop-mcp.test.mjs tests/native-exe-mcp.test.mjs
 ```
 
-## 代码结构
+---
 
-- `app/src/main/java/studio/yejian/pad/MainActivity.kt` 管理独立的本地编辑器与微信页面、系统图片选择器和图文传输。
-- `app/src/main/assets/design.js` 定义 6 类组件、基础模板和内联样式导出。
-- `library.js`、`catalog.js` 和 `hot.js` 管理扩展主题、模板预览和素材热更新。`touch.js` 负责选中与双击编辑。
-- `app/src/main/assets/app.js` 和 `events.js` 负责编辑交互、历史记录、本地存储和图片处理。
-- `app/src/main/assets/style.css` 和 `mist.svg` 定义平板布局、玻璃效果与背景。
-- `app/src/main/assets/wechat.js` 检查空白图文、导入图片并调用微信编辑器。
+## 六、许可
 
-## 许可
-
-应用代码与原创插图采用 MIT 许可。扩展主题改编自 [md-wechat](https://github.com/laogou717/md-wechat/tree/8a21962efdc44b83d1673e557a52cf963c72b669)，原 MIT 许可保存在 `catalog.js`，可在水滴菜单「主题来源与许可」查看。Markdown 使用 Marked 15.0.12，随包附带[许可文件](app/src/main/assets/marked-license.md)。Gradle Wrapper 采用 Apache License 2.0。
+应用代码与原创插图采用 MIT 许可；扩展主题改编自 [md-wechat](https://github.com/laogou717/md-wechat)（MIT）；Markdown 解析基于 Marked（MIT）。

@@ -4,7 +4,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const https = require('node:https')
 
-const HOST = 'https://editer.660304.xyz/releases/'
+const HOST = 'https://raw.githubusercontent.com/pengyuyan29/yejian/main/packs/'
 
 function sha256Hex(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex')

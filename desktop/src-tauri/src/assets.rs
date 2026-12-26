@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 static CATALOG_META_RAW: &str = include_str!("../assets/catalog-meta.json");
 pub static OFFLINE_RESOURCES_JSON: &str = include_str!("../assets/resources.json");
-pub static OFFLINE_LIBRARY_JSON: &str = include_str!("../assets/library-1.json");
+pub static OFFLINE_LIBRARY_JSON: &str = include_str!("../assets/library.json");
 static CATALOG_META: OnceLock<Value> = OnceLock::new();
 
 pub fn catalog_meta() -> &'static Value {

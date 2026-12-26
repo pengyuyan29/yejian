@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="228" viewBox="0 0 240 228"><defs>
+    <linearGradient id="de_db_hull" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2c8c69"/>
+      <stop offset="55%" stop-color="#196348"/>
+      <stop offset="100%" stop-color="#0f4230"/>
+    </linearGradient>
+    <linearGradient id="de_db_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe68a"/>
+      <stop offset="100%" stop-color="#d4931f"/>
+    </linearGradient>
+    </defs><rect width="240" height="228" fill="#ffffff"/><path d="M16 178 Q60 152 120 176 T224 172 V210 H16 Z" fill="#a8e3cf" opacity="0.7"/><g transform="translate(120.0 102.0) scale(1.450)"><path d="M0 -46 L42 26 Q45 38 30 38 L-30 38 Q-45 38 -42 26 Z" fill="#1f7354" stroke="#134d38" stroke-width="1.2"/><path d="M0 -46 L14 38 L-30 38 Q-45 38 -42 26 Z" fill="#2c916b"/><path d="M-28 10 L28 10 M-18 -12 L18 -12 M0 -46 L0 38" stroke="#96dec0" stroke-width="1.4" opacity="0.65"/><path d="M-26 2 L28 18 M-28 18 L26 2" stroke="#f0be4d" stroke-width="4.2" stroke-linecap="round"/><circle cx="0" cy="10" r="6" fill="#e5a72b" stroke="#fff0b5" stroke-width="1.2"/></g>
+    <g transform="translate(120.0 174.0) scale(0.560)">
+      <!-- Carved Hull -->
+      <path d="M-126 0 C-70 24, 70 24, 128 0 L144 -14 C122 2, 92 4, 62 4 L-94 4 C-112 2, -124 -6, -138 -18 Z"
+            fill="url(#de_db_hull)" stroke="#e5b84b" stroke-width="1.4"/>
+      <!-- Golden scale trim stripe -->
+      <path d="M-112 8 Q0 19 114 8" fill="none" stroke="url(#de_db_gold)" stroke-width="3" stroke-dasharray="10 5"/>
+      <!-- Roaring Carved Dragon Head Prow (right) -->
+      <path d="M126 0 C142 -14, 158 -28, 174 -22 C166 -12, 168 -4, 154 2 C142 6, 134 6, 126 0 Z"
+            fill="url(#de_db_gold)" stroke="#9e620a" stroke-width="1"/>
+      <path d="M156 -22 L166 -36 M150 -19 L154 -34" stroke="#e32c24" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="155" cy="-14" r="2.2" fill="#8f1210"/>
+      <!-- Flowing Dragon Tail (left) -->
+      <path d="M-130 -6 C-152 -22, -166 -36, -154 -40 C-146 -32, -140 -22, -124 -12 Z"
+            fill="url(#de_db_gold)" stroke="#9e620a" stroke-width="1"/>
+      <!-- Bow Drum & Paddlers -->
+      <ellipse cx="94" cy="-4" rx="10" ry="7" fill="#c9241e" stroke="#ffe07a" stroke-width="1.4"/>
+      <circle cx="-78" cy="-12" r="5" fill="#174d3a"/><path d="M-84 -6 Q-78 -10 -72 -6 L-74 6 L-82 6 Z" fill="#c92e28"/><line x1="-76" y1="0" x2="-92" y2="26" stroke="#b87e28" stroke-width="2.4" stroke-linecap="round"/><circle cx="-50" cy="-12" r="5" fill="#174d3a"/><path d="M-56 -6 Q-50 -10 -44 -6 L-46 6 L-54 6 Z" fill="#c92e28"/><line x1="-48" y1="0" x2="-64" y2="26" stroke="#b87e28" stroke-width="2.4" stroke-linecap="round"/><circle cx="-22" cy="-12" r="5" fill="#174d3a"/><path d="M-28 -6 Q-22 -10 -16 -6 L-18 6 L-26 6 Z" fill="#c92e28"/><line x1="-20" y1="0" x2="-36" y2="26" stroke="#b87e28" stroke-width="2.4" stroke-linecap="round"/><circle cx="6" cy="-12" r="5" fill="#174d3a"/><path d="M0 -6 Q6 -10 12 -6 L10 6 L2 6 Z" fill="#c92e28"/><line x1="8" y1="0" x2="-8" y2="26" stroke="#b87e28" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="-12" r="5" fill="#174d3a"/><path d="M28 -6 Q34 -10 40 -6 L38 6 L30 6 Z" fill="#c92e28"/><line x1="36" y1="0" x2="20" y2="26" stroke="#b87e28" stroke-width="2.4" stroke-linecap="round"/><circle cx="62" cy="-12" r="5" fill="#174d3a"/><path d="M56 -6 Q62 -10 68 -6 L66 6 L58 6 Z" fill="#c92e28"/><line x1="64" y1="0" x2="48" y2="26" stroke="#b87e28" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+    </svg>

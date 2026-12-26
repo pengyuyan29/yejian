@@ -1,36 +1,52 @@
-# 页间个人订阅号同步服务
+# 页间公众号草稿箱自建同步服务
 
-平板连接 `https://editer.660304.xyz`。服务进程只监听 `127.0.0.1:18743`，由 Nginx 提供 HTTPS。微信 AppID 和 AppSecret 存在服务器的 `/etc/yejian/sync.env` 中，平板只保存一个可替换的连接码。连接码可调用草稿服务，请妥善保管。
+页间不依赖任何作者私有服务器。如需使用「一键同步到微信公众号草稿箱」，你可以在自己的 Linux 服务器上 3 分钟独立部署本服务。
 
-## 安装前
+服务进程仅监听本机 `127.0.0.1:18743`，由 Nginx 提供 HTTPS。微信 AppID 与 AppSecret 仅保存在你的服务器 `/etc/yejian/sync.env` 中，页间客户端只保存你的服务器地址与一个可随时重置的加密连接码。
 
-- 将域名 `editer.660304.xyz` 的 A 记录指向 `121.43.119.234`，确保公网可访问 80 和 443 端口。
-- 在微信开发者平台选择对应的个人订阅号，检查接口权限。将服务器实际公网出口 IP 加入 API IP 白名单，保留其他系统需要的地址。使用已有的 AppSecret 时无需重置。
-- 服务器需要系统级 Node.js 20 或更高版本（建议 22 或 24）、systemd、OpenSSL、Nginx 与 Certbot。先确认 `ss -ltn 'sport = :18743'` 没有其他服务，以及 `/opt/yejian`、`/etc/yejian`、`/etc/systemd/system/yejian.service` 没有同名业务。安装不需要 npm 依赖。
+## 一、准备条件
 
-## 首次部署
+1. **一台带公网固定 IP 的 Linux 服务器**（Ubuntu / Debian / CentOS / Rocky 均可）及一个已解析到该 IP 的域名（例如 `sync.example.com`），放行 `80` 和 `443` 端口。
+2. **微信公众号后台配置**：
+   - 登录 [微信公众平台](https://mp.weixin.qq.com/) → **设置与开发 → 开发接口管理 → 基本配置**。
+   - 获取 **开发者 ID (AppID)** 与 **开发者密码 (AppSecret)**。
+   - 将你的服务器**公网出口 IP** 添加到 **IP 白名单**（否则微信会返回 `40164` 错误）。
+3. **服务器基础环境**：Node.js 20+（零 npm 外部依赖）、`systemd`、`openssl`、`nginx`、`certbot`。
 
-将 `Yejian-0.2.0-server.tar.gz` 放在 Linux 主机的独立目录中，执行下列命令。已有其他 HTTPS 入口时，先阅读下一段。
+## 二、一键部署步骤
+
+将仓库的 `server/` 目录上传或克隆到你的服务器，执行：
 
 ```bash
-tar -xzf Yejian-0.2.0-server.tar.gz
-cd server
+git clone https://github.com/pengyuyan29/yejian.git
+cd yejian/server
 sudo bash install.sh
-sudo bash https.sh
+sudo bash https.sh sync.example.com
 sudo /opt/yejian/configure.sh
-curl -fsS https://editer.660304.xyz/healthz
+curl -fsS https://sync.example.com/healthz
 ```
 
-`install.sh` 安装程序和 systemd 服务。首次运行时，服务会等待配置。此时健康检查返回 configured=false，草稿接口返回 503。配置完成后服务自动重启，configured=true 表示已加载本机配置，微信接口权限由平板连接测试验证。`https.sh` 用于已有 systemd Nginx 及 `/etc/nginx/conf.d/*.conf` 包含规则的服务器。它会添加独立站点，使用 Certbot 申请证书并在配置检查通过后重载 Nginx。已有站点、证书或其他反向代理时可跳过此脚本，参考 `nginx.conf` 单独配置反代，保留 Authorization 请求头、16 MB 请求上限和 300 秒读取超时。不要把服务端口直接开放到公网。
+- `install.sh`：将无依赖 Node.js 同步服务安装到 `/opt/yejian` 并注册 `yejian.service`。
+- `https.sh <你的域名>`：通过 Certbot 自动申请 Let's Encrypt HTTPS 证书并写入 Nginx 反代配置（若已有反向代理，可参考 `nginx.conf` 手动配置，确保透传 `Authorization` 头、`client_max_body_size 16m` 与 `proxy_read_timeout 300s`）。
+- `/opt/yejian/configure.sh`：交互式录入 `AppID` 和 `AppSecret`（隐藏回显），自动生成**客户端连接码**。
+  - 查看已有连接码：`sudo /opt/yejian/configure.sh show`
+  - 更换/重置连接码：`sudo /opt/yejian/configure.sh replace`
 
-`configure.sh` 在当前终端询问 AppID 和 AppSecret。输入 AppSecret 时不会回显。命令最后显示平板连接码。只将连接码填入页间，不要把微信密钥填入平板。已有配置时可执行 `sudo /opt/yejian/configure.sh show` 再次显示连接码。设备遗失或连接码泄露时，使用 `sudo /opt/yejian/configure.sh replace` 重新配置并更新连接码。
+## 三、在页间客户端填入配置
 
-## 使用与排错
+1. 打开页间桌面端（`v1.3.0+`），点击顶栏最右侧 **同步图标**（或在左上角 **页间 → 首选项… → 公众号同步服务**）。
+2. 填写 **自建同步服务器地址**（例如 `https://sync.example.com`）与上一步生成的 **连接码**。
+3. 点击 **「测试连接并保存」**，看到公众号 AppID 尾号与现有草稿数即配置成功。
+4. 返回同步弹窗，选择封面图、选填作者与摘要，点击 **「创建微信草稿」** 即可一键推送到微信公众平台草稿箱（仅保存为草稿，不会自动群发）。
 
-1. 打开平板上的「同步公众号」，输入连接码，点「测试连接并保存」。成功后核对 AppID 尾号和草稿数量。这一步只读取草稿数。
-2. 点「继续同步」，选封面、填写可选的作者和摘要，点「创建微信草稿」。客户端传输的是排版 HTML 和 JPEG。正文图片经 `media/uploadimg` 上传，封面通过 `material/add_material` 加入永久素材，再用 `draft/add` 新建草稿。只有拿到微信草稿编号才显示成功。
-3. 在微信公众平台核对草稿和图片。应用不调用发布接口。修改内容再次提交会新建一篇草稿。每次上传的封面会占用永久素材额度。
-4. 检查运行状态可用 `sudo systemctl status yejian --no-pager` 和 `curl -fsS http://127.0.0.1:18743/healthz`。本机正常、域名不可用时检查解析、证书和反代。401 表示平板连接码不匹配，微信 40164 表示服务器出口 IP 未被允许，48001 表示当前操作缺少接口权限。
-5. 服务器在 `/var/lib/yejian` 保存以内容摘要命名的回执，包含时间和草稿编号或待核对标志。相同内容在 24 小时内重复提交会返回原编号。提交时网络中断会暂停该版本的重试。先在微信后台确认草稿是否存在。如果确认未创建，用提示中的编号前缀定位唯一的回执文件，将该文件改名为 `.bak` 后再重试。
+## 四、常见错误排查
 
-开发测试可在项目根目录运行 `node --test tests/server.test.mjs`，使用本地模拟响应，测试期间不会访问真实公众号。
+| 状态 / 错误码 | 原因与解决方法 |
+| --- | --- |
+| `401` | 连接码不匹配，请在服务器执行 `sudo /opt/yejian/configure.sh show` 核对 |
+| 微信 `40164` | 服务器公网出口 IP 未加入公众号后台「开发接口管理 → IP 白名单」 |
+| 微信 `48001` | 当前公众号缺少草稿箱 / 素材接口权限 |
+| `configured: false` | 尚未运行 `sudo /opt/yejian/configure.sh` 完成配置 |
+| 查看服务状态 | `sudo systemctl status yejian --no-pager` 与 `curl -fsS http://127.0.0.1:18743/healthz` |
+
+开发测试可在项目根目录运行 `node --test tests/server.test.mjs`（本地模拟响应，不会访问真实微信接口）。

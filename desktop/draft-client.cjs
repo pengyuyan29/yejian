@@ -5,7 +5,7 @@ const os = require('node:os')
 const crypto = require('node:crypto')
 const https = require('node:https')
 
-const HOST = 'https://editer.660304.xyz'
+const HOST = (process.env.YEJIAN_SYNC_SERVER || '').replace(/\/+$/, '')
 
 class DraftClient {
   constructor(dataDir, safeStorage = null) {
@@ -123,7 +123,7 @@ class DraftClient {
       })
       req.on('error', (err) => {
         if (err && err.code === 'ENOTFOUND') {
-          resolve({ error: '无法解析 editer.660304.xyz，请检查域名解析和网络。' })
+          resolve({ error: '无法解析同步服务器域名，请检查自建服务器地址、域名解析与网络。' })
         } else if (err && /CERT|SSL|TLS/i.test(String(err.code || err.message))) {
           resolve({ error: 'HTTPS 证书验证失败，请检查服务器证书及设备时间。' })
         } else {

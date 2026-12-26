@@ -270,12 +270,48 @@ html[data-mode='dark'] #status {
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-/* ---- 融合无边框标题栏与窗口控制 ---- */
+/* ---- 融合窄标题栏与窗口控制（34px 紧凑高质感） ---- */
 .is-desktop-frameless header.menubar {
-  padding-left: 12px;
-  padding-right: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding-left: 10px;
+  padding-right: 4px;
+  gap: 1px;
   user-select: none;
   -webkit-user-select: none;
+}
+.is-desktop-frameless header.menubar .menuBtn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  gap: 5px;
+}
+.is-desktop-frameless header.menubar .menuBtn.appMenu {
+  padding: 0 8px 0 4px;
+}
+.is-desktop-frameless header.menubar .menuBtn.appMenu svg {
+  width: 17px;
+  height: 17px;
+}
+.is-desktop-frameless header.menubar .menuBtn.iconOnly,
+.is-desktop-frameless header.menubar .menuBtn.iconAction,
+.is-desktop-frameless header.menubar .menuBtn.syncIcon {
+  width: 26px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+.is-desktop-frameless header.menubar .menuBtn.iconOnly svg,
+.is-desktop-frameless header.menubar .menuBtn.iconAction svg,
+.is-desktop-frameless header.menubar .menuBtn.syncIcon svg {
+  width: 15px;
+  height: 15px;
+}
+.is-desktop-frameless header.menubar .barSep {
+  height: 14px;
+  margin: 0 3px;
 }
 .is-desktop-frameless header.menubar .barSpacer {
   min-width: 36px;
@@ -285,23 +321,23 @@ html[data-mode='dark'] #status {
 .winControls {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  margin-left: 6px;
+  gap: 1px;
+  margin-left: 5px;
   flex-shrink: 0;
 }
 .winCtrlSep {
   width: 1px;
-  height: 16px;
+  height: 14px;
   background: rgba(28, 32, 40, 0.12);
-  margin: 0 4px 0 2px;
+  margin: 0 3px 0 2px;
   flex-shrink: 0;
 }
 .winCtrlBtn {
-  width: 34px;
-  height: 28px;
-  min-height: 28px;
+  width: 32px;
+  height: 26px;
+  min-height: 26px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -320,17 +356,36 @@ html[data-mode='dark'] #status {
 
 /* ---- 顶栏 MCP 与更新按钮 ---- */
 .mcpBarBtn {
-  gap: 6px;
-  padding: 0 11px;
-  min-height: 28px;
-  height: 28px;
-  border-radius: 14px;
-  font-size: 12px;
+  gap: 5px;
+  padding: 0 9px;
+  min-height: 24px;
+  height: 24px;
+  border-radius: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #1f4f85;
   background: rgba(45, 91, 148, 0.1);
   border: 1px solid rgba(45, 91, 148, 0.16);
   max-width: 200px;
+}
+.syncGuideSteps {
+  margin: 4px 0 2px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.syncGuideSteps code {
+  font: 11.5px Consolas, 'JetBrains Mono', monospace;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(45, 91, 148, 0.1);
+}
+html[data-mode='dark'] .syncGuideSteps code {
+  background: rgba(107, 165, 255, 0.16);
+  color: #b7d4ff;
 }
 .mcpBarBtn .mcpBarLabel {
   overflow: hidden;
@@ -352,11 +407,11 @@ html[data-mode='dark'] #status {
 }
 .updateBarBtn {
   gap: 5px;
-  padding: 0 10px;
-  min-height: 28px;
-  height: 28px;
-  border-radius: 14px;
-  font-size: 12px;
+  padding: 0 9px;
+  min-height: 24px;
+  height: 24px;
+  border-radius: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #fff;
   background: linear-gradient(135deg, #2d5b94, #278477);
@@ -520,6 +575,15 @@ html[data-mode='dark'] #status {
 }
 .prefToggleRow:first-child { margin-top: 0; }
 .prefToggleRow b { display: block; font-size: 13px; }
+.prefInlineRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prefInlineRow .cpInput {
+  flex: 1;
+  min-width: 0;
+}
 .prefSwitch {
   min-height: 28px;
   padding: 0 12px;

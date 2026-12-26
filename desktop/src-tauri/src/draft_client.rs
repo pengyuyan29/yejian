@@ -1,4 +1,5 @@
 use crate::assets::{OFFLINE_LIBRARY_JSON, OFFLINE_RESOURCES_JSON};
+use crate::prefs::read_prefs;
 use crate::store::ensure_dirs;
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -12,12 +13,30 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-const SYNC_HOST: &str = "https://editer.660304.xyz";
-const RELEASES_HOST: &str = "https://editer.660304.xyz/releases/";
+/// Public GitHub repository raw + CDN endpoints for template & component pack hot-updates.
+/// Zero private server dependency.
+const GITHUB_PACK_BASES: &[&str] = &[
+    "https://raw.githubusercontent.com/pengyuyan29/yejian/main/packs/",
+    "https://cdn.jsdelivr.net/gh/pengyuyan29/yejian@main/packs/",
+];
 
 pub struct DraftClient {
     key_file: PathBuf,
     http: reqwest::Client,
+}
+
+pub fn normalize_sync_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("尚未配置自建公众号同步服务器地址。请在「连接设置」或「首选项」中填写你自己的服务器地址，或点击「部署与配置指引」查看 3 分钟搭建教程。".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let is_https = lower.starts_with("https://");
+    let is_local_http = lower.starts_with("http://127.0.0.1") || lower.starts_with("http://localhost");
+    if !is_https && !is_local_http {
+        return Err("同步服务器地址必须使用 https://（仅本机调试允许 http://127.0.0.1）。".to_string());
+    }
+    Ok(trimmed.to_string())
 }
 
 impl DraftClient {
@@ -35,11 +54,13 @@ impl DraftClient {
     }
 
     pub fn paired(&self) -> bool {
-        fs::read_to_string(&self.key_file)
+        let has_host = !read_prefs().sync_server_url.trim().is_empty();
+        let has_key = fs::read_to_string(&self.key_file)
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| v.get("data").and_then(|d| d.as_str()).map(|x| !x.is_empty()))
-            .unwrap_or(false)
+            .unwrap_or(false);
+        has_host && has_key
     }
 
     fn machine_key() -> [u8; 32] {
@@ -85,9 +106,9 @@ impl DraftClient {
         String::from_utf8(pt).map_err(|e| e.to_string())
     }
 
-    async fn request(&self, key: &str, article: Option<&str>) -> Value {
+    async fn request(&self, base_url: &str, key: &str, article: Option<&str>) -> Value {
         let endpoint = if article.is_none() { "/v1/check" } else { "/v1/drafts" };
-        let url = format!("{SYNC_HOST}{endpoint}");
+        let url = format!("{base_url}{endpoint}");
         let req = if let Some(body) = article {
             if body.len() > 16_777_216 {
                 return json!({ "error": "图文超过 16 MB，请减少图片。" });
@@ -110,7 +131,7 @@ impl DraftClient {
                     let fallback = match code {
                         401 => "请核对连接码",
                         413 => "图文过大，请减少图片",
-                        _ => "请检查反向代理和服务状态，提交后请先查看微信草稿箱",
+                        _ => "请检查自建服务器反向代理和服务状态，提交后请先查看微信草稿箱",
                     };
                     let msg = parsed
                         .as_ref()
@@ -126,7 +147,7 @@ impl DraftClient {
                 let msg = if article.is_some() {
                     "连接中断，请先核对微信草稿箱，避免重复创建。"
                 } else {
-                    "无法连接，请检查网络及服务器配置。"
+                    "无法连接你的自建同步服务器，请检查域名解析、HTTPS 证书及服务运行状态。"
                 };
                 json!({ "error": msg })
             }
@@ -140,7 +161,11 @@ impl DraftClient {
                 json!({ "cleared": true })
             }
             "check" => {
-                let key = if input.trim().is_empty() && self.paired() {
+                let base_url = match normalize_sync_url(&read_prefs().sync_server_url) {
+                    Ok(u) => u,
+                    Err(e) => return json!({ "error": e }),
+                };
+                let key = if input.trim().is_empty() && self.read_key().is_ok() {
                     match self.read_key() {
                         Ok(k) => k,
                         Err(_) => return json!({ "error": "无法读取本机连接设置，请重新输入连接码。" }),
@@ -152,10 +177,12 @@ impl DraftClient {
                     && key.len() <= 128
                     && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
                 if !valid {
-                    return json!({ "error": "请输入服务器生成的连接码。" });
+                    return json!({ "error": "请输入自建服务器生成的连接码（32~128 位字母/数字）。" });
                 }
-                let reply = self.request(&key, None).await;
-                if reply.get("count").and_then(|v| v.as_i64()).unwrap_or(-1) >= 0 && reply.get("error").is_none() {
+                let reply = self.request(&base_url, &key, None).await;
+                if reply.get("count").and_then(|v| v.as_i64()).unwrap_or(-1) >= 0
+                    && reply.get("error").is_none()
+                {
                     let _ = self.save_key(&key);
                     reply
                 } else if reply.get("error").is_some() {
@@ -165,12 +192,20 @@ impl DraftClient {
                 }
             }
             "send" => {
+                let base_url = match normalize_sync_url(&read_prefs().sync_server_url) {
+                    Ok(u) => u,
+                    Err(e) => return json!({ "error": e }),
+                };
                 let Ok(key) = self.read_key() else {
                     return json!({ "error": "无法读取本机连接设置，请重新输入连接码。" });
                 };
-                let reply = self.request(&key, Some(input)).await;
+                let reply = self.request(&base_url, &key, Some(input)).await;
                 if reply.get("error").is_some()
-                    || reply.get("media_id").and_then(|v| v.as_str()).map(|s| !s.is_empty()).unwrap_or(false)
+                    || reply
+                        .get("media_id")
+                        .and_then(|v| v.as_str())
+                        .map(|s| !s.is_empty())
+                        .unwrap_or(false)
                 {
                     reply
                 } else {
@@ -188,57 +223,76 @@ fn sha256_hex(bytes: &[u8]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Hot-update templates, components, and realistic art directly from GitHub (`packs/`),
+/// falling back seamlessly to the complete embedded offline v5 pack.
 pub async fn fetch_resource_pack_js(local_version: i64, manual: bool) -> Option<String> {
     let (_, _, art_dir, _) = ensure_dirs();
-    if let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(10)).build() {
-        if let Ok(resp) = client.get(format!("{RELEASES_HOST}resources.json")).send().await {
-            if resp.status().is_success() {
-                if let Ok(meta) = resp.json::<Value>().await {
-                    let ver = meta.get("version").and_then(|v| v.as_i64()).unwrap_or(0);
-                    if ver > local_version {
-                        if let (Some(expected), Ok(pack_resp)) = (
-                            meta.get("sha256").and_then(|v| v.as_str()),
-                            client.get(format!("{RELEASES_HOST}library-{ver}.json")).send().await,
-                        ) {
-                            if let Ok(bytes) = pack_resp.bytes().await {
-                                if sha256_hex(&bytes) == expected {
-                                    if let Ok(raw) = String::from_utf8(bytes.to_vec()) {
-                                        if let Ok(pack) = serde_json::from_str::<Value>(&raw) {
-                                            if let Some(assets) = pack.get("assets").and_then(|a| a.as_array()) {
-                                                for item in assets {
-                                                    let Some(name) = item.get("file").and_then(|v| v.as_str()) else { continue };
-                                                    let Some(hash) = item.get("sha256").and_then(|v| v.as_str()) else { continue };
-                                                    let dest = art_dir.join(name);
-                                                    if dest.is_file() && fs::read(&dest).map(|b| sha256_hex(&b) == hash).unwrap_or(false) {
-                                                        continue;
-                                                    }
-                                                    if let Ok(r) = client.get(format!("{RELEASES_HOST}art/{name}")).send().await {
-                                                        if let Ok(b) = r.bytes().await {
-                                                            if sha256_hex(&b) == hash {
-                                                                let _ = fs::write(&dest, &b);
-                                                            }
-                                                        }
+
+    // 1. Try GitHub repository raw + jsDelivr mirror for newer pack versions
+    if let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent("yejian-desktop-pack-updater")
+        .build()
+    {
+        for base in GITHUB_PACK_BASES {
+            let Ok(resp) = client.get(format!("{base}resources.json")).send().await else {
+                continue;
+            };
+            if !resp.status().is_success() {
+                continue;
+            }
+            let Ok(meta) = resp.json::<Value>().await else {
+                continue;
+            };
+            let ver = meta.get("version").and_then(|v| v.as_i64()).unwrap_or(0);
+            if ver > local_version {
+                if let (Some(expected), Ok(pack_resp)) = (
+                    meta.get("sha256").and_then(|v| v.as_str()),
+                    client.get(format!("{base}library-{ver}.json")).send().await,
+                ) {
+                    if let Ok(bytes) = pack_resp.bytes().await {
+                        if sha256_hex(&bytes) == expected {
+                            if let Ok(raw) = String::from_utf8(bytes.to_vec()) {
+                                if let Ok(pack) = serde_json::from_str::<Value>(&raw) {
+                                    if let Some(assets) = pack.get("assets").and_then(|a| a.as_array()) {
+                                        for item in assets {
+                                            let Some(name) = item.get("file").and_then(|v| v.as_str()) else { continue };
+                                            let Some(hash) = item.get("sha256").and_then(|v| v.as_str()) else { continue };
+                                            let dest = art_dir.join(name);
+                                            if dest.is_file()
+                                                && fs::read(&dest)
+                                                    .map(|b| sha256_hex(&b) == hash)
+                                                    .unwrap_or(false)
+                                            {
+                                                continue;
+                                            }
+                                            if let Ok(r) = client.get(format!("{base}art/{name}")).send().await {
+                                                if let Ok(b) = r.bytes().await {
+                                                    if sha256_hex(&b) == hash {
+                                                        let _ = fs::write(&dest, &b);
                                                     }
                                                 }
                                             }
-                                            return Some(format!(
-                                                "window.loadPack && loadPack({}, {})",
-                                                serde_json::to_string(&raw).unwrap(),
-                                                manual
-                                            ));
                                         }
                                     }
+                                    return Some(format!(
+                                        "window.loadPack && loadPack({}, {})",
+                                        serde_json::to_string(&raw).unwrap(),
+                                        manual
+                                    ));
                                 }
                             }
                         }
-                    } else if manual {
-                        return Some("window.notify && notify(\"模板和组件已是最新版本\")".into());
                     }
                 }
+            } else if manual {
+                return Some("window.notify && notify(\"模板和组件已是 GitHub 最新版本\")".into());
             }
+            break;
         }
     }
 
+    // 2. Always guarantee complete built-in offline pack is loaded if local_version is behind
     if let Ok(meta) = serde_json::from_str::<Value>(OFFLINE_RESOURCES_JSON) {
         let ver = meta.get("version").and_then(|v| v.as_i64()).unwrap_or(0);
         if ver > local_version {
@@ -251,7 +305,7 @@ pub async fn fetch_resource_pack_js(local_version: i64, manual: bool) -> Option<
     }
 
     if manual {
-        Some("window.notify && notify(\"模板和组件已是本地最新版本\")".into())
+        Some("window.notify && notify(\"已使用内置全量模板与组件（离线最新）\")".into())
     } else {
         None
     }

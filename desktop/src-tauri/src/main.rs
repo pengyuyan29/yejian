@@ -687,6 +687,25 @@ fn main() {
                             .unwrap();
                     }
                 }
+            } else if let Some(pos) = uri.find("/art/") {
+                let fname = &uri[pos + "/art/".len()..];
+                let clean_name: String = percent_decode(fname.split('?').next().unwrap_or(""))
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+                    .collect();
+                if !clean_name.is_empty() && !clean_name.contains("..") {
+                    let abs = get_data_dir().join("art").join(&clean_name);
+                    if abs.is_file() {
+                        if let Ok(bytes) = fs::read(&abs) {
+                            return tauri::http::Response::builder()
+                                .status(200)
+                                .header("Content-Type", mime_for_name(&clean_name))
+                                .header("Access-Control-Allow-Origin", "*")
+                                .body(bytes)
+                                .unwrap();
+                        }
+                    }
+                }
             }
             resp_404()
         })
