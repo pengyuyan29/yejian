@@ -4,7 +4,7 @@ async function act(action, eventCover) {
     [key, val, extra] = parts,
     b = current(),
     v = Number(val)
-  if (!['openStyleMenu', 'openMdStyle', 'openQfMenu', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter', 'finder'].includes(key))
+  if (!['openStyleMenu', 'openMdStyle', 'openQfMenu', 'macMenu', 'toolsMenu', 'menuCat', 'menuFilter', 'finder', 'artCatMenu', 'artBatchCatMenu'].includes(key))
     closeMenu()
   if (typeof closeContextMenu === 'function') closeContextMenu()
   if (key.startsWith('ctx') && typeof handleContextAction === 'function') {
@@ -218,6 +218,15 @@ async function act(action, eventCover) {
       openDoc(makeDoc(-1), true)
       selectTitle()
       break
+    case 'newInCurrentCat': {
+      const targetCat =
+        articleLibState.activeCat !== '__all__' && articleLibState.activeCat !== '__uncat__'
+          ? articleLibState.activeCat
+          : ''
+      openDoc(makeDoc(-1, targetCat), true)
+      selectTitle()
+      break
+    }
     case 'tab':
       tab = val
       drawLibrary()
@@ -538,7 +547,230 @@ async function act(action, eventCover) {
       break
     }
     case 'docs':
-      await docs()
+      await docs(false)
+      break
+    case 'docsKeep':
+      await docs(true)
+      break
+    case 'artCatSelect':
+      articleLibState.activeCat = val === '__all__' || val === '__uncat__' ? val : decodeURIComponent(parts.slice(1).join(':'))
+      articleLibState.addingCat = false
+      articleLibState.editingCat = ''
+      renderArticlesDialogBody()
+      break
+    case 'artCatStartAdd':
+      closeMenu(true)
+      articleLibState.addingCat = true
+      articleLibState.editingCat = ''
+      renderArticlesDialogBody()
+      break
+    case 'artCatCancel':
+      articleLibState.addingCat = false
+      articleLibState.editingCat = ''
+      renderArticlesDialogBody()
+      break
+    case 'artCatSaveNew':
+      saveNewArticleCategory()
+      break
+    case 'artCatStartRename':
+      articleLibState.addingCat = false
+      articleLibState.editingCat = decodeURIComponent(parts.slice(1).join(':'))
+      renderArticlesDialogBody()
+      break
+    case 'artCatSaveRename':
+      await saveRenamedArticleCategory(decodeURIComponent(parts.slice(1).join(':')))
+      break
+    case 'artCatDelete': {
+      const cname = decodeURIComponent(parts.slice(1).join(':'))
+      showDialog(
+        '删除文章分类？',
+        '<p>删除分类「' +
+          esc(cname) +
+          '」不会删除任何文章，该分类下的文章将自动移入「未分类」。</p><div class="dialogActions">' +
+          btn('docsKeep', '', '取消', 'bubble') +
+          btn('artCatConfirmDelete:' + encodeURIComponent(cname), 'del', '确认删除分类', 'dangerBtn') +
+          '</div>',
+      )
+      break
+    }
+    case 'artCatConfirmDelete':
+      await deleteArticleCategory(decodeURIComponent(parts.slice(1).join(':')))
+      break
+    case 'artCatMenu':
+      openArticleCategoryMenu(val, eventCover, false)
+      break
+    case 'artSetCat': {
+      const targetId = val
+      const targetCat = decodeURIComponent(parts.slice(2).join(':'))
+      await setDocsCategory([targetId], targetCat)
+      break
+    }
+    case 'artToggleSelectMode':
+      articleLibState.selectMode = !articleLibState.selectMode
+      if (!articleLibState.selectMode) articleLibState.selectedIds.clear()
+      renderArticlesDialogBody()
+      break
+    case 'artToggleSelect':
+      if (articleLibState.selectedIds.has(val)) articleLibState.selectedIds.delete(val)
+      else articleLibState.selectedIds.add(val)
+      renderArticlesDialogBody()
+      break
+    case 'artSelectAll':
+      for (const item of getFilteredArticleList()) articleLibState.selectedIds.add(item.id)
+      renderArticlesDialogBody()
+      break
+    case 'artSelectNone':
+      for (const item of getFilteredArticleList()) articleLibState.selectedIds.delete(item.id)
+      renderArticlesDialogBody()
+      break
+    case 'artBatchCatMenu':
+      if (articleLibState.selectedIds.size) openArticleCategoryMenu('', eventCover, true)
+      break
+    case 'artBatchSetCat': {
+      const targetCat = decodeURIComponent(parts.slice(1).join(':'))
+      await setDocsCategory([...articleLibState.selectedIds], targetCat)
+      break
+    }
+    case 'artBatchDeleteConfirm': {
+      const cnt = articleLibState.selectedIds.size
+      if (!cnt) break
+      showDialog(
+        '删除选中的 ' + cnt + ' 篇文章？',
+        '<p>所选文章和其中的图片将从本机移除，此操作无法撤销。</p><div class="dialogActions">' +
+          btn('docsKeep', '', '取消', 'bubble') +
+          btn('artBatchDeleteRun', 'del', '确认删除 ' + cnt + ' 篇', 'dangerBtn') +
+          '</div>',
+      )
+      break
+    }
+    case 'artBatchDeleteRun': {
+      if (dirty) flushDraft()
+      const ids = [...articleLibState.selectedIds]
+      let deletedActive = false
+      for (const id of ids) {
+        await request(dbStore('readwrite').delete(id))
+        if (typeof window.onDocDeleted === 'function') window.onDocDeleted(id)
+        if (doc && doc.id === id) deletedActive = true
+      }
+      articleLibState.selectedIds.clear()
+      if (deletedActive) {
+        const first = (await request(dbStore().getAll()))[0]
+        openDoc(first || makeDoc(-1), !first)
+      }
+      await docs(true)
+      notify('已删除 ' + ids.length + ' 篇文章')
+      break
+    }
+    case 'batchSyncStart':
+      await batchSyncDialog([...articleLibState.selectedIds])
+      break
+    case 'batchSyncResume':
+      if (pendingBatchSyncIds?.length) await batchSyncDialog(pendingBatchSyncIds)
+      break
+    case 'batchSyncRun':
+      await runBatchSync(false)
+      break
+    case 'batchSyncRetryFailed':
+      await runBatchSync(true)
+      break
+    case 'batchSyncStop':
+      if (batchSyncState && batchSyncState.running) {
+        batchSyncState.stopRequested = true
+        renderBatchSyncDialog()
+      }
+      break
+    case 'batchSyncPickCover':
+      pickBatchCover(Number(val))
+      break
+    case 'batchSyncPickDefaultCover':
+      pickBatchCover(-1)
+      break
+    case 'batchSyncMoveUp': {
+      const i = Number(val)
+      if (batchSyncState && !batchSyncState.running && i > 0) {
+        const arr = batchSyncState.items
+        ;[arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]
+        renderBatchSyncDialog()
+      }
+      break
+    }
+    case 'batchSyncMoveDown': {
+      const i = Number(val)
+      if (batchSyncState && !batchSyncState.running && i < batchSyncState.items.length - 1) {
+        const arr = batchSyncState.items
+        ;[arr[i], arr[i + 1]] = [arr[i + 1], arr[i]]
+        renderBatchSyncDialog()
+      }
+      break
+    }
+    case 'batchSyncRemove': {
+      const i = Number(val)
+      if (batchSyncState && !batchSyncState.running && batchSyncState.items[i]) {
+        batchSyncState.items.splice(i, 1)
+        if (!batchSyncState.items.length) await docs(true)
+        else renderBatchSyncDialog()
+      }
+      break
+    }
+    case 'quickEditBlock': {
+      const blockEl = $('paper')?.querySelector('.block.selected')
+      const field = blockEl?.querySelector('[data-key="text"],[data-key="cell-0-0"],[data-image]')
+      if (field?.dataset.image) pick(field.dataset.image)
+      else if (field) enterField(field, null, false)
+      break
+    }
+    case 'hideIme':
+      document.activeElement?.blur?.()
+      window.Yejian?.hideKeyboard?.()
+      break
+    case 'sharedMode': {
+      const nextPatch = { themeMode: val }
+      const curSkin = YEJIAN_SKINS.find((s) => s.id === sharedAppearance.skin)
+      if (val === 'dark' && curSkin && curSkin.mode !== 'dark') nextPatch.skin = 'midnight'
+      if (val === 'light' && curSkin && curSkin.mode !== 'light') nextPatch.skin = 'glass'
+      saveLocalAppearance(nextPatch, true)
+      appearance('appearance')
+      break
+    }
+    case 'sharedSkin': {
+      const meta = YEJIAN_SKINS.find((s) => s.id === val)
+      const nextPatch = { skin: val }
+      if (meta && sharedAppearance.themeMode !== 'system') nextPatch.themeMode = meta.mode
+      saveLocalAppearance(nextPatch, true)
+      appearance('appearance')
+      break
+    }
+    case 'sharedToggleSoftPaper':
+      saveLocalAppearance({ darkSoftPaper: !sharedAppearance.darkSoftPaper }, false)
+      appearance('appearance')
+      break
+    case 'sharedBgPreset': {
+      const preset = YEJIAN_BG_PRESETS.find((p) => p.id === val)
+      if (preset) {
+        saveLocalAppearance({ customBgType: preset.type, customBgValue: preset.value }, true)
+        appearance('background')
+      }
+      break
+    }
+    case 'sharedBgPick':
+      if (typeof openFilePicker === 'function') {
+        openFilePicker({
+          mode: 'image',
+          title: '选择自定义背景图',
+          confirmLabel: '设为背景',
+          onSelect: async (picked) => {
+            const data = picked.src.startsWith('data:image/jpeg;') ? picked.src : await jpeg(picked.src)
+            saveLocalAppearance({ customBgType: 'image', customBgValue: data }, true)
+            appearance('background')
+            notify('已更新自定义背景图片')
+          },
+        })
+      }
+      break
+    case 'sharedBgClear':
+      saveLocalAppearance({ customBgType: 'none', customBgValue: '' }, true)
+      appearance('background')
+      notify('已恢复皮肤默认背景')
       break
     case 'open':
       openDoc(await request(dbStore().get(val)))
@@ -555,11 +787,12 @@ async function act(action, eventCover) {
     case 'erase':
       if (dirty) flushDraft()
       await request(dbStore('readwrite').delete(val))
+      if (typeof window.onDocDeleted === 'function') window.onDocDeleted(val)
       if (doc.id === val) {
         const first = (await request(dbStore().getAll()))[0]
         openDoc(first || makeDoc(-1), !first)
       }
-      await docs()
+      await docs(true)
       break
     case 'sync':
       syncDialog()
@@ -749,7 +982,20 @@ $('paper').addEventListener('input', (e) => {
 document.addEventListener('input', (e) => {
   const el = e.target,
     k = el.dataset.range
-  if (!k) return
+  if (!k) {
+    if (el.id === 'sharedBgBlur') {
+      const val = Number(el.value || 0)
+      if ($('sharedBgBlurVal')) $('sharedBgBlurVal').textContent = val + 'px'
+      saveLocalAppearance({ customBgBlur: val }, false)
+    } else if (el.id === 'sharedBgDim') {
+      const val = Number(el.value || 0)
+      if ($('sharedBgDimVal')) $('sharedBgDimVal').textContent = val + '%'
+      saveLocalAppearance({ customBgDim: val }, false)
+    } else if (el.id === 'sharedBgColorPick') {
+      saveLocalAppearance({ customBgType: 'color', customBgValue: el.value }, false)
+    }
+    return
+  }
   const val = Number(el.value)
   el.nextElementSibling.textContent = k === 'opacity' ? val + '%' : k === 'blur' ? val + 'px' : val
   if (k === 'opacity' || k === 'blur') {
@@ -852,6 +1098,10 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 's') {
       e.preventDefault()
       flushDraft()
+    }
+    if (e.key === 'o' && e.shiftKey) {
+      e.preventDefault()
+      docs(false)
     }
     if (e.key === 'f' || e.key === 'h') {
       e.preventDefault()

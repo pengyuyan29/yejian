@@ -140,6 +140,12 @@ function drawHeader() {
     icon('redo') +
     '</button>' +
     '<div class="barSpacer"></div>' +
+    '<button type="button" class="menuBtn imeDoneBtn" data-do="hideIme" role="menuitem" title="完成输入并收起键盘" aria-label="收起键盘">' +
+    icon('keyboardHide') +
+    '<span>完成</span></button>' +
+    '<button type="button" class="menuBtn iconAction" data-do="docs" role="menuitem" title="文章库与分类 (Ctrl+Shift+O)" aria-label="文章库">' +
+    icon('folder') +
+    '</button>' +
     '<button type="button" class="menuBtn iconAction" data-do="preview" role="menuitem" title="手机预览" aria-label="预览">' +
     icon('eye') +
     '</button>' +
@@ -536,6 +542,42 @@ function drawLibrary() {
   } else html += gallery()
   $('library').innerHTML = html
 }
+function isTouchToolbarEnv() {
+  return Boolean(
+    (window.Yejian && !window.Yejian.isDesktop) ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
+  )
+}
+function syncBlockQuickBar() {
+  document.querySelectorAll('#paper .blockQuickBar').forEach((el) => el.remove())
+  if (!isTouchToolbarEnv()) return
+  const b = current()
+  const host = $('paper')?.querySelector('.block.selected')
+  if (!b || !host) return
+  const bar = document.createElement('div')
+  bar.className = 'blockQuickBar'
+  bar.setAttribute('role', 'toolbar')
+  bar.setAttribute('aria-label', '当前块快捷操作')
+  const isImgOnly = hasPhoto(b) && b.kind === 'image' && b.variant !== 3
+  bar.innerHTML =
+    (b.kind !== 'line'
+      ? '<button type="button" class="bqbPrimary" data-do="quickEditBlock">' +
+        icon(isImgOnly ? 'image' : 'edit') +
+        '<span>' +
+        (isImgOnly ? '换图' : '编辑') +
+        '</span></button><em></em>'
+      : '') +
+    '<button type="button" data-do="up" title="上移" aria-label="上移">' +
+    icon('up') +
+    '</button><button type="button" data-do="down" title="下移" aria-label="下移">' +
+    icon('down') +
+    '</button><button type="button" data-do="copy" title="复制" aria-label="复制">' +
+    icon('copy') +
+    '</button><button type="button" class="danger" data-do="del" title="删除" aria-label="删除">' +
+    icon('del') +
+    '</button>'
+  host.prepend(bar)
+}
 function drawPaper() {
   const skin = bySkin.get(doc.skin)
   const flows = computeFlowPositions(doc.blocks)
@@ -567,6 +609,7 @@ function drawPaper() {
     btn('appendText', 'add', '添加正文', 'appendText') +
     btn('more', 'layers', '添加组件', 'mobileOnly') +
     '</div>'
+  syncBlockQuickBar()
 }
 function palette(c, act) {
   const scheme = getActiveScheme()
@@ -972,8 +1015,11 @@ function renderAll() {
     const n = document.createElement('nav')
     n.id = 'mobile'
     n.className = 'glass'
-    n.innerHTML = btn('left', 'layers', '组件与模板') + btn('right', 'style', '样式调整')
-    n.insertAdjacentHTML('afterbegin', btn('paragraph', 'add', '正文', 'mobilePara'))
+    n.innerHTML =
+      btn('docs', 'folder', '文章') +
+      btn('paragraph', 'add', '正文', 'mobilePara') +
+      btn('left', 'layers', '组件') +
+      btn('right', 'style', '样式')
     document.body.append(n)
   }
 }
@@ -983,6 +1029,7 @@ function select(i) {
   index = i
   typing = ''
   document.querySelectorAll('.block').forEach((el, j) => el.classList.toggle('selected', i === j))
+  syncBlockQuickBar()
   drawPanel()
   $('panel').scrollTop = 0
 }
@@ -1085,6 +1132,20 @@ function goBack() {
     return true
   }
   if (isLayerOpen($('overlay'))) {
+    if ($('dialog')?.classList.contains('articles') && typeof articleLibState !== 'undefined') {
+      if (articleLibState.addingCat || articleLibState.editingCat) {
+        articleLibState.addingCat = false
+        articleLibState.editingCat = ''
+        renderArticlesDialogBody()
+        return true
+      }
+      if (articleLibState.selectMode) {
+        articleLibState.selectMode = false
+        articleLibState.selectedIds.clear()
+        renderArticlesDialogBody()
+        return true
+      }
+    }
     closeDialog()
     return true
   }
@@ -1101,16 +1162,19 @@ function appearance(tabId = activeSharedSettingsTab) {
     window.openDesktopSettings(tabId)
     return
   }
-  activeSharedSettingsTab = ['appearance', 'sync', 'updates', 'about'].includes(tabId) ? tabId : 'appearance'
+  activeSharedSettingsTab = ['appearance', 'background', 'sync', 'updates', 'about'].includes(tabId)
+    ? tabId
+    : 'appearance'
   const navItems = [
-    ['appearance', 'glass', '外观与玻璃'],
+    ['appearance', 'style', '外观与皮肤'],
+    ['background', 'image', '背景与画布'],
     ['sync', 'send', '公众号同步'],
     ['updates', 'update', '素材与更新'],
     ['about', 'book', '帮助与许可'],
   ]
   const navHtml =
     '<div class="settingsSidebar">' +
-    '<div class="settingsNavGroup">常规设置</div>' +
+    '<div class="settingsNavGroup">偏好设置</div>' +
     navItems
       .map(
         ([id, ic, label]) =>
@@ -1127,19 +1191,99 @@ function appearance(tabId = activeSharedSettingsTab) {
       .join('') +
     '</div>'
 
-  let paneTitle = '外观与玻璃'
-  let paneSub = '拖动滑块实时调节顶栏与侧栏的通透度'
+  let paneTitle = '外观与皮肤'
+  let paneSub = '明暗模式、6 套精选皮肤与液态玻璃调节'
   let paneBody = ''
 
   if (activeSharedSettingsTab === 'appearance') {
+    const skinCards = YEJIAN_SKINS.map(
+      (s) =>
+        '<button type="button" class="prefSkinCard ' +
+        (sharedAppearance.skin === s.id ? 'is-active' : '') +
+        '" data-do="sharedSkin:' +
+        s.id +
+        '">' +
+        '<span class="prefSwatch" style="background:' +
+        s.swatch +
+        '"></span>' +
+        '<span class="prefSkinMeta"><b>' +
+        esc(s.name) +
+        '</b><small>' +
+        esc(s.desc) +
+        '</small></span></button>',
+    ).join('')
     paneBody =
+      '<div class="prefSection">' +
+      '<div class="prefSectionHead"><b>外观与明暗模式</b><small>切换浅色、深色或跟随系统</small></div>' +
+      '<div class="prefSegRow">' +
+      '<button type="button" class="prefSegBtn ' + (sharedAppearance.themeMode === 'light' ? 'is-active' : '') + '" data-do="sharedMode:light">浅色</button>' +
+      '<button type="button" class="prefSegBtn ' + (sharedAppearance.themeMode === 'dark' ? 'is-active' : '') + '" data-do="sharedMode:dark">深色</button>' +
+      '<button type="button" class="prefSegBtn ' + (sharedAppearance.themeMode === 'system' ? 'is-active' : '') + '" data-do="sharedMode:system">跟随系统</button>' +
+      '</div>' +
+      '<div class="prefSkinGrid">' +
+      skinCards +
+      '</div>' +
+      (resolveSharedMode(sharedAppearance) === 'dark'
+        ? '<div class="prefToggleRow"><div><b>暗色模式柔和画布亮度</b><small>略微降低白色文章纸张刺眼感（不影响公众号导出颜色）</small></div>' +
+          '<button type="button" class="prefSwitch ' + (sharedAppearance.darkSoftPaper ? 'is-on' : '') + '" data-do="sharedToggleSoftPaper">' +
+          (sharedAppearance.darkSoftPaper ? '已开启' : '未开启') +
+          '</button></div>'
+        : '') +
+      '</div>' +
       '<div class="settingsCard">' +
       '<div class="cardTop"><div><strong>液态玻璃调节</strong><small>拖动滑块实时调节顶栏与侧栏的通透度</small></div>' +
       '<button type="button" class="linkBtn" data-do="reset">恢复默认</button></div>' +
-      '<div class="glassPreview"><div class="previewTags"><span>标题</span><span>正文</span><span>插画</span><span>配色</span></div>' +
-      '<div class="previewPill glass">实时玻璃预览</div></div>' +
       range('opacity', '不透明度', Number(localStorage.opacity || 25), 5, 90, 1, '%') +
       range('blur', '模糊强度', Number(localStorage.blur || 22), 0, 40, 1, 'px') +
+      '</div>'
+  } else if (activeSharedSettingsTab === 'background') {
+    paneTitle = '背景与画布'
+    paneSub = '自定义窗口底图、纯色渐变与模糊遮罩'
+    const bgPresetsHtml = YEJIAN_BG_PRESETS.map((p) => {
+      const active =
+        (p.type === 'none' && sharedAppearance.customBgType === 'none') ||
+        (sharedAppearance.customBgType === p.type && sharedAppearance.customBgValue === p.value)
+      return (
+        '<button type="button" class="prefChip ' +
+        (active ? 'is-active' : '') +
+        '" data-do="sharedBgPreset:' +
+        p.id +
+        '">' +
+        esc(p.name) +
+        '</button>'
+      )
+    }).join('')
+    const bgStatus =
+      sharedAppearance.customBgType === 'image'
+        ? '已使用自定义背景图'
+        : sharedAppearance.customBgType === 'gradient'
+          ? '已使用渐变背景'
+          : sharedAppearance.customBgType === 'color'
+            ? '已使用纯色 ' + sharedAppearance.customBgValue
+            : '当前使用皮肤默认背景'
+    paneBody =
+      '<div class="prefSection">' +
+      '<div class="prefSectionHead"><b>自定义窗口背景</b><small>' +
+      esc(bgStatus) +
+      '</small></div>' +
+      '<div class="prefChipRow">' +
+      bgPresetsHtml +
+      '<label class="prefColorWrap" title="选择纯色背景"><input type="color" id="sharedBgColorPick" value="' +
+      esc(sharedAppearance.customBgType === 'color' && /^#[0-9a-f]{6}$/i.test(sharedAppearance.customBgValue) ? sharedAppearance.customBgValue : '#e9eef6') +
+      '"><span>自定义纯色</span></label>' +
+      '<button type="button" class="bubble" data-do="sharedBgPick">从相册选图…</button>' +
+      (sharedAppearance.customBgType !== 'none'
+        ? '<button type="button" class="bubble danger" data-do="sharedBgClear">恢复默认</button>'
+        : '') +
+      '</div>' +
+      (sharedAppearance.customBgType !== 'none'
+        ? '<div class="prefSlidersGrid">' +
+          '<label class="prefSliderRow"><span>背景模糊 <b id="sharedBgBlurVal">' + Number(sharedAppearance.customBgBlur || 0) + 'px</b></span>' +
+          '<input type="range" id="sharedBgBlur" min="0" max="24" step="1" value="' + Number(sharedAppearance.customBgBlur || 0) + '"></label>' +
+          '<label class="prefSliderRow"><span>背景遮罩 <b id="sharedBgDimVal">' + Number(sharedAppearance.customBgDim || 0) + '%</b></span>' +
+          '<input type="range" id="sharedBgDim" min="0" max="70" step="2" value="' + Number(sharedAppearance.customBgDim || 0) + '"></label>' +
+          '</div>'
+        : '<small class="prefSingleHint">选择任意预设、纯色或本地照片作为底图，配合液态玻璃打造个性化工作台。</small>') +
       '</div>'
   } else if (activeSharedSettingsTab === 'sync') {
     paneTitle = '公众号同步'
@@ -1417,6 +1561,17 @@ window.updateProgress = updateProgress
 window.renderSafeMarkdown = renderSafeMarkdown
 window.openHelpDialog = openHelpDialog
 window.HELP_DOCS = HELP_DOCS
+window.onAndroidImeChange = (visible) => {
+  document.body.classList.toggle('ime-open', Boolean(visible))
+  if (visible) {
+    setTimeout(() => {
+      const active = document.activeElement
+      if (active && $('paper')?.contains(active)) {
+        active.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      }
+    }, 120)
+  }
+}
 function applyGlass() {
   document.documentElement.style.setProperty('--alpha', Number(localStorage.opacity || 25) / 100)
   document.documentElement.style.setProperty('--blur', (localStorage.blur || 22) + 'px')

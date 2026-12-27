@@ -2,6 +2,7 @@
 let lastTap = null
 function selectTitle() {
   document.querySelector('.block.selected')?.classList.remove('selected')
+  document.querySelectorAll('#paper .blockQuickBar').forEach((el) => el.remove())
   $('paper').firstChild.classList.add('selected')
   $('panel').innerHTML =
     '<div class="heading">' +
@@ -33,6 +34,7 @@ function enterField(field, event, start = false) {
   }, 280)
 }
 function handlePaperTap(event) {
+  if (event.target.closest('.blockQuickBar')) return
   const node = event.target.closest('[data-key],[data-image],.block')
   if (!node || !$('paper').contains(node)) {
     lastTap = null
@@ -48,8 +50,8 @@ function handlePaperTap(event) {
   const now = performance.now()
   if (
     lastTap?.field === field &&
-    now - lastTap.when < 420 &&
-    Math.hypot(lastTap.x - event.clientX, lastTap.y - event.clientY) < 38
+    now - lastTap.when < 440 &&
+    Math.hypot(lastTap.x - event.clientX, lastTap.y - event.clientY) < 52
   ) {
     lastTap = null
     if (field.dataset.image) pick(field.dataset.image)
@@ -59,3 +61,39 @@ function handlePaperTap(event) {
 $('paper').addEventListener('dblclick', (e) => {
   if (e.target.closest('[data-key],[data-image]')) e.preventDefault()
 })
+
+// 窄屏/平板竖屏下，左右轻滑关闭组件库或样式抽屉
+;(function bindDrawerSwipe() {
+  let startX = 0
+  let startY = 0
+  let tracking = ''
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 1 || window.innerWidth >= 960) return
+      if (document.body.classList.contains('left')) tracking = 'left'
+      else if (document.body.classList.contains('right')) tracking = 'right'
+      else {
+        tracking = ''
+        return
+      }
+      startX = e.touches[0].clientX
+      startY = e.touches[0].clientY
+    },
+    { passive: true },
+  )
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      if (!tracking || !e.changedTouches.length) return
+      const dx = e.changedTouches[0].clientX - startX
+      const dy = Math.abs(e.changedTouches[0].clientY - startY)
+      const dir = tracking
+      tracking = ''
+      if (dy > 56) return
+      if (dir === 'left' && dx < -64) hideTools()
+      else if (dir === 'right' && dx > 64) hideTools()
+    },
+    { passive: true },
+  )
+})()

@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.net.URLEncoder
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -47,6 +48,8 @@ class MainActivity : Activity() {
     private var running = false
     private var generation = 0
     private var waitingStoragePerm = false
+    private var lastImeOpen = false
+    private val ioPool = Executors.newFixedThreadPool(2)
     private val density get() = resources.displayMetrics.density
     private fun dp(n: Int) = (n * density).toInt()
 
@@ -55,10 +58,40 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         root.setBackgroundColor(Color.rgb(238,243,249))
         setContentView(root)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        root.setOnApplyWindowInsetsListener { v, i ->
-            v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom)
-            i
+        applySystemBarAppearance(false, Color.rgb(238, 243, 249))
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val ime = insets.getInsets(WindowInsets.Type.ime())
+                val bottom = maxOf(sys.bottom, ime.bottom)
+                v.setPadding(sys.left, sys.top, sys.right, bottom)
+                val imeOpen = insets.isVisible(WindowInsets.Type.ime()) && ime.bottom > sys.bottom + dp(40)
+                if (imeOpen != lastImeOpen) {
+                    lastImeOpen = imeOpen
+                    val imeDp = ((ime.bottom - sys.bottom).coerceAtLeast(0) / density).toInt()
+                    editor.post {
+                        if (!isDestroyed && !isFinishing) {
+                            editor.evaluateJavascript("window.onAndroidImeChange && onAndroidImeChange($imeOpen,$imeDp)", null)
+                        }
+                    }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val bottom = insets.systemWindowInsetBottom
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, bottom)
+                val imeOpen = bottom > dp(120)
+                if (imeOpen != lastImeOpen) {
+                    lastImeOpen = imeOpen
+                    val imeDp = (bottom / density).toInt()
+                    editor.post {
+                        if (!isDestroyed && !isFinishing) {
+                            editor.evaluateJavascript("window.onAndroidImeChange && onAndroidImeChange($imeOpen,$imeDp)", null)
+                        }
+                    }
+                }
+            }
+            insets
         }
         editor = browser()
         var lastHoverMs = 0L
@@ -128,7 +161,7 @@ class MainActivity : Activity() {
                     "svg" -> "image/svg+xml"
                     else -> "text/html"
                 }
-                val stream = if (url == LOCAL + name && name.matches(Regex("[a-z]+[.](html|js|css|svg)")))
+                val stream = if (url == LOCAL + name && name.matches(Regex("[a-z0-9_-]+[.](html|js|css|svg)")))
                     runCatching { assets.open(name) }.getOrNull() else null
                 return WebResourceResponse(mime, "utf-8", stream)
             }
@@ -173,6 +206,38 @@ class MainActivity : Activity() {
             if (stroke != Color.TRANSPARENT) setStroke(dp(strokeDp).coerceAtLeast(1), stroke)
         }
 
+    private fun applySystemBarAppearance(dark: Boolean, bgColor: Int) {
+        root.setBackgroundColor(bgColor)
+        window.statusBarColor = bgColor
+        window.navigationBarColor = bgColor
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let { ctrl ->
+                val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                ctrl.setSystemBarsAppearance(if (dark) 0 else flags, flags)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (dark) {
+                window.decorView.systemUiVisibility and lightFlags.inv()
+            } else {
+                window.decorView.systemUiVisibility or lightFlags
+            }
+        }
+    }
+
+    private fun resolveAsyncToWeb(reqId: String, jsonPayload: String) {
+        runOnUiThread {
+            if (!isDestroyed && !isFinishing) {
+                editor.evaluateJavascript(
+                    "window.__yjAsyncResolve && __yjAsyncResolve(" + JSONObject.quote(reqId) + "," + JSONObject.quote(jsonPayload) + ")",
+                    null,
+                )
+            }
+        }
+    }
+
     private fun setupLocal() {
         drafts = DraftClient(applicationContext)
         updates = Updates(this,editor)
@@ -185,6 +250,22 @@ class MainActivity : Activity() {
                             .showSoftInput(editor,0)
                     }
                 },100)
+            }
+            @JavascriptInterface fun hideKeyboard() {
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                            ?.hideSoftInputFromWindow(editor.windowToken, 0)
+                    }
+                }
+            }
+            @JavascriptInterface fun setSystemTheme(dark: Boolean, bgHex: String) {
+                val parsed = runCatching { Color.parseColor(bgHex) }.getOrDefault(
+                    if (dark) Color.rgb(11, 13, 18) else Color.rgb(238, 243, 249),
+                )
+                runOnUiThread {
+                    if (!isDestroyed && !isFinishing) applySystemBarAppearance(dark, parsed)
+                }
             }
             @JavascriptInterface fun autoUpdate(local: Int) {
                 updates.check(false)
@@ -206,6 +287,13 @@ class MainActivity : Activity() {
                 }
             }
             @JavascriptInterface fun listMedia(bucket: String, query: String): String = queryDeviceImages(bucket, query)
+            @JavascriptInterface fun listMediaAsyncBridge(reqId: String, bucket: String, query: String) {
+                ioPool.execute {
+                    val out = runCatching { queryDeviceImages(bucket, query) }
+                        .getOrElse { """{"granted":false,"buckets":[],"items":[]}""" }
+                    resolveAsyncToWeb(reqId, out)
+                }
+            }
             @JavascriptInterface fun hasStoragePermission() = hasStorageAccess()
             @JavascriptInterface fun requestStoragePermission() {
                 runOnUiThread {
@@ -234,7 +322,21 @@ class MainActivity : Activity() {
             }
             @JavascriptInterface fun listLocalDir(relPath: String, mode: String, query: String): String =
                 queryLocalDir(relPath, mode, query)
+            @JavascriptInterface fun listLocalDirAsyncBridge(reqId: String, relPath: String, mode: String, query: String) {
+                ioPool.execute {
+                    val out = runCatching { queryLocalDir(relPath, mode, query) }
+                        .getOrElse { """{"granted":false,"path":"","parent":"","shortcuts":[],"dirs":[],"files":[]}""" }
+                    resolveAsyncToWeb(reqId, out)
+                }
+            }
             @JavascriptInterface fun readLocalText(relPath: String): String = readLocalTextFile(relPath)
+            @JavascriptInterface fun readLocalTextAsyncBridge(reqId: String, relPath: String) {
+                ioPool.execute {
+                    val out = runCatching { readLocalTextFile(relPath) }
+                        .getOrElse { """{"ok":false,"error":"读取文本文件失败"}""" }
+                    resolveAsyncToWeb(reqId, out)
+                }
+            }
             @JavascriptInterface fun paired() = drafts.paired()
             @JavascriptInterface fun getSyncServer(): String = drafts.getSyncServer()
             @JavascriptInterface fun setSyncServer(url: String): Boolean = drafts.setSyncServer(url)
@@ -879,6 +981,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        ioPool.shutdownNow()
         updates.close()
         closePortal()
         root.removeAllViews()

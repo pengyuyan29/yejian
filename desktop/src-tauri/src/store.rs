@@ -657,6 +657,7 @@ pub fn summarize_article(d: &Value, active_id: &str) -> Value {
     json!({
         "id": id,
         "title": if title.is_empty() { "未命名文章" } else { title },
+        "category": d.get("category").and_then(|v| v.as_str()).unwrap_or(""),
         "theme": d.get("theme").and_then(|v| v.as_str()).unwrap_or("#2d5b94"),
         "skin": d.get("skin").cloned().unwrap_or(Value::Null),
         "updated": d.get("updated").and_then(|v| v.as_i64()).unwrap_or(0),

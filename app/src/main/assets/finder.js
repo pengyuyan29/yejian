@@ -11,6 +11,57 @@ const localTextCache = new Map()
 const finderDirCache = new Map()
 const finderMediaCache = new Map()
 const finderPendingAsync = new Set()
+const finderAsyncWaiters = new Map()
+let finderSearchTimer = null
+
+window.__yjAsyncResolve = (reqId, payload) => {
+  const fn = finderAsyncWaiters.get(reqId)
+  if (!fn) return
+  finderAsyncWaiters.delete(reqId)
+  fn(payload)
+}
+
+function invokeAndroidAsync(bridgeMethod, ...args) {
+  return new Promise((resolve, reject) => {
+    if (!window.Yejian || typeof window.Yejian[bridgeMethod] !== 'function') {
+      reject(new Error('bridge unavailable'))
+      return
+    }
+    const reqId = 'yj-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+    const timer = setTimeout(() => {
+      if (finderAsyncWaiters.delete(reqId)) reject(new Error('timeout'))
+    }, 15000)
+    finderAsyncWaiters.set(reqId, (raw) => {
+      clearTimeout(timer)
+      resolve(raw)
+    })
+    try {
+      window.Yejian[bridgeMethod](reqId, ...args)
+    } catch (e) {
+      clearTimeout(timer)
+      finderAsyncWaiters.delete(reqId)
+      reject(e)
+    }
+  })
+}
+
+function callListMediaAsync(b, q) {
+  if (window.Yejian?.listMediaAsync) return window.Yejian.listMediaAsync(b, q)
+  if (window.Yejian?.listMediaAsyncBridge) return invokeAndroidAsync('listMediaAsyncBridge', b, q)
+  return null
+}
+
+function callListLocalDirAsync(r, m, q) {
+  if (window.Yejian?.listLocalDirAsync) return window.Yejian.listLocalDirAsync(r, m, q)
+  if (window.Yejian?.listLocalDirAsyncBridge) return invokeAndroidAsync('listLocalDirAsyncBridge', r, m, q)
+  return null
+}
+
+function callReadLocalTextAsync(r) {
+  if (window.Yejian?.readLocalTextAsync) return window.Yejian.readLocalTextAsync(r)
+  if (window.Yejian?.readLocalTextAsyncBridge) return invokeAndroidAsync('readLocalTextAsyncBridge', r)
+  return null
+}
 
 const builtInSampleDocs = [
   {
@@ -133,12 +184,12 @@ function collectBuiltInImages() {
 function loadDeviceMedia(bucket = 'all', query = '') {
   const b = bucket || 'all'
   const q = query || ''
-  if (window.Yejian?.listMediaAsync) {
+  if (window.Yejian?.listMediaAsync || window.Yejian?.listMediaAsyncBridge) {
     const key = b + '\0' + q
     if (finderMediaCache.has(key)) return finderMediaCache.get(key)
     if (!finderPendingAsync.has('media:' + key)) {
       finderPendingAsync.add('media:' + key)
-      Promise.resolve(window.Yejian.listMediaAsync(b, q))
+      Promise.resolve(callListMediaAsync(b, q))
         .then((res) => {
           const data = typeof res === 'string' ? JSON.parse(res) : res
           finderMediaCache.set(key, { supported: true, ...(data || {}) })
@@ -171,12 +222,12 @@ function loadLocalDir(relPath = '', mode = 'image', query = '') {
   const r = relPath || ''
   const m = mode || 'image'
   const q = query || ''
-  if (window.Yejian?.listLocalDirAsync) {
+  if (window.Yejian?.listLocalDirAsync || window.Yejian?.listLocalDirAsyncBridge) {
     const key = r + '\0' + m + '\0' + q
     if (finderDirCache.has(key)) return finderDirCache.get(key)
     if (!finderPendingAsync.has('dir:' + key)) {
       finderPendingAsync.add('dir:' + key)
-      Promise.resolve(window.Yejian.listLocalDirAsync(r, m, q))
+      Promise.resolve(callListLocalDirAsync(r, m, q))
         .then((res) => {
           const data = typeof res === 'string' ? JSON.parse(res) : res
           finderDirCache.set(key, { supported: true, ...(data || {}) })
@@ -203,10 +254,10 @@ function loadLocalDir(relPath = '', mode = 'image', query = '') {
 function readLocalDocText(relPath) {
   if (!relPath) return { ok: false, error: '当前环境不支持直接读取本机文本' }
   if (localTextCache.has(relPath)) return localTextCache.get(relPath)
-  if (window.Yejian?.readLocalTextAsync) {
+  if (window.Yejian?.readLocalTextAsync || window.Yejian?.readLocalTextAsyncBridge) {
     if (!finderPendingAsync.has('text:' + relPath)) {
       finderPendingAsync.add('text:' + relPath)
-      Promise.resolve(window.Yejian.readLocalTextAsync(relPath))
+      Promise.resolve(callReadLocalTextAsync(relPath))
         .then((res) => {
           const data = typeof res === 'string' ? JSON.parse(res) : res
           if (data?.ok) localTextCache.set(relPath, data)
@@ -234,9 +285,9 @@ async function readLocalDocTextAsync(relPath) {
   if (!relPath) return { ok: false, error: '当前环境不支持直接读取本机文本' }
   const cached = localTextCache.get(relPath)
   if (cached && !cached.loading) return cached
-  if (window.Yejian?.readLocalTextAsync) {
+  if (window.Yejian?.readLocalTextAsync || window.Yejian?.readLocalTextAsyncBridge) {
     try {
-      const res = await window.Yejian.readLocalTextAsync(relPath)
+      const res = await callReadLocalTextAsync(relPath)
       const data = typeof res === 'string' ? JSON.parse(res) : res
       if (data?.ok) localTextCache.set(relPath, data)
       return data || { ok: false, error: '读取本机文件失败' }
@@ -756,14 +807,19 @@ function renderFinder() {
   if (searchInput) {
     searchInput.oninput = () => {
       if (!finderState) return
-      finderState.query = searchInput.value
+      const nextVal = searchInput.value
       const pos = searchInput.selectionStart
-      renderFinder()
-      const next = $('finderSearchInput')
-      if (next) {
-        next.focus()
-        next.setSelectionRange(pos, pos)
-      }
+      clearTimeout(finderSearchTimer)
+      finderSearchTimer = setTimeout(() => {
+        if (!finderState) return
+        finderState.query = nextVal
+        renderFinder()
+        const next = $('finderSearchInput')
+        if (next) {
+          next.focus()
+          next.setSelectionRange(pos, pos)
+        }
+      }, 180)
     }
   }
   const zone = $('finderDropZone')

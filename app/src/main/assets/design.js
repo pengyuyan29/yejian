@@ -58,6 +58,12 @@ const paths = {
   rotateRight: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
   flipH: 'M12 3v18M8 7l-5 5 5 5V7zM16 7l5 5-5 5V7z',
   flipV: 'M3 12h18M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z',
+  tag: 'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01',
+  edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z',
+  checkSquare: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  square: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
+  folderPlus: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11v6M9 14h6',
+  keyboardHide: 'M4 5h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm4 4h.01M12 9h.01M16 9h.01M8 12h8M9 19l3 3 3-3',
 }
 const icon = (name) =>
   name === 'logo'
@@ -241,8 +247,8 @@ const themes = [
     '留出空白，才看得清生活的纹理。',
   ],
 ]
-function makeDoc(i) {
-  const d = { id: uid(), title: '', theme: colors[0], blocks: [], updated: Date.now() }
+function makeDoc(i, category = '') {
+  const d = { id: uid(), title: '', theme: colors[0], category: String(category || '').trim(), blocks: [], updated: Date.now() }
   if (i === -1) {
     d.blocks = [block('text', 0, '')]
     return d
@@ -320,7 +326,53 @@ function computeFlowPositions(blocks) {
     return 'last'
   })
 }
+function sanitizeCustomHtml(raw) {
+  let s = String(raw || '').trim()
+  s = s.replace(/<(script|iframe|object|embed|form|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+  s = s.replace(/<(script|iframe|object|embed|form|style)\b[^>]*\/?>/gi, '')
+  s = s.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+  s = s.replace(/javascript:/gi, '')
+  return s
+}
+function renderCustomTemplateHtml(tpl, opts = {}) {
+  const safe = sanitizeCustomHtml(tpl)
+  const theme = opts.theme || '#2d5b94'
+  const accent = opts.accent || theme
+  const num = opts.number || '01'
+  const label = opts.label || ''
+  const rawText = opts.text ?? ''
+  const indentStyle =
+    opts.indent === true ? 'display:block;text-indent:2em;' : opts.indent === false ? 'display:block;text-indent:0;' : ''
+  const textHtml = opts.editable
+    ? '<span' +
+      (indentStyle ? ' style="' + indentStyle + '"' : '') +
+      ' data-key="text" contenteditable="false" spellcheck="false">' +
+      (esc(rawText).replace(/\n/g, '<br>') || '双击编辑文字') +
+      '</span>'
+    : indentStyle
+      ? '<span style="' + indentStyle + '">' + esc(rawText).replace(/\n/g, '<br>') + '</span>'
+      : esc(rawText).replace(/\n/g, '<br>')
+  return safe
+    .replace(/\{\{text\}\}/g, textHtml)
+    .replace(/\{\{theme\}\}/g, esc(theme))
+    .replace(/\{\{accent\}\}/g, esc(accent))
+    .replace(/\{\{number\}\}/g, esc(num))
+    .replace(/\{\{label\}\}/g, esc(label))
+}
 function render(b, c, edit = false, flow = 'single') {
+  if (b && (b.kind === 'custom' || b.customHtml)) {
+    const inner = renderCustomTemplateHtml(b.customHtml || '', {
+      theme: c || '#2d5b94',
+      accent: b.color || c || '#2d5b94',
+      number: b.number || '01',
+      label: b.label || '',
+      text: b.text || '',
+      indent: typeof b.indent === 'boolean' ? b.indent : undefined,
+      editable: Boolean(edit),
+    })
+    const wrapIndent = b.indent === true ? ';text-indent:2em' : b.indent === false ? ';text-indent:0' : ''
+    return '<section style="box-sizing:border-box;width:100%' + wrapIndent + '">' + inner + '</section>'
+  }
   if (b.art) return artRender(b, c, edit, flow)
   if (b.skin && bySkin.has(b.skin))
     return skinRender(b, b.ownAccent ? bySkin.get(b.skin).primary : c, edit, bySkin.get(b.skin), flow)

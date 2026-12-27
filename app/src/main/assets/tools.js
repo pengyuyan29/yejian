@@ -1140,7 +1140,8 @@ async function duplicateDoc(id) {
   copy.updated = Date.now()
   copy.blocks = copy.blocks.map((b) => ({ ...b, id: uid() }))
   await request(dbStore('readwrite').put(copy))
-  await docs()
+  if (typeof window.onDocMutated === 'function') window.onDocMutated(copy)
+  await docs(true)
   notify('已复制文章副本')
 }
 

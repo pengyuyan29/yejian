@@ -546,8 +546,8 @@ fn tools_schema() -> Value {
         { "name": "list_articles", "description": "列出文章库中的全部文章", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "get_article", "description": "读取指定文章（默认当前文章）的完整组件与统计信息", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "include_image_data": { "type": "boolean" } } } },
         { "name": "list_styles_and_templates", "description": "获取全部组件类型、6 套色系、14 套插画系列与 28+ 全文主题模板", "inputSchema": { "type": "object", "properties": {} } },
-        { "name": "create_article", "description": "创建新推文（支持结构化 blocks、custom_component_id 或 Markdown）并设为当前打开文章", "inputSchema": { "type": "object", "properties": { "title": { "type": "string" }, "theme": { "type": "string" }, "markdown": { "type": "string" }, "scheme": { "type": "string" }, "blocks": { "type": "array", "items": { "type": "object" } }, "template_id": { "type": "string" }, "set_active": { "type": "boolean" } } } },
-        { "name": "update_article_meta", "description": "修改文章标题或主题色", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "title": { "type": "string" }, "theme": { "type": "string" } } } },
+        { "name": "create_article", "description": "创建新推文（支持结构化 blocks、custom_component_id 或 Markdown，可指定分类 category）并设为当前打开文章", "inputSchema": { "type": "object", "properties": { "title": { "type": "string" }, "category": { "type": "string" }, "theme": { "type": "string" }, "markdown": { "type": "string" }, "scheme": { "type": "string" }, "blocks": { "type": "array", "items": { "type": "object" } }, "template_id": { "type": "string" }, "set_active": { "type": "boolean" } } } },
+        { "name": "update_article_meta", "description": "修改文章标题、分类或主题色", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "title": { "type": "string" }, "category": { "type": "string" }, "theme": { "type": "string" } } } },
         { "name": "add_block", "description": "插入新组件（标题/正文/图片/引用/分隔线/双栏/表格/插画/自制组件 custom_component_id 或 custom_html）", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "index": { "type": "integer" }, "block": { "type": "object" } }, "required": ["block"] } },
         { "name": "update_block", "description": "修改指定索引或 ID 的组件内容、图片或样式", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "block_index": { "type": "integer" }, "block_id": { "type": "string" }, "patch": { "type": "object" } }, "required": ["patch"] } },
         { "name": "delete_block", "description": "删除文章中的一个组件", "inputSchema": { "type": "object", "properties": { "article_id": { "type": "string" }, "block_index": { "type": "integer" }, "block_id": { "type": "string" } } } },
@@ -743,7 +743,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let id = d.get("id").and_then(|v| v.as_str()).unwrap_or("");
             let title = d.get("title").and_then(|v| v.as_str()).unwrap_or("未命名文章");
             log_it(true, &format!("读取《{title}》"), id);
-            Ok(json!({ "id": id, "title": title, "theme": d.get("theme"), "skin": d.get("skin"), "updated": d.get("updated"), "stats": article_stats(&d), "blocks": blocks }))
+            Ok(json!({ "id": id, "title": title, "category": d.get("category").and_then(|v| v.as_str()).unwrap_or(""), "theme": d.get("theme"), "skin": d.get("skin"), "updated": d.get("updated"), "stats": article_stats(&d), "blocks": blocks }))
         }
         "list_styles_and_templates" => {
             log_it(true, "查询模板与插画组件目录", "");
@@ -761,6 +761,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
                 json!({ "title": "未命名文章", "theme": "#2d5b94", "blocks": [] })
             };
             if let Some(t) = args.get("title").and_then(|v| v.as_str()) { d["title"] = json!(t); }
+            if let Some(cat) = args.get("category").and_then(|v| v.as_str()) { d["category"] = json!(cat.trim()); }
             if let Some(th) = args.get("theme").and_then(|v| v.as_str()) { d["theme"] = json!(th); }
             if let Some(specs) = args.get("blocks").and_then(|v| v.as_array()) {
                 let arr = d.get_mut("blocks").and_then(|b| b.as_array_mut()).unwrap();
@@ -792,6 +793,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
         "update_article_meta" => {
             let mut d = resolve_target_doc(args)?;
             if let Some(t) = args.get("title").and_then(|v| v.as_str()) { d["title"] = json!(t); }
+            if let Some(cat) = args.get("category").and_then(|v| v.as_str()) { d["category"] = json!(cat.trim()); }
             if let Some(th) = args.get("theme").and_then(|v| v.as_str()) {
                 d["theme"] = json!(th);
                 if args.get("unify_accent").and_then(|v| v.as_bool()).unwrap_or(true) {
@@ -806,7 +808,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("更新元信息《{title}》");
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "id": id, "title": title, "theme": saved.get("theme"), "stats": article_stats(&saved) }))
+            Ok(json!({ "id": id, "title": title, "category": saved.get("category").and_then(|v| v.as_str()).unwrap_or(""), "theme": saved.get("theme"), "stats": article_stats(&saved) }))
         }
         "add_block" => {
             let mut d = resolve_target_doc(args)?;

@@ -1,6 +1,75 @@
 'use strict'
 let sending = false
 let coverSrc = ''
+let batchDraftResolver = null
+let pendingBatchSyncIds = null
+let batchSyncState = null
+
+function firstDocPhoto(d) {
+  if (!d?.blocks) return ''
+  for (const b of d.blocks) {
+    if (!hasPhoto(b)) continue
+    if (b.src) return b.src
+    if (b.kind === 'grid' && b.variant === 3 && b.src2) return b.src2
+  }
+  return ''
+}
+
+function validateArticleForDraft(d, coverVal) {
+  const title = String(d?.title || '').trim()
+  if (!title) return { ok: false, reason: '缺少文章标题' }
+  if ([...title].length > 64) return { ok: false, reason: '标题超过 64 字' }
+  const hasBody = (d?.blocks || []).some((b) => (b.text || '').trim() || (b.other || '').trim() || hasPhoto(b) || b.kind === 'table' || b.kind === 'custom')
+  if (!hasBody) return { ok: false, reason: '正文与图片为空' }
+  if (!coverVal) return { ok: false, reason: '缺少封面（点击左侧选图或设置默认封面）', needCover: true }
+  return { ok: true, reason: '' }
+}
+
+async function buildDraftPayload(targetDoc, coverSrcVal, author, digest, onProgress) {
+  const data = clone(targetDoc)
+  for (const skin of data.savedSkins || []) bySkin.set(skin.id, skin)
+  for (const item of data.savedArt || []) if (item?.motif && item?.art) registerCustomArt(item.motif, item.art)
+  const ids = new Map()
+  const images = []
+  async function add(src) {
+    if (ids.has(src)) return ids.get(src)
+    onProgress?.('正在处理第 ' + (images.length + 1) + ' 张图片…')
+    const encoded = src.startsWith('data:image/jpeg;base64,') ? src : await jpeg(src)
+    if (encoded.length > 1333300) {
+      throw Error('第 ' + (images.length + 1) + ' 张图片太大，请裁剪或更换图片。')
+    }
+    const id = images.push(encoded.split(',')[1]) - 1
+    ids.set(src, id)
+    return id
+  }
+  for (const b of data.blocks) {
+    if (hasPhoto(b)) {
+      b.src = 'yj:' + (await add(b.src))
+      if (b.kind === 'grid' && b.variant === 3) b.src2 = 'yj:' + (await add(b.src2))
+    }
+  }
+  const cover = await add(coverSrcVal)
+  await prepareArt(data, async (src) => 'yj:' + (await add(src)))
+  const safeHtml = await prepareDraftHtml(output(data), add)
+  if (images.length > 40) throw Error('图片和插画合计超过 40 张，请减少图片后重试。')
+  const json = JSON.stringify({
+    title: data.title.trim(),
+    html: safeHtml,
+    images,
+    cover,
+    author: String(author || '').trim().slice(0, 16),
+    digest: String(digest || '').trim().slice(0, 120),
+  })
+  if (json.length > 16000000) throw Error('图文超过传输上限，请减少图片。')
+  return json
+}
+
+function sendDraftPayloadAsync(json) {
+  return new Promise((resolve) => {
+    batchDraftResolver = resolve
+    Yejian.draft('send', json)
+  })
+}
 function syncDialog() {
   if (!window.Yejian?.draft) return notify('当前环境暂不支持公众号同步')
   if (sending) return notify('正在同步，请稍候')
@@ -69,7 +138,10 @@ function connectionDialog(message = '') {
       '</div>' +
       btn('checkDraft', 'check', '测试连接并保存', 'primary wide') +
       (paired
-        ? btn('sync', 'send', '返回草稿设置', 'wide') + btn('unpair', '', '清除本机连接码', 'danger wide')
+        ? (pendingBatchSyncIds?.length
+            ? btn('batchSyncResume', 'send', '继续批量同步（' + pendingBatchSyncIds.length + ' 篇）', 'wide')
+            : btn('sync', 'send', '返回草稿设置', 'wide')) +
+          btn('unpair', '', '清除本机连接码', 'danger wide')
         : '') +
       btn('helpTab:sync', 'book', '公众号一键导入配置指引…', 'wide'),
     'draft',
@@ -106,12 +178,19 @@ function connectDraft(action) {
   Yejian.draft(action, key)
 }
 function draftResult(action, result) {
+  if (action === 'send' && batchDraftResolver) {
+    const resolve = batchDraftResolver
+    batchDraftResolver = null
+    resolve(result || { error: '未收到服务器响应' })
+    return
+  }
   lockDraft(false)
   if (result.error) return statusDraft(result.error, true)
   if (action === 'clear') return connectionDialog('已清除本机连接码。')
   if (action === 'check') {
     connectionDialog('连接成功 · AppID 尾号 ' + result.account + ' · 现有 ' + result.count + ' 篇草稿')
-    $('dialog').querySelector('[data-do="sync"] span').textContent = '继续同步'
+    const nextBtn = $('dialog')?.querySelector('[data-do="batchSyncResume"] span, [data-do="sync"] span')
+    if (nextBtn) nextBtn.textContent = pendingBatchSyncIds?.length ? '继续批量同步（' + pendingBatchSyncIds.length + ' 篇）' : '继续同步'
     return
   }
   if (!result.media_id) return statusDraft('没有收到草稿编号，请到微信后台核对。', true)
@@ -345,41 +424,330 @@ async function sendDraft() {
   flushDraft()
   lockDraft(true)
   try {
-    const data = clone(doc),
-      ids = new Map(),
-      images = []
-    async function add(src) {
-      if (ids.has(src)) return ids.get(src)
-      statusDraft('正在处理第 ' + (images.length + 1) + ' 张图片…')
-      const data = src.startsWith('data:image/jpeg;base64,') ? src : await jpeg(src)
-      if (data.length > 1333300)
-        throw Error('第 ' + (images.length + 1) + ' 张图片太大，请裁剪或更换图片。')
-      const id = images.push(data.split(',')[1]) - 1
-      ids.set(src, id)
-      return id
-    }
-    for (const b of data.blocks)
-      if (hasPhoto(b)) {
-        b.src = 'yj:' + (await add(b.src))
-        if (b.kind === 'grid' && b.variant === 3) b.src2 = 'yj:' + (await add(b.src2))
-      }
-    const cover = await add(coverSrc)
-    await prepareArt(data, async (src) => 'yj:' + (await add(src)))
-    const safeHtml = await prepareDraftHtml(output(data), add)
-    if (images.length > 40) throw Error('图片和插画合计超过 40 张，请减少图片后重试。')
-    const json = JSON.stringify({
-      title: data.title.trim(),
-      html: safeHtml,
-      images,
-      cover,
-      author,
-      digest,
-    })
-    if (json.length > 16000000) throw Error('图文超过传输上限，请减少图片。')
+    const json = await buildDraftPayload(doc, coverSrc, author, digest, (msg) => statusDraft(msg))
     statusDraft('正在上传图片并创建草稿，请保持应用打开…')
     Yejian.draft('send', json)
   } catch (e) {
     lockDraft(false)
     statusDraft(e.message || '准备图片失败', true)
+  }
+}
+
+async function batchSyncDialog(docIds) {
+  if (!window.Yejian?.draft) return notify('当前环境暂不支持公众号同步')
+  if (sending) return notify('正在同步，请稍候')
+  const ids = [...new Set((docIds || []).filter(Boolean))]
+  if (!ids.length) return notify('请先勾选至少一篇文章')
+  if (!Yejian.paired()) {
+    pendingBatchSyncIds = ids
+    return connectionDialog('批量同步前请先配置并测试自建公众号同步服务器。')
+  }
+  pendingBatchSyncIds = null
+  if (dirty) flushDraft()
+  const items = []
+  for (const id of ids) {
+    const d = await request(dbStore().get(id))
+    if (!d) continue
+    items.push({
+      id: d.id,
+      doc: d,
+      coverSrc: firstDocPhoto(d),
+      status: 'pending', // pending | running | ok | reused | error | skipped
+      message: '',
+      mediaId: '',
+    })
+  }
+  if (!items.length) return notify('未找到选中的文章')
+  batchSyncState = {
+    items,
+    author: localStorage.author || '',
+    defaultCover: '',
+    running: false,
+    finished: false,
+    stopRequested: false,
+    doneCount: 0,
+  }
+  renderBatchSyncDialog()
+}
+
+function renderBatchSyncDialog() {
+  const st = batchSyncState
+  if (!st) return
+  const total = st.items.length
+  const pct = total ? Math.round((st.doneCount * 100) / total) : 0
+  let readyCount = 0
+  let okCount = 0
+  let reusedCount = 0
+  let errCount = 0
+
+  const rowsHtml = st.items
+    .map((item, idx) => {
+      const effectiveCover = item.coverSrc || st.defaultCover
+      const check = validateArticleForDraft(item.doc, effectiveCover)
+      if (check.ok) readyCount++
+      if (item.status === 'ok') okCount++
+      if (item.status === 'reused') reusedCount++
+      if (item.status === 'error') errCount++
+
+      let rowCls = ''
+      let tagCls = ''
+      let tagText = check.ok ? '就绪' : '待完善'
+      let subText = check.ok
+        ? (item.doc.category ? item.doc.category + ' · ' : '') + item.doc.blocks.length + ' 个组件'
+        : check.reason
+      let subCls = check.ok ? '' : 'danger'
+
+      if (item.status === 'running') {
+        rowCls = 'is-running'
+        tagCls = 'running'
+        tagText = '同步中'
+        subText = item.message || '正在处理并上传…'
+        subCls = ''
+      } else if (item.status === 'ok') {
+        rowCls = 'is-ok'
+        tagCls = 'ok'
+        tagText = '已创建'
+        subText = '草稿编号：' + item.mediaId
+        subCls = 'ok'
+      } else if (item.status === 'reused') {
+        rowCls = 'is-ok'
+        tagCls = 'ok'
+        tagText = '已同步'
+        subText = '24 小时内已同步此版本 · ' + item.mediaId
+        subCls = 'ok'
+      } else if (item.status === 'error') {
+        rowCls = 'is-err'
+        tagCls = 'err'
+        tagText = '失败'
+        subText = item.message || '同步失败'
+        subCls = 'danger'
+      } else if (item.status === 'skipped') {
+        tagText = '已跳过'
+        subText = item.message || '用户已停止剩余任务'
+        subCls = ''
+      }
+
+      const coverBtn =
+        '<button type="button" class="batchRowCover" data-do="batchSyncPickCover:' +
+        idx +
+        '" title="点击更换此篇封面"' +
+        (st.running ? ' disabled' : '') +
+        '>' +
+        (effectiveCover ? '<img src="' + esc(effectiveCover) + '" alt="">' : '<span>选封面</span>') +
+        '</button>'
+
+      const opsHtml = !st.running && !st.finished
+        ? '<div class="batchRowOps">' +
+          '<button type="button" data-do="batchSyncMoveUp:' + idx + '" title="上移"' + (idx === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+          '<button type="button" data-do="batchSyncMoveDown:' + idx + '" title="下移"' + (idx === total - 1 ? ' disabled' : '') + '>' + icon('down') + '</button>' +
+          '<button type="button" class="danger" data-do="batchSyncRemove:' + idx + '" title="移出队列">' + icon('close') + '</button>' +
+          '</div>'
+        : ''
+
+      return (
+        '<div class="batchSyncRow ' +
+        rowCls +
+        '">' +
+        coverBtn +
+        '<div class="batchRowInfo"><strong>' +
+        esc(item.doc.title || '未命名文章') +
+        '</strong><small class="' +
+        subCls +
+        '">' +
+        esc(subText) +
+        '</small></div>' +
+        '<span class="batchStateTag ' +
+        tagCls +
+        '">' +
+        tagText +
+        '</span>' +
+        opsHtml +
+        '</div>'
+      )
+    })
+    .join('')
+
+  const progressHtml =
+    st.running || st.finished
+      ? '<div class="batchProgressBox">' +
+        '<div class="progressTop"><span>' +
+        (st.running
+          ? '正在按顺序同步至微信草稿箱，请保持应用打开…'
+          : '批量同步结束 · 新增 ' + okCount + ' 篇，复用 ' + reusedCount + ' 篇，失败 ' + errCount + ' 篇') +
+        '</span><strong>' +
+        st.doneCount +
+        ' / ' +
+        total +
+        '</strong></div>' +
+        '<div class="progressTrack"><i style="width:' +
+        pct +
+        '%"></i></div></div>'
+      : ''
+
+  let actionsHtml = ''
+  if (st.running) {
+    actionsHtml =
+      '<div class="dialogActions">' +
+      '<button type="button" class="dangerBtn" data-do="batchSyncStop"' +
+      (st.stopRequested ? ' disabled' : '') +
+      '>' +
+      icon('close') +
+      '<span>' +
+      (st.stopRequested ? '正在完成当前篇后停止…' : '停止剩余任务') +
+      '</span></button></div>'
+  } else if (st.finished) {
+    actionsHtml =
+      '<div class="dialogActions">' +
+      btn('docsKeep', 'folder', '返回文章库', 'bubble') +
+      (errCount > 0 ? btn('batchSyncRetryFailed', 'refresh', '重试失败项（' + errCount + '）', 'bubble') : '') +
+      btn('close', 'check', '完成', 'primary') +
+      '</div>'
+  } else {
+    actionsHtml =
+      '<div class="dialogActions">' +
+      btn('docsKeep', 'folder', '返回文章库', 'bubble') +
+      btn('connect', 'style', '连接设置', 'bubble') +
+      '<button type="button" class="primary" data-do="batchSyncRun"' +
+      (readyCount ? '' : ' disabled') +
+      '>' +
+      icon('send') +
+      '<span>开始批量同步（' +
+      readyCount +
+      ' 篇）</span></button></div>'
+  }
+
+  const prevScroll = $('dialog')?.querySelector('.batchSyncList')?.scrollTop || 0
+  showDialog(
+    '批量同步到微信草稿箱 <small>' + total + ' 篇</small>',
+    '<div class="draft">' +
+      '<div class="batchMetaGrid">' +
+      '<label style="margin:0">统一作者（选填）<input id="batchAuthorInput" maxlength="16" placeholder="选填，将应用到本次同步的文章" value="' +
+      esc(st.author) +
+      '"' +
+      (st.running ? ' disabled' : '') +
+      '></label>' +
+      '<div class="batchDefaultCoverWrap">' +
+      '<div class="batchDefaultThumb">' +
+      (st.defaultCover ? '<img src="' + esc(st.defaultCover) + '" alt="">' : '无图兜底') +
+      '</div>' +
+      '<button type="button" class="bubble" data-do="batchSyncPickDefaultCover"' +
+      (st.running ? ' disabled' : '') +
+      '>' +
+      icon('image') +
+      '<span>默认备用封面</span></button></div></div>' +
+      progressHtml +
+      '<div class="batchSyncList">' +
+      rowsHtml +
+      '</div>' +
+      '<div class="hint">按顺序逐篇创建独立微信草稿，仅存入草稿箱不会发布；若某篇失败不会中断其余文章。</div>' +
+      actionsHtml +
+      '</div>',
+    'batchSyncSheet',
+  )
+  const listEl = $('dialog')?.querySelector('.batchSyncList')
+  if (listEl && prevScroll) listEl.scrollTop = prevScroll
+  const authorEl = $('batchAuthorInput')
+  if (authorEl) {
+    authorEl.oninput = () => {
+      if (batchSyncState) batchSyncState.author = authorEl.value
+    }
+  }
+}
+
+async function runBatchSync(onlyFailed = false) {
+  const st = batchSyncState
+  if (!st || st.running || sending) return
+  const author = String(st.author || '').trim().slice(0, 16)
+  localStorage.author = author
+  st.running = true
+  st.finished = false
+  st.stopRequested = false
+  sending = true
+
+  const targets = st.items.filter((item) => {
+    if (onlyFailed) return item.status === 'error' || item.status === 'skipped'
+    return item.status !== 'ok' && item.status !== 'reused'
+  })
+  for (const item of targets) {
+    item.status = 'pending'
+    item.message = ''
+  }
+  st.doneCount = st.items.filter((x) => x.status === 'ok' || x.status === 'reused').length
+  renderBatchSyncDialog()
+
+  try {
+    for (const item of targets) {
+      if (st.stopRequested) {
+        item.status = 'skipped'
+        item.message = '已停止剩余任务'
+        continue
+      }
+      const coverVal = item.coverSrc || st.defaultCover
+      const check = validateArticleForDraft(item.doc, coverVal)
+      if (!check.ok) {
+        item.status = 'error'
+        item.message = check.reason
+        st.doneCount++
+        renderBatchSyncDialog()
+        continue
+      }
+      item.status = 'running'
+      item.message = '正在整理排版与图片…'
+      renderBatchSyncDialog()
+      try {
+        const json = await buildDraftPayload(item.doc, coverVal, author, '', (msg) => {
+          item.message = msg
+          renderBatchSyncDialog()
+        })
+        item.message = '正在上传图片并创建微信草稿…'
+        renderBatchSyncDialog()
+        const result = await sendDraftPayloadAsync(json)
+        if (result?.error) {
+          item.status = 'error'
+          item.message = result.error
+        } else if (result?.media_id) {
+          item.status = result.reused ? 'reused' : 'ok'
+          item.mediaId = result.media_id
+          item.message = ''
+        } else {
+          item.status = 'error'
+          item.message = '未收到草稿编号，请到微信后台核对。'
+        }
+      } catch (e) {
+        item.status = 'error'
+        item.message = e?.message || '同步失败'
+      }
+      st.doneCount++
+      renderBatchSyncDialog()
+    }
+  } finally {
+    st.running = false
+    st.finished = true
+    sending = false
+    batchDraftResolver = null
+    renderBatchSyncDialog()
+  }
+}
+
+function pickBatchCover(itemIndex = -1) {
+  if (!batchSyncState || batchSyncState.running) return
+  if (typeof openFilePicker === 'function') {
+    openFilePicker({
+      mode: 'image',
+      title: itemIndex >= 0 ? '选择该篇封面' : '选择默认备用封面',
+      confirmLabel: '设为封面',
+      onSelect: async (picked) => {
+        if (!batchSyncState || batchSyncState.running) return
+        const data = picked.src.startsWith('data:image/jpeg;') ? picked.src : await jpeg(picked.src)
+        if (itemIndex >= 0 && batchSyncState.items[itemIndex]) {
+          batchSyncState.items[itemIndex].coverSrc = data
+        } else {
+          batchSyncState.defaultCover = data
+        }
+        renderBatchSyncDialog()
+      },
+    })
+  } else {
+    notify('请在文件选择器中选择封面')
   }
 }

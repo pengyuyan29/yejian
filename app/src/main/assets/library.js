@@ -465,6 +465,92 @@ function extraSamples(k) {
     })
     .join('')
 }
+const ARTICLE_CAT_COLORS = ['#2d5b94', '#278477', '#bc6948', '#946097', '#c24f69', '#2c4c70', '#1976d2', '#e86a33']
+const articleLibState = {
+  activeCat: '__all__',
+  query: '',
+  selectMode: false,
+  selectedIds: new Set(),
+  addingCat: false,
+  editingCat: '',
+  listCache: [],
+}
+
+function catColorFor(name) {
+  let h = 0
+  const s = String(name || '')
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return ARTICLE_CAT_COLORS[h % ARTICLE_CAT_COLORS.length]
+}
+
+function getStoredArticleCategories() {
+  try {
+    const raw = JSON.parse(localStorage.articleCategories || '[]')
+    if (Array.isArray(raw)) {
+      const seen = new Set()
+      const out = []
+      for (const item of raw) {
+        const name = String(item || '').trim().slice(0, 24)
+        if (name && !seen.has(name)) {
+          seen.add(name)
+          out.push(name)
+        }
+      }
+      return out
+    }
+  } catch {}
+  return []
+}
+
+function saveArticleCategories(cats, silentDesktop = false) {
+  const seen = new Set()
+  const clean = []
+  for (const c of cats || []) {
+    const name = String(c || '').trim().slice(0, 24)
+    if (name && !seen.has(name)) {
+      seen.add(name)
+      clean.push(name)
+    }
+  }
+  localStorage.articleCategories = JSON.stringify(clean)
+  if (!silentDesktop && typeof window.onArticleCategoriesChanged === 'function') {
+    window.onArticleCategoriesChanged(clean)
+  }
+  return clean
+}
+
+function getMergedArticleCategories(list = articleLibState.listCache) {
+  const base = getStoredArticleCategories()
+  const seen = new Set(base)
+  let changed = false
+  for (const d of list || []) {
+    const c = String(d?.category || '').trim().slice(0, 24)
+    if (c && !seen.has(c)) {
+      seen.add(c)
+      base.push(c)
+      changed = true
+    }
+  }
+  if (changed) saveArticleCategories(base, false)
+  return base
+}
+
+function getFilteredArticleList() {
+  const list = articleLibState.listCache || []
+  const kw = articleLibState.query.toLowerCase().trim()
+  const cat = articleLibState.activeCat
+  return list.filter((d) => {
+    const dc = String(d.category || '').trim()
+    if (cat === '__uncat__' && dc) return false
+    if (cat !== '__all__' && cat !== '__uncat__' && dc !== cat) return false
+    if (!kw) return true
+    return [d.title, dc, ...(d.blocks || []).flatMap((b) => [b.text, b.other])]
+      .join(' ')
+      .toLowerCase()
+      .includes(kw)
+  })
+}
+
 function articleCard(d) {
   for (const skin of d.savedSkins || []) bySkin.set(skin.id, skin)
   for (const item of d.savedArt || []) if (item?.motif && item?.art) registerCustomArt(item.motif, item.art)
@@ -490,14 +576,31 @@ function articleCard(d) {
       '">' +
       (heading ? render({ ...heading, size: 17 }, d.theme) : esc((d.title || '未命名文章').slice(0, 18))) +
       '</div>'
+  const checked = articleLibState.selectedIds.has(d.id)
+  const catName = String(d.category || '').trim()
+  const openAction = articleLibState.selectMode ? 'artToggleSelect:' + d.id : 'open:' + d.id
   return (
     '<div class="doc ' +
-    (d.id === doc.id ? 'here' : '') +
-    '"><button class="openCard" data-do="open:' +
-    d.id +
+    (d.id === doc.id ? 'here ' : '') +
+    (checked ? 'is-checked' : '') +
+    '">' +
+    '<button type="button" class="docCheckBtn ' +
+    (checked ? 'checked' : '') +
+    '" data-do="artToggleSelect:' +
+    esc(d.id) +
+    '" aria-label="' +
+    (checked ? '取消勾选' : '勾选文章') +
+    '" title="' +
+    (checked ? '取消勾选' : '勾选用于批量同步或分类') +
+    '">' +
+    icon('check') +
+    '</button>' +
+    '<button type="button" class="openCard" data-do="' +
+    esc(openAction) +
     '"><div class="cover">' +
     thumb +
     (d.id === doc.id ? '<small>编辑中</small>' : '') +
+    (catName ? '<span class="docCatPill">' + esc(catName) + '</span>' : '') +
     '</div><b>' +
     esc(d.title || '未命名文章') +
     '</b><p>' +
@@ -508,35 +611,411 @@ function articleCard(d) {
     d.blocks.length +
     ' 个组件</footer></button>' +
     '<div class="cardOps">' +
+    mini('artCatMenu:' + d.id, 'tag', catName ? '分类：' + catName : '设置分类', 'cardCopy') +
     mini('dup:' + d.id, 'copy', '复制文章', 'cardCopy') +
     mini('remove:' + d.id, 'del', '删除文章', 'danger') +
     '</div>' +
     '</div>'
   )
 }
-async function docs() {
-  if (dirty) flushDraft()
-  const list = (await request(dbStore().getAll())).sort((a, b) => b.updated - a.updated)
-  showDialog(
-    '文章库 · ' + list.length,
-    '<div class="libraryTools"><input type="search" placeholder="搜索标题或正文" id="findDoc">' +
-      btn('new', 'add', '新建文章', 'primary') +
-      '</div><div class="cardGrid" id="cardGrid"></div>',
-    'articles',
-  )
-  const filter = () => {
-    const keyword = $('findDoc').value.toLowerCase().trim()
-    $('cardGrid').innerHTML =
-      list
-        .filter((d) =>
-          [d.title, ...d.blocks.flatMap((b) => [b.text, b.other])]
-            .join(' ')
-            .toLowerCase()
-            .includes(keyword),
-        )
-        .map(articleCard)
-        .join('') || '<p>没有找到匹配的文章</p>'
+
+function renderArticlesDialogBody() {
+  const list = articleLibState.listCache || []
+  const cats = getMergedArticleCategories(list)
+  if (
+    articleLibState.activeCat !== '__all__' &&
+    articleLibState.activeCat !== '__uncat__' &&
+    !cats.includes(articleLibState.activeCat)
+  ) {
+    articleLibState.activeCat = '__all__'
   }
-  $('findDoc').oninput = filter
-  filter()
+  const existingIds = new Set(list.map((d) => d.id))
+  for (const id of [...articleLibState.selectedIds]) {
+    if (!existingIds.has(id)) articleLibState.selectedIds.delete(id)
+  }
+
+  const uncatCount = list.filter((d) => !String(d.category || '').trim()).length
+  const catCounts = new Map()
+  for (const d of list) {
+    const c = String(d.category || '').trim()
+    if (c) catCounts.set(c, (catCounts.get(c) || 0) + 1)
+  }
+
+  const addFormHtml = articleLibState.addingCat
+    ? '<div class="artCatForm">' +
+      '<input id="artNewCatInput" class="artCatInput" type="text" maxlength="24" placeholder="输入新分类名称（回车保存）">' +
+      '<div class="artCatFormOps">' +
+      '<button type="button" class="bubble" data-do="artCatCancel">取消</button>' +
+      '<button type="button" class="primary" data-do="artCatSaveNew">添加</button>' +
+      '</div></div>'
+    : ''
+
+  const catItemsHtml = cats.length
+    ? cats
+        .map((c) => {
+          const active = articleLibState.activeCat === c
+          if (articleLibState.editingCat === c) {
+            return (
+              '<div class="artCatForm">' +
+              '<input id="artRenameCatInput" class="artCatInput" type="text" maxlength="24" value="' +
+              esc(c) +
+              '" placeholder="输入新名称">' +
+              '<div class="artCatFormOps">' +
+              '<button type="button" class="bubble" data-do="artCatCancel">取消</button>' +
+              '<button type="button" class="primary" data-do="artCatSaveRename:' +
+              encodeURIComponent(c) +
+              '">保存</button>' +
+              '</div></div>'
+            )
+          }
+          return (
+            '<div class="artCatRow ' +
+            (active ? 'is-active' : '') +
+            '">' +
+            '<button type="button" class="artCatBtn ' +
+            (active ? 'is-active' : '') +
+            '" data-do="artCatSelect:' +
+            encodeURIComponent(c) +
+            '"><i class="artCatDot" style="background:' +
+            catColorFor(c) +
+            '"></i><span class="artCatName">' +
+            esc(c) +
+            '</span><span class="artCatCount">' +
+            (catCounts.get(c) || 0) +
+            '</span></button>' +
+            '<div class="artCatRowOps">' +
+            '<button type="button" data-do="artCatStartRename:' +
+            encodeURIComponent(c) +
+            '" title="重命名分类" aria-label="重命名分类">' +
+            icon('edit') +
+            '</button>' +
+            '<button type="button" class="danger" data-do="artCatDelete:' +
+            encodeURIComponent(c) +
+            '" title="删除分类" aria-label="删除分类">' +
+            icon('del') +
+            '</button></div></div>'
+          )
+        })
+        .join('')
+    : '<div class="artCatEmpty">点击右上角「新建」创建分类，可按栏目/专题整理文章。</div>'
+
+  const sidebarHtml =
+    '<aside class="articlesSidebar" aria-label="文章分类">' +
+    '<div class="artCatListWrap">' +
+    '<div class="artCatRow ' +
+    (articleLibState.activeCat === '__all__' ? 'is-active' : '') +
+    '"><button type="button" class="artCatBtn ' +
+    (articleLibState.activeCat === '__all__' ? 'is-active' : '') +
+    '" data-do="artCatSelect:__all__">' +
+    icon('folder') +
+    '<span class="artCatName">全部文章</span><span class="artCatCount">' +
+    list.length +
+    '</span></button></div>' +
+    '<div class="artCatRow ' +
+    (articleLibState.activeCat === '__uncat__' ? 'is-active' : '') +
+    '"><button type="button" class="artCatBtn ' +
+    (articleLibState.activeCat === '__uncat__' ? 'is-active' : '') +
+    '" data-do="artCatSelect:__uncat__">' +
+    icon('docFile') +
+    '<span class="artCatName">未分类</span><span class="artCatCount">' +
+    uncatCount +
+    '</span></button></div>' +
+    '</div>' +
+    '<div class="artCatHead"><span>自定义分类</span>' +
+    '<button type="button" class="artCatAddBtn" data-do="artCatStartAdd">' +
+    icon('add') +
+    '<span>新建</span></button></div>' +
+    addFormHtml +
+    '<div class="artCatListWrap">' +
+    catItemsHtml +
+    '</div></aside>'
+
+  const filtered = getFilteredArticleList()
+  const selCount = articleLibState.selectedIds.size
+  const allFilteredChecked = filtered.length > 0 && filtered.every((d) => articleLibState.selectedIds.has(d.id))
+  const showBatch = articleLibState.selectMode || selCount > 0
+
+  const batchBarHtml = showBatch
+    ? '<div class="batchBar">' +
+      '<span class="batchCount">已选 ' +
+      selCount +
+      ' 篇</span>' +
+      '<button type="button" class="bubble" data-do="' +
+      (allFilteredChecked ? 'artSelectNone' : 'artSelectAll') +
+      '">' +
+      icon(allFilteredChecked ? 'square' : 'checkSquare') +
+      '<span>' +
+      (allFilteredChecked ? '取消全选' : '全选本栏') +
+      '</span></button>' +
+      '<button type="button" class="bubble" data-do="artBatchCatMenu"' +
+      (selCount ? '' : ' disabled') +
+      '>' +
+      icon('tag') +
+      '<span>移至分类</span></button>' +
+      '<button type="button" class="primary" data-do="batchSyncStart"' +
+      (selCount ? '' : ' disabled') +
+      '>' +
+      icon('send') +
+      '<span>批量同步公众号' +
+      (selCount ? ' (' + selCount + ')' : '') +
+      '</span></button>' +
+      '<button type="button" class="bubble danger" data-do="artBatchDeleteConfirm"' +
+      (selCount ? '' : ' disabled') +
+      '>' +
+      icon('del') +
+      '<span>删除</span></button>' +
+      '</div>'
+    : ''
+
+  const gridHtml =
+    filtered.map(articleCard).join('') ||
+    '<p class="artCatEmpty">' +
+      (articleLibState.query ? '当前分类下没有找到匹配的文章' : '此分类暂无文章，可点击右上角「新建文章」或从其他分类移入。') +
+      '</p>'
+
+  const mainHtml =
+    '<section class="articlesMain">' +
+    '<div class="libraryTools">' +
+    '<input type="search" placeholder="搜索标题、正文或分类" id="findDoc" value="' +
+    esc(articleLibState.query) +
+    '">' +
+    '<button type="button" class="bubble ' +
+    (articleLibState.selectMode ? 'active' : '') +
+    '" data-do="artToggleSelectMode">' +
+    icon('checkSquare') +
+    '<span>' +
+    (articleLibState.selectMode ? '完成多选' : '多选 / 批量同步') +
+    '</span></button>' +
+    btn('newInCurrentCat', 'add', '新建文章', 'primary') +
+    '</div>' +
+    batchBarHtml +
+    '<div class="cardGrid ' +
+    (showBatch ? 'is-selecting' : '') +
+    '" id="cardGrid">' +
+    gridHtml +
+    '</div></section>'
+
+  const titleLabel =
+    articleLibState.activeCat === '__all__'
+      ? '文章库 <small>共 ' + list.length + ' 篇</small>'
+      : articleLibState.activeCat === '__uncat__'
+        ? '文章库 <small>未分类 · ' + uncatCount + ' 篇</small>'
+        : '文章库 <small>' + esc(articleLibState.activeCat) + ' · ' + (catCounts.get(articleLibState.activeCat) || 0) + ' 篇</small>'
+
+  const prevMainScroll = $('dialog')?.querySelector('.articlesMain')?.scrollTop || 0
+  const prevSideScroll = $('dialog')?.querySelector('.articlesSidebar')?.scrollTop || 0
+  showDialog(titleLabel, '<div class="articlesLayout">' + sidebarHtml + mainHtml + '</div>', 'articles')
+
+  const mainEl = $('dialog')?.querySelector('.articlesMain')
+  const sideEl = $('dialog')?.querySelector('.articlesSidebar')
+  if (mainEl && prevMainScroll) mainEl.scrollTop = prevMainScroll
+  if (sideEl && prevSideScroll) sideEl.scrollTop = prevSideScroll
+
+  const findInput = $('findDoc')
+  if (findInput) {
+    findInput.oninput = () => {
+      articleLibState.query = findInput.value
+      const grid = $('cardGrid')
+      if (grid) {
+        const nextFiltered = getFilteredArticleList()
+        grid.innerHTML =
+          nextFiltered.map(articleCard).join('') || '<p class="artCatEmpty">没有找到匹配的文章</p>'
+      }
+    }
+  }
+  const newCatInput = $('artNewCatInput')
+  if (newCatInput) {
+    newCatInput.focus()
+    newCatInput.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        saveNewArticleCategory()
+      } else if (e.key === 'Escape') {
+        e.stopPropagation()
+        articleLibState.addingCat = false
+        renderArticlesDialogBody()
+      }
+    }
+  }
+  const renameCatInput = $('artRenameCatInput')
+  if (renameCatInput) {
+    renameCatInput.focus()
+    renameCatInput.select()
+    renameCatInput.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        saveRenamedArticleCategory(articleLibState.editingCat)
+      } else if (e.key === 'Escape') {
+        e.stopPropagation()
+        articleLibState.editingCat = ''
+        renderArticlesDialogBody()
+      }
+    }
+  }
 }
+
+async function docs(preserveState = false) {
+  if (dirty) flushDraft()
+  articleLibState.listCache = (await request(dbStore().getAll())).sort((a, b) => b.updated - a.updated)
+  if (!preserveState) {
+    articleLibState.query = ''
+    articleLibState.selectMode = false
+    articleLibState.selectedIds.clear()
+    articleLibState.addingCat = false
+    articleLibState.editingCat = ''
+  }
+  renderArticlesDialogBody()
+}
+
+function saveNewArticleCategory() {
+  const name = ($('artNewCatInput')?.value || '').trim().slice(0, 24)
+  if (!name) return notify('请输入分类名称')
+  if (name === '全部文章' || name === '未分类') return notify('不能使用系统保留分类名')
+  const cats = getMergedArticleCategories()
+  if (cats.includes(name)) {
+    articleLibState.addingCat = false
+    articleLibState.activeCat = name
+    renderArticlesDialogBody()
+    return notify('分类「' + name + '」已存在，已为你切换')
+  }
+  cats.push(name)
+  saveArticleCategories(cats)
+  articleLibState.addingCat = false
+  articleLibState.activeCat = name
+  renderArticlesDialogBody()
+  notify('已新建分类「' + name + '」')
+}
+
+async function saveRenamedArticleCategory(oldName) {
+  const nextName = ($('artRenameCatInput')?.value || '').trim().slice(0, 24)
+  if (!nextName) return notify('分类名称不能为空')
+  if (nextName === '全部文章' || nextName === '未分类') return notify('不能使用系统保留分类名')
+  if (nextName === oldName) {
+    articleLibState.editingCat = ''
+    renderArticlesDialogBody()
+    return
+  }
+  const cats = getMergedArticleCategories()
+  const idx = cats.indexOf(oldName)
+  if (idx >= 0) cats.splice(idx, 1, nextName)
+  else cats.push(nextName)
+  saveArticleCategories(cats)
+  const all = await request(dbStore().getAll())
+  for (const item of all) {
+    if (String(item.category || '').trim() === oldName) {
+      item.category = nextName
+      await request(dbStore('readwrite').put(item))
+      if (doc && doc.id === item.id) doc.category = nextName
+      if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
+    }
+  }
+  if (articleLibState.activeCat === oldName) articleLibState.activeCat = nextName
+  articleLibState.editingCat = ''
+  await docs(true)
+  notify('分类已重命名为「' + nextName + '」')
+}
+
+async function deleteArticleCategory(catName) {
+  const cats = getMergedArticleCategories().filter((c) => c !== catName)
+  saveArticleCategories(cats)
+  const all = await request(dbStore().getAll())
+  let moved = 0
+  for (const item of all) {
+    if (String(item.category || '').trim() === catName) {
+      item.category = ''
+      await request(dbStore('readwrite').put(item))
+      if (doc && doc.id === item.id) doc.category = ''
+      if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
+      moved++
+    }
+  }
+  if (articleLibState.activeCat === catName) articleLibState.activeCat = '__all__'
+  await docs(true)
+  notify('已删除分类「' + catName + '」' + (moved ? '，' + moved + ' 篇文章已移入未分类' : ''))
+}
+
+async function setDocsCategory(docIds, catName) {
+  const cleanCat = String(catName || '').trim().slice(0, 24)
+  if (cleanCat) {
+    const cats = getMergedArticleCategories()
+    if (!cats.includes(cleanCat)) {
+      cats.push(cleanCat)
+      saveArticleCategories(cats)
+    }
+  }
+  const idSet = new Set(docIds)
+  const all = await request(dbStore().getAll())
+  const updated = []
+  const tx = db.transaction('docs', 'readwrite')
+  const store = tx.objectStore('docs')
+  for (const item of all) {
+    if (!idSet.has(item.id)) continue
+    item.category = cleanCat
+    store.put(item)
+    if (doc && doc.id === item.id) doc.category = cleanCat
+    updated.push(item)
+  }
+  await new Promise((ok, no) => {
+    tx.oncomplete = () => ok()
+    tx.onerror = () => no(tx.error)
+  })
+  for (const item of updated) {
+    if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
+  }
+  await docs(true)
+  notify(
+    updated.length > 1
+      ? '已将 ' + updated.length + ' 篇文章移至「' + (cleanCat || '未分类') + '」'
+      : '已归入「' + (cleanCat || '未分类') + '」',
+  )
+}
+
+function openArticleCategoryMenu(docId, anchor, isBatch = false) {
+  const cats = getMergedArticleCategories()
+  const targetDoc = isBatch ? null : articleLibState.listCache.find((d) => d.id === docId)
+  const currentCat = targetDoc ? String(targetDoc.category || '').trim() : ''
+  const actionPrefix = isBatch ? 'artBatchSetCat:' : 'artSetCat:' + docId + ':'
+  let body =
+    '<div class="menuGroup">' +
+    (isBatch ? '将已选 ' + articleLibState.selectedIds.size + ' 篇文章移至' : '设置文章分类') +
+    '</div>' +
+    '<button type="button" role="menuitem" class="menuItem ' +
+    (!isBatch && !currentCat ? 'active' : '') +
+    '" data-do="' +
+    esc(actionPrefix) +
+    '">' +
+    icon('docFile') +
+    '<span>未分类</span>' +
+    (!isBatch && !currentCat ? icon('check') : '') +
+    '</button>'
+  if (cats.length) {
+    body += '<div class="menuSep"></div>'
+    body += cats
+      .map((c) => {
+        const on = !isBatch && currentCat === c
+        return (
+          '<button type="button" role="menuitem" class="menuItem ' +
+          (on ? 'active' : '') +
+          '" data-do="' +
+          esc(actionPrefix + encodeURIComponent(c)) +
+          '"><i class="menuDot" style="background:' +
+          catColorFor(c) +
+          '"></i><span>' +
+          esc(c) +
+          '</span>' +
+          (on ? icon('check') : '') +
+          '</button>'
+        )
+      })
+      .join('')
+  }
+  const footer =
+    '<button type="button" class="menuAction" data-do="artCatStartAdd">' +
+    icon('add') +
+    '<span>新建分类…</span></button>'
+  openMenu(anchor, { body, footer, minWidth: 210, offsetY: 6 })
+}
+
+window.getStoredArticleCategories = getStoredArticleCategories
+window.saveArticleCategories = saveArticleCategories
+

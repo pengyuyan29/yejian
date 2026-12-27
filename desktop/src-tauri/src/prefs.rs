@@ -30,6 +30,8 @@ pub struct Preferences {
     pub sync_server_url: String,
     #[serde(default)]
     pub articles_dir: String,
+    #[serde(default)]
+    pub article_categories: Vec<String>,
 }
 
 fn default_theme_mode() -> String {
@@ -65,6 +67,7 @@ impl Default for Preferences {
             dark_soft_paper: false,
             sync_server_url: String::new(),
             articles_dir: String::new(),
+            article_categories: Vec::new(),
         }
     }
 }

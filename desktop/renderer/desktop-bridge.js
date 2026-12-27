@@ -7,7 +7,7 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.6.1'
+  let appVersion = '1.7.0'
   let pendingUpdate = null
   let lastMcpInfo = null
   let articlesDirInfo = { articlesDir: '', defaultDir: '', isCustom: false }
@@ -33,6 +33,7 @@
     darkSoftPaper: false,
     syncServerUrl: '',
     articlesDir: '',
+    articleCategories: [],
   }
   let prefs = { ...DEFAULT_PREFS }
 
@@ -165,6 +166,10 @@
     try {
       const loaded = isTauri ? await tauriCore.invoke('cmd_get_prefs') : await apiJson('/api/prefs')
       applyPreferencesToDOM(loaded, false)
+      if (Array.isArray(loaded?.articleCategories) && loaded.articleCategories.length && typeof window.saveArticleCategories === 'function') {
+        const merged = [...new Set([...loaded.articleCategories, ...(window.getStoredArticleCategories?.() || [])])]
+        window.saveArticleCategories(merged, true)
+      }
     } catch {
       applyPreferencesToDOM(prefs, false)
     } finally {
@@ -615,6 +620,18 @@
     try { await setActiveInBackend(id) } catch {}
   }
 
+  window.onDocMutated = (d) => {
+    if (d && d.id) mirrorDocToDisk(d, false)
+  }
+  window.onDocDeleted = (id) => {
+    if (id) mirrorDeleteToDisk(id)
+  }
+  window.onArticleCategoriesChanged = (cats) => {
+    if (!Array.isArray(cats)) return
+    prefs.articleCategories = cats
+    savePrefsToBackend({ articleCategories: cats })
+  }
+
   const origFlush = window.flushDraft || flushDraft
   window.flushDraft = function patchedFlushDraft() {
     origFlush()
@@ -697,11 +714,11 @@
     if (!bar) return
     if (isTauri) document.documentElement.classList.add('is-desktop-frameless')
     if (!bar.querySelector('[data-do="mcpCenter"]')) {
-      const previewBtn = bar.querySelector('[data-do="preview"]')
+      const targetAnchor = bar.querySelector('[data-do="docs"]') || bar.querySelector('[data-do="preview"]')
       const btnHtml =
         '<button type="button" class="menuBtn mcpBarBtn" data-do="mcpCenter" role="menuitem" title="MCP 服务">' +
         '<i class="mcpLiveDot" aria-hidden="true"></i><span class="mcpBarLabel">MCP</span></button>'
-      if (previewBtn) previewBtn.insertAdjacentHTML('beforebegin', btnHtml)
+      if (targetAnchor) targetAnchor.insertAdjacentHTML('beforebegin', btnHtml)
       else bar.insertAdjacentHTML('beforeend', btnHtml)
     }
     if (isTauri && !bar.querySelector('.winControls')) {
