@@ -29,11 +29,12 @@
 
 ---
 
-## 二、Android 平板端能力
+## 二、Android 平板端能力（v1.0.0）
 
 ![页间 Android 平板编辑界面](docs/pad.png)
 
-- 横屏三栏液态玻璃工作台，窄于 960px 自动收进底部工具条；支持悬停高亮、右键/长按菜单、原生可编辑表格、类 Finder 统一文件选择器、Markdown 离线解析与 14 大原创/专题插画组件馆。
+- 轻点选中组件，左侧蓝线标记当前位置。双击文字或点底栏「编辑正文」开始输入。移动、复制、格式刷、删除和保存状态集中在画布下方。
+- 宽度小于 960 px 时，点底栏「组件」或「样式」打开侧栏。支持右键和长按菜单、可编辑表格、统一文件选择器、Markdown 离线解析与 14 套主题插画。
 - 安装包采用独立永久发布签名（SHA-256：`6b9cee56a1d9f32bdd3f44cba5701bcda595d253accc33c502c3ed6169c07177`），覆盖升级保留本地文章。
 
 ---
@@ -126,6 +127,7 @@ cargo build --release
 
 ```powershell
 node --test tests/server.test.mjs tests/desktop-mcp.test.mjs tests/native-exe-mcp.test.mjs
+python tests/tablet.py
 ```
 
 ---

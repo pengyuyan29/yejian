@@ -20,7 +20,7 @@ def run(p):
             else (ASSETS / r.request.url.split("/")[-1])
         ),
     )
-    p.goto("https://editor.test/index.html")
+    p.goto("https://editor.test/index.html", timeout=15000)
     p.wait_for_selector(".selected")
     click = lambda key: p.locator('[data-do="' + key + '"]').first.click()
     count = lambda: p.locator(".block").count()
@@ -206,7 +206,7 @@ def run(p):
     p.wait_for_selector("#ctxLayer .contextMenu")
     assert p.locator('#ctxLayer [data-do="formatTool"]').count() == 1
     p.keyboard.press("Escape")
-    assert p.locator("#ctxLayer").is_hidden()
+    p.locator("#ctxLayer").wait_for(state="hidden")
     # Verify top-bar Quick Format studio with mix-and-match dropdowns (templates + skins + illustrated + base)
     p.locator('#bar [data-do="formatTool"]').click()
     p.wait_for_selector("#dialog.quickFmtSheet")
@@ -259,6 +259,8 @@ def run(p):
             p.keyboard.press("Escape")
     p.evaluate("""window.Yejian={
         paired:()=>!!window.saved,
+        setSyncServer:url=>window.mockHost=url,
+        getSyncServer:()=>window.mockHost,
         prepare:json=>window.packet=JSON.parse(json),
         draft:(action,body)=>{
             if(action==='check'){window.saved=true; draftResult(action,{count:3,account:'1234'})}
@@ -266,6 +268,7 @@ def run(p):
         }
     }""")
     click("sync")
+    p.locator("#syncServerUrl").fill("https://sync.test")
     p.locator("#pairKey").fill("F"*40)
     click("checkDraft")
     assert "3 篇" in p.locator("#draftStatus").inner_text()
@@ -283,7 +286,9 @@ def run(p):
     click("close")
     click("sync")
     click("connect")
-    click("legacy")
+    assert p.locator("#syncServerUrl").input_value() == "https://sync.test"
+    # 连接设置使用自建服务，旧版网页同步的兼容逻辑通过动作入口单独验证。
+    p.evaluate("act('legacy')")
     for _ in range(30):
         if p.evaluate("!!window.packet"):
             break

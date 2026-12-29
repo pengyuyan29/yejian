@@ -891,6 +891,7 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('input,textarea')) return
   const ed = e.target.closest('[contenteditable="true"]')
   if (ed) {
+    if (document.body.classList.contains('touchEditor')) return
     const sel = window.getSelection?.()
     if (sel && !sel.isCollapsed && sel.toString().trim()) return
   }
@@ -927,6 +928,8 @@ $('ctxLayer')?.addEventListener(
 document.addEventListener(
   'pointerdown',
   (e) => {
+    // 只拦截长按松手时合成的点击，下一次按下即可操作菜单。
+    suppressNextClickUntil = 0
     clearTimeout(longPressTimer)
     longPressStart = null
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return

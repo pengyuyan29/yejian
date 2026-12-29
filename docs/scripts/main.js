@@ -2,7 +2,7 @@
 
 const REPO = 'pengyuyan29/yejian'
 const FALLBACK_DESKTOP_VERSION = 'v1.7.0'
-const FALLBACK_ANDROID_VERSION = 'v0.9.11'
+const FALLBACK_ANDROID_VERSION = 'v1.0.0'
 const FALLBACK_RELEASE_URL = `https://github.com/${REPO}/releases`
 
 const EDITIONS = [

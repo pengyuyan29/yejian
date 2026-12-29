@@ -189,10 +189,7 @@ async function act(action, eventCover) {
     case 'applyStudioTheme': {
       const hex = studioHex()
       closeDialog()
-      change(() => {
-        doc.theme = hex
-        for (const x of doc.blocks) x.ownAccent = false
-      })
+      changeThemeColor(hex)
       notify('已设为全文配色 ' + hex.toUpperCase())
       break
     }
@@ -448,10 +445,7 @@ async function act(action, eventCover) {
       change(() => (b.align = val))
       break
     case 'themeColor':
-      change(() => {
-        doc.theme = val
-        for (const b of doc.blocks) b.ownAccent = false
-      })
+      changeThemeColor(val)
       break
     case 'refresh':
       if (window.Yejian?.refreshPack) Yejian.refreshPack(packVersion)
@@ -516,7 +510,7 @@ async function act(action, eventCover) {
       break
     }
     case 'copy':
-      change(() => doc.blocks.splice(++index, 0, { ...b, id: uid() }), true)
+      change(() => doc.blocks.splice(++index, 0, { ...cloneBlock(b), id: uid() }), true)
       break
     case 'del':
       change(() => {
@@ -713,8 +707,7 @@ async function act(action, eventCover) {
       break
     }
     case 'quickEditBlock': {
-      const blockEl = $('paper')?.querySelector('.block.selected')
-      const field = blockEl?.querySelector('[data-key="text"],[data-key="cell-0-0"],[data-image]')
+      const field = primaryField($('paper').querySelector('.selected'))
       if (field?.dataset.image) pick(field.dataset.image)
       else if (field) enterField(field, null, false)
       break
@@ -868,6 +861,14 @@ async function act(action, eventCover) {
       break
   }
 }
+function changeThemeColor(color) {
+  const title = $('paper').querySelector('.articleTitle.selected')
+  change(() => {
+    doc.theme = color
+    for (const b of doc.blocks) b.ownAccent = false
+  })
+  if (title) selectTitle()
+}
 document.addEventListener('click', (e) => {
   if (typeof suppressNextClickUntil !== 'undefined' && Date.now() < suppressNextClickUntil) {
     e.preventDefault()
@@ -900,7 +901,10 @@ $('bar').addEventListener('pointerenter', (e) => {
     openMacMenu(btnEl.dataset.do.split(':')[1], btnEl)
   }
 }, true)
-window.addEventListener('resize', () => closeMenu(true))
+window.addEventListener('resize', () => {
+  if (innerWidth >= 960 && document.body.matches('.left,.right')) hideTools()
+  else closeMenu(true)
+})
 $('panel').addEventListener('scroll', () => closeMenu(true), { passive: true })
 $('stage')?.addEventListener(
   'scroll',
@@ -934,10 +938,10 @@ $('paper').addEventListener('focusin', (e) => {
   const item = e.target.closest('.block')
   if (item) select(Number(item.dataset.index))
 })
-$('paper').addEventListener('focusout', () => {
+$('paper').addEventListener('focusout', (e) => {
+  if (!e.target.matches('[data-key][contenteditable="true"]')) return
   typing = ''
-  const field = $('paper').querySelector('[contenteditable=true]')
-  if (field) field.contentEditable = 'false'
+  e.target.contentEditable = 'false'
   if (dirty) flushDraft()
 })
 $('paper').addEventListener('paste', (e) => {
@@ -978,6 +982,7 @@ $('paper').addEventListener('input', (e) => {
     else b[key] = value
   }
   save()
+  if (document.body.classList.contains('ime-open')) requestAnimationFrame(revealCaret)
 })
 document.addEventListener('input', (e) => {
   const el = e.target,
@@ -1117,6 +1122,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && dirty) flushDraft()
 })
 async function start() {
+  if (isTouchToolbarEnv()) {
+    document.body.classList.add('touchEditor')
+    $('stageFooter').classList.add('glass')
+    $('status').classList.remove('glass')
+  }
   applyGlass()
   drawHeader()
   const open = indexedDB.open('yejian', 1)

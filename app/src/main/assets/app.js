@@ -50,9 +50,9 @@ function status(s) {
   if (el) {
     el.dataset.state = s === '保存中' ? 'saving' : s === '未保存' ? 'error' : 'saved'
     el.innerHTML =
-      '<i class="statusDot" aria-hidden="true"></i><span>' +
-      s +
-      (doc ? ' · ' + statsLabel() : '') +
+      '<i class="statusDot" aria-hidden="true"></i><span><span class="saveLabel">' +
+      s + (doc ? ' · ' : '') + '</span>' +
+      (doc ? statsLabel() : '') +
       '</span>'
   }
   const undoBtn = $('undo')
@@ -543,40 +543,46 @@ function drawLibrary() {
   $('library').innerHTML = html
 }
 function isTouchToolbarEnv() {
-  return Boolean(
-    (window.Yejian && !window.Yejian.isDesktop) ||
-      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
-  )
+  return window.Yejian ? !window.Yejian.isDesktop : matchMedia('(pointer: coarse)').matches
 }
+function primaryField(host) {
+  if (!host) return null
+  if (host.matches('.articleTitle')) return host
+  return host.querySelector('[data-key="text"]') || host.querySelector('[data-key]') || host.querySelector('[data-image]')
+}
+function blockActions(compact = false) {
+  const labels = ['上移', '下移', '复制', styleBrush ? '刷样式' : '格式刷', '删除']
+  return ['up', 'down', 'copy', 'brush', 'del']
+    .map((k, i) => btn(k, k, labels[i], k === 'del' ? 'danger' : k === 'brush' && styleBrush ? 'active' : '', compact))
+    .join('')
+}
+let selectionObserver
 function syncBlockQuickBar() {
-  document.querySelectorAll('#paper .blockQuickBar').forEach((el) => el.remove())
-  if (!isTouchToolbarEnv()) return
-  const b = current()
-  const host = $('paper')?.querySelector('.block.selected')
-  if (!b || !host) return
-  const bar = document.createElement('div')
-  bar.className = 'blockQuickBar'
-  bar.setAttribute('role', 'toolbar')
-  bar.setAttribute('aria-label', '当前块快捷操作')
-  const isImgOnly = hasPhoto(b) && b.kind === 'image' && b.variant !== 3
-  bar.innerHTML =
-    (b.kind !== 'line'
-      ? '<button type="button" class="bqbPrimary" data-do="quickEditBlock">' +
-        icon(isImgOnly ? 'image' : 'edit') +
-        '<span>' +
-        (isImgOnly ? '换图' : '编辑') +
-        '</span></button><em></em>'
-      : '') +
-    '<button type="button" data-do="up" title="上移" aria-label="上移">' +
-    icon('up') +
-    '</button><button type="button" data-do="down" title="下移" aria-label="下移">' +
-    icon('down') +
-    '</button><button type="button" data-do="copy" title="复制" aria-label="复制">' +
-    icon('copy') +
-    '</button><button type="button" class="danger" data-do="del" title="删除" aria-label="删除">' +
-    icon('del') +
-    '</button>'
-  host.prepend(bar)
+  if (!document.body.classList.contains('touchEditor')) return
+  const bar = $('blockQuickBar')
+  const host = $('paper').querySelector('.selected')
+  const field = primaryField(host)
+  const title = host?.matches('.articleTitle')
+  const photo = Boolean(field?.dataset.image)
+  const label = photo ? '更换图片' : title ? '编辑标题' : current()?.kind === 'text' ? '编辑正文' : '编辑'
+  bar.innerHTML = (field ? btn('quickEditBlock', photo ? 'image' : 'edit', label, 'bqbPrimary') : '') +
+    (host && !title ? blockActions(true) : '')
+  if (host && !title) {
+    bar.querySelector('[data-do="up"]').disabled = index === 0
+    bar.querySelector('[data-do="down"]').disabled = index === doc.blocks.length - 1
+  }
+  // 滚出视口的组件不接受底栏操作，底栏高度保持不变。
+  if (window.IntersectionObserver) {
+    selectionObserver ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target.isConnected && entry.target.matches('.selected')) {
+          bar.classList.toggle('offscreen', !entry.isIntersecting)
+        }
+      }
+    }, { root: $('stage') })
+    selectionObserver.disconnect()
+    if (host) selectionObserver.observe(host)
+  }
 }
 function drawPaper() {
   const skin = bySkin.get(doc.skin)
@@ -776,18 +782,7 @@ function drawPanel() {
   h +=
     '<div class="group"><b>组件布局</b>' +
     range('space', '段后距', b.space, 0, 56) +
-    '<div class="actions">' +
-    ['up', 'down', 'copy', 'brush', 'del']
-      .map((k, i) =>
-        btn(
-          k,
-          k,
-          ['上移', '下移', '复制', styleBrush ? '刷样式' : '格式刷', '删除'][i],
-          k === 'del' ? 'danger' : k === 'brush' && styleBrush ? 'active' : '',
-        ),
-      )
-      .join('') +
-    '</div></div>'
+    '<div class="actions">' + blockActions() + '</div></div>'
   $('panel').innerHTML = h
 }
 function openStyleMenu(anchor) {
@@ -1014,13 +1009,15 @@ function renderAll() {
   if (!$('mobile')) {
     const n = document.createElement('nav')
     n.id = 'mobile'
-    n.className = 'glass'
+    const touch = document.body.classList.contains('touchEditor')
+    if (!touch) n.className = 'glass'
     n.innerHTML =
       btn('docs', 'folder', '文章') +
       btn('paragraph', 'add', '正文', 'mobilePara') +
       btn('left', 'layers', '组件') +
       btn('right', 'style', '样式')
-    document.body.append(n)
+    const parent = touch ? $('stageFooter') : document.body
+    parent.append(n)
   }
 }
 function select(i) {
@@ -1028,13 +1025,18 @@ function select(i) {
   $('paper').querySelector('.articleTitle').classList.remove('selected')
   index = i
   typing = ''
-  document.querySelectorAll('.block').forEach((el, j) => el.classList.toggle('selected', i === j))
+  $('blocks').querySelector('.block.selected')?.classList.remove('selected')
+  $('blocks').children[i]?.classList.add('selected')
   syncBlockQuickBar()
   drawPanel()
   $('panel').scrollTop = 0
 }
 function reveal() {
-  document.querySelector('.selected')?.scrollIntoView({
+  if ($('paper').contains(document.activeElement) && document.activeElement.isContentEditable) {
+    revealCaret()
+    return
+  }
+  $('paper').querySelector('.selected')?.scrollIntoView({
     behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     block: 'nearest',
   })
@@ -1416,7 +1418,8 @@ const HELP_DOCS = {
 ## 1. 三栏画布编辑
 - **左侧栏**：切换「组件」与「模板」，点击样式即可在当前选中块下方插入；内置 14 套原创与专题插画系列（共 112 款插画组件）。
 - **中间画布**：单击选中组件，双击文字直接原地编辑，双击图片打开内置文件选择器换图。
-- **右侧栏**：实时调整当前样式、全文配色、单块文字强调色、字号、行距、字距、段后距，支持上移、下移、复制、格式刷与删除。
+- **右侧栏**可调整当前样式、全文配色、文字颜色、字号、行距、字距和段后距。
+- **平板操作**中，左侧蓝线标记选中的组件。轻点底栏可编辑、移动、复制、刷样式或删除。窄屏时点「组件」或「样式」展开侧栏，也可以长按组件打开菜单。
 
 ## 2. Markdown、表格与一键排版
 - **Markdown 自动排版**：在「文件 → Markdown 自动排版」或「插入 → 导入 Markdown / 文本」中粘贴或打开 \`.md\` 文件，一键拆解为独立可编辑组件。
@@ -1563,14 +1566,7 @@ window.openHelpDialog = openHelpDialog
 window.HELP_DOCS = HELP_DOCS
 window.onAndroidImeChange = (visible) => {
   document.body.classList.toggle('ime-open', Boolean(visible))
-  if (visible) {
-    setTimeout(() => {
-      const active = document.activeElement
-      if (active && $('paper')?.contains(active)) {
-        active.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
-      }
-    }, 120)
-  }
+  requestAnimationFrame(revealCaret)
 }
 function applyGlass() {
   document.documentElement.style.setProperty('--alpha', Number(localStorage.opacity || 25) / 100)

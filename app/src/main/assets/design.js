@@ -161,14 +161,12 @@ const variants = {
 }
 const kindLabel = (k) => categories[k] || (k === 'table' ? '表格' : k === 'custom' ? '自制组件' : k)
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9)
-// 组件属性都是基本类型。历史记录复用图片字符串，避免每次编辑都复制整篇图片数据。
-const clone = (d) => ({
-  ...d,
-  blocks: d.blocks.map((b) => ({
-    ...b,
-    ...(b.rows ? { rows: b.rows.map((r) => [...r]) } : {}),
-  })),
+// 单元格会被原地编辑，复制组件和保存历史记录时需要独立的行数组。
+const cloneBlock = (b) => ({
+  ...b,
+  ...(b.rows ? { rows: b.rows.map((r) => [...r]) } : {}),
 })
+const clone = (d) => ({ ...d, blocks: d.blocks.map(cloneBlock) })
 function makeTableRows(r = 3, c = 3) {
   return Array.from({ length: r }, (_, ri) =>
     Array.from({ length: c }, (_, ci) => (ri === 0 ? '表头 ' + (ci + 1) : '内容 ' + ri + '-' + (ci + 1))),

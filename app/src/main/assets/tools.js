@@ -963,6 +963,7 @@ function copyBlockStyle() {
     ownAccent: !!b.ownAccent,
   }
   drawPanel()
+  syncBlockQuickBar()
   notify('已复制样式，选中其他组件点「刷样式」即可套用')
 }
 
@@ -987,6 +988,7 @@ function applyBlockStyle() {
   })
   styleBrush = null
   drawPanel()
+  syncBlockQuickBar()
   notify('已套用样式，可撤销')
 }
 
