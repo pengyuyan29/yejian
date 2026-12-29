@@ -787,6 +787,9 @@ async function act(action, eventCover) {
       }
       await docs(true)
       break
+    case 'draftReview':
+      draftReviewDialog()
+      break
     case 'sync':
       syncDialog()
       break

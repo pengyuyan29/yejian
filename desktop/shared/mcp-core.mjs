@@ -55,6 +55,49 @@ const blockSpecSchema = z.object({
   space: z.number().min(0).max(56).optional(),
 })
 
+function mergeInput(d) {
+  const blocks = []
+  const plain = b => b?.kind === 'text' && [0, 1].includes(b.variant) && !b.art &&
+    !b.skin && !b.customHtml && !b.runs?.length && b.text?.trim() && !/^\s*(?:[•☑☐]|\d+\.) /.test(b.text)
+  const keys = ['variant', 'size', 'leading', 'spacing', 'align', 'color', 'bold', 'italic',
+    'under', 'indent', 'space', 'label', 'other', 'number']
+  for (const b of d.blocks) {
+    const prev = blocks.at(-1)
+    if (plain(prev) && plain(b) && keys.every(key => b[key] === prev[key])) prev.text += '\n\n' + b.text
+    else blocks.push(b)
+  }
+  const merged = d.blocks.length - blocks.length
+  d.blocks = blocks
+  return merged
+}
+
+function draftReview(d) {
+  const issues = []
+  const titleChars = [...(d.title || '').trim()].length
+  if (!titleChars || titleChars > 64) issues.push('标题请控制在 1 至 64 字。')
+  const sources = new Set()
+  let illustrations = 0
+  const html = renderWeChatHtml(d)
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, () => {
+      illustrations++
+      return ' '.repeat(360)
+    })
+    .replace(/<img\b[^>]*>/gi, tag => tag.replace(/ src="([^"]*)"/, (_, src) => {
+      if (src) sources.add(src)
+      else issues.push('请补齐正文图片。')
+      return ' src="' + 'x'.repeat(256) + '"'
+    }))
+  const estimatedChars = [...html].length
+  const estimatedImages = sources.size + illustrations
+  if (!sources.size) issues.push('同步时请另选封面。')
+  if (!sources.size && !d.blocks.some(b => b.text?.trim() || b.other?.trim() || b.kind === 'table'))
+    issues.push('请补充正文或图片。')
+  if (estimatedImages > 40) issues.push('图片和插画预计超过 40 张，请减少或复用配图。')
+  if (estimatedChars >= 18000) issues.push('正文含排版预计 ' + estimatedChars + '/20000 字符，请精简样式或拆分文章。')
+  return { status: issues.length ? 'attention' : 'ok', titleChars, estimatedChars, charLimit: 20000,
+    estimatedImages, imageLimit: 40, issues }
+}
+
 function okJson(data) {
   return {
     content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
@@ -147,7 +190,7 @@ export function createYejianMcpServer() {
           theme: d.theme,
           skin: d.skin || null,
           updated: d.updated,
-          stats: articleStats(d),
+          draftReview: draftReview(d), stats: articleStats(d),
           blocks,
         })
       } catch (e) {
@@ -222,6 +265,7 @@ export function createYejianMcpServer() {
           appliedTemplate = applyTemplateToDoc(d, template_id)
         }
 
+        const mergedParagraphs = mergeInput(d)
         const saved = saveArticle(d, {
           setActive: set_active !== false,
           source: 'mcp',
@@ -236,8 +280,9 @@ export function createYejianMcpServer() {
           id: saved.id,
           title: saved.title,
           theme: saved.theme,
+          mergedParagraphs,
           appliedTemplate,
-          stats: articleStats(saved),
+          draftReview: draftReview(saved), stats: articleStats(saved),
           blocks: summarizeBlocks(saved.blocks),
         })
       } catch (e) {
@@ -269,7 +314,7 @@ export function createYejianMcpServer() {
         }
         const saved = saveArticle(d, { summary: `更新《${d.title}》元数据` })
         appendMcpLog({ tool: 'update_article_meta', articleId: saved.id, summary: `更新元信息《${saved.title}》` })
-        return okJson({ id: saved.id, title: saved.title, theme: saved.theme, stats: articleStats(saved) })
+        return okJson({ id: saved.id, title: saved.title, theme: saved.theme, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'update_article_meta', ok: false, summary: e.message })
         return errText(e.message)
@@ -307,7 +352,7 @@ export function createYejianMcpServer() {
           articleId: saved.id,
           insertedIndex: pos,
           blockId: built.id,
-          stats: articleStats(saved),
+          draftReview: draftReview(saved), stats: articleStats(saved),
         })
       } catch (e) {
         appendMcpLog({ tool: 'add_block', ok: false, summary: e.message })
@@ -385,7 +430,7 @@ export function createYejianMcpServer() {
 
         const saved = saveArticle(d, { summary: `更新第 ${idx + 1} 个组件` })
         appendMcpLog({ tool: 'update_block', articleId: saved.id, summary: `修改第 ${idx + 1} 个组件 (${b.kind})` })
-        return okJson({ articleId: saved.id, updatedIndex: idx, blockId: b.id, stats: articleStats(saved) })
+        return okJson({ articleId: saved.id, updatedIndex: idx, blockId: b.id, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'update_block', ok: false, summary: e.message })
         return errText(e.message)
@@ -415,7 +460,7 @@ export function createYejianMcpServer() {
         const [removed] = d.blocks.splice(idx, 1)
         const saved = saveArticle(d, { summary: `删除第 ${idx + 1} 个组件` })
         appendMcpLog({ tool: 'delete_block', articleId: saved.id, summary: `删除组件 (${removed.kind})` })
-        return okJson({ articleId: saved.id, removedKind: removed.kind, remainingBlocks: saved.blocks.length })
+        return okJson({ articleId: saved.id, draftReview: draftReview(saved), removedKind: removed.kind, remainingBlocks: saved.blocks.length })
       } catch (e) {
         appendMcpLog({ tool: 'delete_block', ok: false, summary: e.message })
         return errText(e.message)
@@ -441,7 +486,7 @@ export function createYejianMcpServer() {
         d.blocks.splice(target, 0, item)
         const saved = saveArticle(d, { summary: `移动组件 ${from_index} -> ${target}` })
         appendMcpLog({ tool: 'move_block', articleId: saved.id, summary: `移动组件 ${from_index} → ${target}` })
-        return okJson({ articleId: saved.id, from_index, to_index: target, blocks: summarizeBlocks(saved.blocks) })
+        return okJson({ articleId: saved.id, draftReview: draftReview(saved), from_index, to_index: target, blocks: summarizeBlocks(saved.blocks) })
       } catch (e) {
         appendMcpLog({ tool: 'move_block', ok: false, summary: e.message })
         return errText(e.message)
@@ -463,7 +508,7 @@ export function createYejianMcpServer() {
         const info = applyTemplateToDoc(d, template_id)
         const saved = saveArticle(d, { summary: `套用模板「${info.name}」` })
         appendMcpLog({ tool: 'apply_template', articleId: saved.id, summary: `套用模板「${info.name}」` })
-        return okJson({ articleId: saved.id, template: info, theme: saved.theme, stats: articleStats(saved) })
+        return okJson({ articleId: saved.id, template: info, theme: saved.theme, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'apply_template', ok: false, summary: e.message })
         return errText(e.message)
@@ -488,6 +533,7 @@ export function createYejianMcpServer() {
         const engine = getEngine()
         const parsed = engine.parseMarkdown(markdown, scheme || 'clean')
         if (title) parsed.title = title
+        const mergedParagraphs = mergeInput(parsed)
 
         let saved
         if (mode === 'new_article') {
@@ -513,9 +559,10 @@ export function createYejianMcpServer() {
         return okJson({
           articleId: saved.id,
           title: saved.title,
+          mergedParagraphs,
           importedBlocks: parsed.blocks.length,
           imagesPending: parsed.imagesPending || 0,
-          stats: articleStats(saved),
+          draftReview: draftReview(saved), stats: articleStats(saved),
         })
       } catch (e) {
         appendMcpLog({ tool: 'import_markdown', ok: false, summary: e.message })
@@ -552,7 +599,7 @@ export function createYejianMcpServer() {
         runQuickFormatOnDoc(d, args)
         const saved = saveArticle(d, { summary: `一键排版《${d.title}》` })
         appendMcpLog({ tool: 'quick_format', articleId: saved.id, summary: `一键排版《${saved.title}》(${args.scheme})` })
-        return okJson({ articleId: saved.id, title: saved.title, stats: articleStats(saved) })
+        return okJson({ articleId: saved.id, title: saved.title, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'quick_format', ok: false, summary: e.message })
         return errText(e.message)
@@ -616,7 +663,7 @@ export function createYejianMcpServer() {
       try {
         const d = setActiveArticle(article_id, { source: 'mcp' })
         appendMcpLog({ tool: 'open_article', articleId: d.id, summary: `打开《${d.title}》` })
-        return okJson({ opened: true, id: d.id, title: d.title, stats: articleStats(d) })
+        return okJson({ opened: true, id: d.id, title: d.title, draftReview: draftReview(d), stats: articleStats(d) })
       } catch (e) {
         appendMcpLog({ tool: 'open_article', ok: false, summary: e.message })
         return errText(e.message)
@@ -675,7 +722,7 @@ export function createYejianMcpServer() {
               id: d.id,
               title: d.title,
               theme: d.theme,
-              stats: articleStats(d),
+              draftReview: draftReview(d), stats: articleStats(d),
               blocks: summarizeBlocks(d.blocks),
             },
             null,

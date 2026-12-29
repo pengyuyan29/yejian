@@ -84,6 +84,31 @@ test('MCP stdio server full workflow (create, edit, image, table, art, quick_for
     assert.ok(created.id)
     assert.equal(created.stats.blocks, 4)
     assert.equal(created.stats.images, 1)
+    assert.ok(created.draftReview.estimatedChars > 0)
+    const reviewCall = async (name, args) => {
+      const res = await client.callTool({ name, arguments: args })
+      assert.ok(!res.isError, res.content[0].text)
+      return JSON.parse(res.content[0].text)
+    }
+    const long = await reviewCall('create_article', {
+      title: '测'.repeat(65), set_active: false,
+      blocks: [
+        { kind: 'text', text: '第一段' }, { kind: 'text', text: '第二段' },
+        { kind: 'text', text: '第三段', bold: true }, { kind: 'quote', text: '引用' },
+        { kind: 'text', text: '甲'.repeat(20001) },
+      ],
+    })
+    assert.equal(long.mergedParagraphs, 1)
+    assert.equal(long.stats.blocks, 4)
+    assert.ok(long.draftReview.estimatedChars > 20000)
+    assert.match(long.draftReview.issues.join(' '), /标题.*封面.*20000/)
+    const readBack = await reviewCall('get_article', { article_id: long.id })
+    assert.equal(readBack.blocks[0].text, '第一段\n\n第二段')
+    assert.equal(readBack.blocks[1].bold, true)
+    const fixed = await reviewCall('update_block', { article_id: long.id, block_index: 3, patch: { text: '短文' } })
+    assert.ok(fixed.draftReview.estimatedChars < 20000)
+    await reviewCall('delete_article', { article_id: long.id })
+
 
     const added = parseToolJson(
       await client.callTool({

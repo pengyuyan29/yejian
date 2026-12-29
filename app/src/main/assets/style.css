@@ -1258,6 +1258,7 @@ body:has(.appearance) #overlay {
   outline: 2px solid #4777ad;
 }
 .draft .hint,
+#draftReview,
 #draftStatus {
   font-size: 13px;
   color: var(--muted);
@@ -1269,6 +1270,13 @@ body:has(.appearance) #overlay {
   color: #205786;
   font-weight: 550;
 }
+#draftReview {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  white-space: normal;
+}
+#draftReview.danger,
 #draftStatus.danger {
   color: #a42a38;
 }

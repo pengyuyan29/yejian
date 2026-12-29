@@ -55,6 +55,7 @@ function parseArticle(data) {
         invalid('正文含不支持的标签或属性')
     }
   }
+  if ([...html].length > 20000) invalid('正文含样式已超过 20000 字符，请精简组件或拆分文章')
   const pictures = images.map((s, i) => {
     if (typeof s !== 'string' || s.length > 1350000 || !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(s))
       invalid('第 ' + (i + 1) + ' 张图片格式不正确或过大')

@@ -25,7 +25,13 @@ function validateArticleForDraft(d, coverVal) {
   return { ok: true, reason: '' }
 }
 
-async function buildDraftPayload(targetDoc, coverSrcVal, author, digest, onProgress) {
+async function buildDraftPayload(targetDoc, coverSrcVal, author, digest, onProgress, reviewOnly = false) {
+  const check = validateArticleForDraft(targetDoc, coverSrcVal)
+  if (!check.ok && !(reviewOnly && check.needCover)) throw Error(check.reason)
+  author = String(author || '').trim()
+  digest = String(digest || '').trim()
+  if ([...author].length > 16) throw Error('作者超过 16 字，请缩短署名。')
+  if ([...digest].length > 120) throw Error('摘要超过 120 字，请缩短摘要。')
   const data = clone(targetDoc)
   for (const skin of data.savedSkins || []) bySkin.set(skin.id, skin)
   for (const item of data.savedArt || []) if (item?.motif && item?.art) registerCustomArt(item.motif, item.art)
@@ -34,9 +40,14 @@ async function buildDraftPayload(targetDoc, coverSrcVal, author, digest, onProgr
   async function add(src) {
     if (ids.has(src)) return ids.get(src)
     onProgress?.('正在处理第 ' + (images.length + 1) + ' 张图片…')
-    const encoded = src.startsWith('data:image/jpeg;base64,') ? src : await jpeg(src)
-    if (encoded.length > 1333300) {
-      throw Error('第 ' + (images.length + 1) + ' 张图片太大，请裁剪或更换图片。')
+    if (images.length >= 40) throw Error('图片、插画和封面合计超过 40 张，请减少图片或复用正文配图。')
+    let encoded
+    try {
+      encoded = src.startsWith('data:image/jpeg;base64,') && src.length <= 1333300 ? src : await jpeg(src)
+      const bytes = atob(encoded.split(',')[1])
+      if (!bytes.startsWith('\xff\xd8\xff') || !bytes.endsWith('\xff\xd9')) throw Error()
+    } catch {
+      throw Error('第 ' + (images.length + 1) + ' 张图片无法转换，请裁剪或更换图片。')
     }
     const id = images.push(encoded.split(',')[1]) - 1
     ids.set(src, id)
@@ -48,20 +59,58 @@ async function buildDraftPayload(targetDoc, coverSrcVal, author, digest, onProgr
       if (b.kind === 'grid' && b.variant === 3) b.src2 = 'yj:' + (await add(b.src2))
     }
   }
-  const cover = await add(coverSrcVal)
+  const cover = coverSrcVal ? await add(coverSrcVal) : null
   await prepareArt(data, async (src) => 'yj:' + (await add(src)))
-  const safeHtml = await prepareDraftHtml(output(data), add)
-  if (images.length > 40) throw Error('图片和插画合计超过 40 张，请减少图片后重试。')
-  const json = JSON.stringify({
-    title: data.title.trim(),
-    html: safeHtml,
-    images,
-    cover,
-    author: String(author || '').trim().slice(0, 16),
-    digest: String(digest || '').trim().slice(0, 120),
-  })
-  if (json.length > 16000000) throw Error('图文超过传输上限，请减少图片。')
+  const review = {}
+  const html = await prepareDraftHtml(output(data, review), add)
+  // 同一张图片在正文重复出现时，每处都要换成微信链接。
+  let chars = [...html].length
+  for (const [, id] of html.matchAll(/<img\b[^>]* src="yj:(\d+)"/g)) {
+    if (!images[Number(id)]) throw Error('正文图片引用无效，请检查自制组件。')
+    chars += 256 - ('yj:' + id).length
+  }
+  if (chars > 20000) {
+    throw Error('合并后正文含样式和图片链接预计 ' + chars + '/20000 字符，请精简自制组件或拆分文章。')
+  }
+  const json = JSON.stringify({ title: data.title.trim(), html, images, cover, author, digest })
+  if (new TextEncoder().encode(json).length > 16000000) throw Error('图文超过传输上限，请减少或缩小图片。')
+  if (reviewOnly) {
+    return '正文预计 ' + chars + '/20000 字符 · 图片 ' + images.length + '/40 张' +
+      (review.merged ? ' · 已合并 ' + review.merged + ' 处相邻正文' : '') +
+      (cover === null ? ' · 还需选择封面' : '') +
+      (chars > 19000 ? ' · 接近上限，建议精简样式' : '')
+  }
   return json
+}
+
+async function reviewDraft() {
+  const el = $('draftReview')
+  if (!el) return
+  const selected = coverSrc
+  el.textContent = '正在本地检查正文和图片…'
+  el.classList.remove('danger')
+  try {
+    const result = await buildDraftPayload(doc, selected, $('author')?.value, $('intro')?.value, null, true)
+    if (selected === coverSrc) el.textContent = result
+  } catch (e) {
+    if (selected !== coverSrc) return
+    el.classList.add('danger')
+    el.textContent = e.message
+  }
+}
+
+function draftReviewDialog() {
+  if (sending) return notify('正在同步，请稍候')
+  if (dirty) flushDraft()
+  coverSrc = firstDocPhoto(doc)
+  showDialog(
+    '上传自检',
+    '<div id="draftReview" role="status"></div>' +
+      '<div class="hint">按排版后的正文计算，每处图片链接预留 256 字符。自检只在本机进行。</div>' +
+      btn('close', 'check', '返回编辑', 'primary wide'),
+    'draft',
+  )
+  reviewDraft()
 }
 
 function sendDraftPayloadAsync(json) {
@@ -75,8 +124,8 @@ function syncDialog() {
   if (sending) return notify('正在同步，请稍候')
   if (!Yejian.paired()) return connectionDialog()
   if (!doc.title.trim()) return notify('请先填写文章标题')
-  if (!doc.blocks.some((b) => b.text.trim() || b.other.trim() || hasPhoto(b)))
-    return notify('请添加正文或图片')
+  const check = validateArticleForDraft(doc, firstDocPhoto(doc))
+  if (!check.ok && !check.needCover) return notify(check.reason)
   const photos = [
     ...new Set(
       doc.blocks.flatMap((b) =>
@@ -111,11 +160,12 @@ function syncDialog() {
       '"></label>' +
       '<label>摘要<textarea id="intro" maxlength="120" rows="2" placeholder="留空使用正文摘要"></textarea></label>' +
       '<div class="hint">将新建一篇草稿，不会发布。封面会上传到公众号永久素材库。</div>' +
-      '<div id="draftStatus" role="status"></div>' +
+      '<div id="draftReview" role="status"></div><div id="draftStatus" role="status"></div>' +
       btn('sendDraft', 'send', '创建微信草稿', 'primary wide') +
       btn('connect', 'style', '连接设置', 'wide'),
     'draft',
   )
+  reviewDraft()
 }
 function connectionDialog(message = '') {
   const paired = Yejian.paired()
@@ -215,6 +265,7 @@ function selectCover(el) {
     .querySelectorAll('.thumb')
     .forEach((item) => item.classList.toggle('chosen', item === el))
   coverSrc = el.querySelector('img').getAttribute('src')
+  reviewDraft()
 }
 $('coverFile').onchange = async (e) => {
   const file = e.target.files[0]
@@ -305,10 +356,8 @@ async function prepareDraftHtml(rawHtml, registerImage) {
         'display:block;width:100%;max-width:' + maxW + ';height:auto;margin:0 auto',
       )
       svg.replaceWith(img)
-    } catch {
-      const fb = document.createElement('section')
-      fb.setAttribute('style', 'height:1px;border-top:1px solid #d7e2f0;margin:8px 0')
-      svg.replaceWith(fb)
+    } catch (e) {
+      throw Error('第 ' + (svgs.indexOf(svg) + 1) + ' 个矢量图转换失败。' + e.message)
     }
   }
 
@@ -317,16 +366,9 @@ async function prepareDraftHtml(rawHtml, registerImage) {
   for (const img of imgs) {
     const src = (img.getAttribute('src') || '').trim()
     if (/^yj:\d+$/.test(src)) continue
-    if (!src || /^javascript:/i.test(src)) {
-      img.remove()
-      continue
-    }
-    try {
-      const id = await registerImage(src)
-      img.setAttribute('src', 'yj:' + id)
-    } catch {
-      img.remove()
-    }
+    if (!src || /^javascript:/i.test(src)) throw Error('第 ' + (imgs.indexOf(img) + 1) + ' 张配图缺少有效来源。')
+    const id = await registerImage(src)
+    img.setAttribute('src', 'yj:' + id)
   }
 
   // 3. Recursively normalize all nodes to strict <section> / <span> / <img> / <br>
@@ -405,6 +447,10 @@ async function prepareDraftHtml(rawHtml, registerImage) {
       const merged = (INLINE_STYLES[tag] + rawStyle).trim()
       return '<span' + (merged ? ' style="' + esc(merged) + '"' : '') + '>' + children + '</span>'
     }
+    // 自制组件外层与段落容器同宽，保留内容自身的全部样式。
+    if (tag === 'section' && rawStyle === 'box-sizing:border-box;width:100%' &&
+        node.parentElement?.getAttribute('style')?.startsWith('padding:0 0 ') &&
+        node.childNodes.length === 1 && node.firstElementChild?.tagName === 'SECTION') return children
     const extra = BLOCK_EXTRA[tag] || ''
     const merged = (extra + rawStyle).trim()
     return '<section' + (merged ? ' style="' + esc(merged) + '"' : '') + '>' + children + '</section>'
@@ -470,12 +516,41 @@ async function batchSyncDialog(docIds) {
   renderBatchSyncDialog()
 }
 
+async function reviewBatch(st, list) {
+  const run = $('dialog').querySelector('[data-do="batchSyncRun"]')
+  run.disabled = true
+  let ready = 0
+  for (const [index, item] of st.items.entries()) {
+    if (!list.isConnected || st !== batchSyncState || st.running) return
+    const cover = item.coverSrc || st.defaultCover
+    if (!validateArticleForDraft(item.doc, cover).ok) continue
+    const row = list.children[index]
+    const tag = row.querySelector('.batchStateTag')
+    const detail = row.querySelector('small')
+    tag.textContent = '自检中'
+    try {
+      const result = await buildDraftPayload(item.doc, cover, '', '', null, true)
+      ready++
+      detail.textContent = result
+      tag.textContent = '就绪'
+    } catch (e) {
+      tag.textContent = '待完善'
+      detail.classList.add('danger')
+      detail.textContent = e.message
+    }
+  }
+  run.disabled = !ready
+  const label = ready ? '开始批量同步（' + ready + ' 篇）' : '请先完善文章'
+  run.querySelector('span').textContent = label
+  run.title = label
+  run.setAttribute('aria-label', label)
+}
+
 function renderBatchSyncDialog() {
   const st = batchSyncState
   if (!st) return
   const total = st.items.length
   const pct = total ? Math.round((st.doneCount * 100) / total) : 0
-  let readyCount = 0
   let okCount = 0
   let reusedCount = 0
   let errCount = 0
@@ -484,14 +559,13 @@ function renderBatchSyncDialog() {
     .map((item, idx) => {
       const effectiveCover = item.coverSrc || st.defaultCover
       const check = validateArticleForDraft(item.doc, effectiveCover)
-      if (check.ok) readyCount++
       if (item.status === 'ok') okCount++
       if (item.status === 'reused') reusedCount++
       if (item.status === 'error') errCount++
 
       let rowCls = ''
       let tagCls = ''
-      let tagText = check.ok ? '就绪' : '待完善'
+      let tagText = check.ok ? '待自检' : '待完善'
       let subText = check.ok
         ? (item.doc.category ? item.doc.category + ' · ' : '') + item.doc.blocks.length + ' 个组件'
         : check.reason
@@ -607,13 +681,8 @@ function renderBatchSyncDialog() {
       '<div class="dialogActions">' +
       btn('docsKeep', 'folder', '返回文章库', 'bubble') +
       btn('connect', 'style', '连接设置', 'bubble') +
-      '<button type="button" class="primary" data-do="batchSyncRun"' +
-      (readyCount ? '' : ' disabled') +
-      '>' +
-      icon('send') +
-      '<span>开始批量同步（' +
-      readyCount +
-      ' 篇）</span></button></div>'
+      btn('batchSyncRun', 'send', '正在自检…', 'primary') +
+      '</div>'
   }
 
   const prevScroll = $('dialog')?.querySelector('.batchSyncList')?.scrollTop || 0
@@ -645,6 +714,7 @@ function renderBatchSyncDialog() {
     'batchSyncSheet',
   )
   const listEl = $('dialog')?.querySelector('.batchSyncList')
+  if (listEl && !st.running && !st.finished) reviewBatch(st, listEl)
   if (listEl && prevScroll) listEl.scrollTop = prevScroll
   const authorEl = $('batchAuthorInput')
   if (authorEl) {
@@ -657,7 +727,7 @@ function renderBatchSyncDialog() {
 async function runBatchSync(onlyFailed = false) {
   const st = batchSyncState
   if (!st || st.running || sending) return
-  const author = String(st.author || '').trim().slice(0, 16)
+  const author = String(st.author || '').trim()
   localStorage.author = author
   st.running = true
   st.finished = false

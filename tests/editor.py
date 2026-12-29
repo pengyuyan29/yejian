@@ -257,6 +257,42 @@ def run(p):
             click("right")
             click("toggle:italic")
             p.keyboard.press("Escape")
+    # 对照编辑器中的原组件，验证自检、合并边界和发送前拦截。
+    p.evaluate("act('draftReview')")
+    p.wait_for_function("document.querySelector('#draftReview').textContent.includes('/20000')")
+    click("close")
+    p.evaluate(r"""async () => {
+        const cover = 'data:image/jpeg;base64,/9j/2Q=='
+        const blocks = Array.from({length:100}, (_,i) => block('text',0,'第'+i+'段 & 测试'))
+        blocks[30].space = 27
+        blocks[50].bold = true
+        blocks.splice(80, 0, block('quote',0,'引用'))
+        const article = {title:'文稿', theme:'#313944', blocks}
+        const before = JSON.stringify(article)
+        const result = JSON.parse(await buildDraftPayload(article,cover,'',''))
+        if (before !== JSON.stringify(article)) throw Error('自检改动了原文')
+        const html = result.html
+        if ((html.match(/font-size:/g)||[]).length !== 5 || !html.includes('padding:0 0 27px') ||
+            !html.includes('第99段 &amp; 测试') || !html.includes('引用')) throw Error('正文合并边界有误')
+        const photo = block('image',0)
+        photo.src = cover
+        const text = block('text',0,'甲'.repeat(19500))
+        const heavy = {...article, blocks:[text,photo,photo]}
+        const light = {...article, blocks:[block('text',0,'正常'),photo]}
+        const items = [heavy,light].map(doc=>({doc,coverSrc:cover,status:'pending'}))
+        batchSyncState = {items, author:'', doneCount:0}
+        renderBatchSyncDialog()
+        const packets = []
+        window.Yejian = {draft: (a,json)=>{packets.push(json); draftResult(a,{media_id:'test'})}}
+        window.checkPackets = () => packets.length
+    }""")
+    p.wait_for_function("document.querySelector('[data-do=batchSyncRun]').innerText.includes('1 篇')")
+    assert '20000' in p.locator('.batchRowInfo small').first.inner_text()
+    assert p.evaluate('checkPackets()') == 0
+    p.evaluate("runBatchSync()")
+    assert p.evaluate('checkPackets()') == 1
+    click("close")
+    print("PASS 本地自检、正文样式共享、重复图片链接计数和批量拦截")
     p.evaluate("""window.Yejian={
         paired:()=>!!window.saved,
         setSyncServer:url=>window.mockHost=url,

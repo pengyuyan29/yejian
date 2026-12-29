@@ -1,3 +1,5 @@
+mod review;
+use review::{draft_review, merge_input};
 use crate::agent_guide::{AGENT_GUIDE_MD, USER_COPY_AGENT_PROMPT};
 use crate::agents::friendly_client_name;
 use crate::assets::catalog_meta;
@@ -224,7 +226,11 @@ fn build_block_from_spec(spec: &Value) -> Result<Value, String> {
         return Ok(b);
     }
 
-    let kind = spec.get("kind").and_then(|v| v.as_str()).unwrap_or("text");
+    if !spec.is_object() { return Err("组件应为对象".into()); }
+    let kind = spec.get("kind").map_or(Some("text"), Value::as_str).ok_or("kind 应为字符串")?;
+    if !matches!(kind, "title" | "text" | "image" | "quote" | "grid" | "line" | "table") {
+        return Err(format!("不支持的组件类型 {kind}，自制组件请提供 custom_html 或 custom_component_id"));
+    }
     let variant = spec.get("variant").and_then(|v| v.as_i64()).unwrap_or(0);
     let mut b = make_block(kind, variant, spec.get("text").and_then(|v| v.as_str()), None);
 
@@ -299,6 +305,7 @@ fn patch_block_fields(b: &mut Value, patch: &Value) -> Result<(), String> {
     }
     for key in ["text", "other", "label", "number", "align", "color"] {
         if let Some(v) = patch.get(key) {
+            if !v.is_string() { return Err(format!("{key} 应为字符串")); }
             b[key] = v.clone();
         }
     }
@@ -310,7 +317,11 @@ fn patch_block_fields(b: &mut Value, patch: &Value) -> Result<(), String> {
     if let Some(v) = patch.get("own_accent") {
         b["ownAccent"] = v.clone();
     }
-    if let Some(rows) = patch.get("rows").and_then(|v| v.as_array()) {
+    if let Some(value) = patch.get("rows") {
+        let rows = value.as_array().ok_or("rows 应为二维数组")?;
+        if rows.is_empty() || !rows.iter().all(|r| r.as_array().is_some_and(|cells| !cells.is_empty() && cells.iter().all(Value::is_string))) {
+            return Err("表格应包含非空行，每个单元格应为字符串".into());
+        }
         b["rows"] = Value::Array(rows.clone());
     }
     if let Some(p) = patch.get("image_path").or_else(|| patch.get("src")).and_then(|v| v.as_str()) {
@@ -678,6 +689,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let author = if client.is_empty() { "MCP Agent" } else { client };
             let comp = upsert_custom_component(args, author)?;
             let mut inserted_article_id = Value::Null;
+            let mut review = Value::Null;
             if args.get("insert_into_article").and_then(|v| v.as_bool()).unwrap_or(false) {
                 let mut d = resolve_target_doc(args)?;
                 let b = build_block_from_custom(&comp, args.get("text").and_then(|v| v.as_str()));
@@ -685,6 +697,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
                 let saved = save_article(d, false)?;
                 let aid = saved.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 inserted_article_id = json!(aid.clone());
+                review = draft_review(&saved);
                 notify(json!({
                     "type": "article_updated",
                     "articleId": aid,
@@ -705,6 +718,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             Ok(json!({
                 "ok": true,
                 "component": comp,
+                "draftReview": review,
                 "insertedIntoArticleId": inserted_article_id
             }))
         }
@@ -743,7 +757,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let id = d.get("id").and_then(|v| v.as_str()).unwrap_or("");
             let title = d.get("title").and_then(|v| v.as_str()).unwrap_or("未命名文章");
             log_it(true, &format!("读取《{title}》"), id);
-            Ok(json!({ "id": id, "title": title, "category": d.get("category").and_then(|v| v.as_str()).unwrap_or(""), "theme": d.get("theme"), "skin": d.get("skin"), "updated": d.get("updated"), "stats": article_stats(&d), "blocks": blocks }))
+            Ok(json!({ "id": id, "title": title, "category": d.get("category").and_then(|v| v.as_str()).unwrap_or(""), "theme": d.get("theme"), "skin": d.get("skin"), "updated": d.get("updated"), "draftReview": draft_review(&d), "stats": article_stats(&d), "blocks": blocks }))
         }
         "list_styles_and_templates" => {
             log_it(true, "查询模板与插画组件目录", "");
@@ -781,6 +795,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             if let Some(tid) = args.get("template_id").and_then(|v| v.as_str()) {
                 applied_tpl = json!(apply_template_to_doc(&mut d, tid)?);
             }
+            let merged = merge_input(&mut d);
             let saved = save_article(d, set_active)?;
             let id = saved.get("id").and_then(|v| v.as_str()).unwrap_or("");
             let title = saved.get("title").and_then(|v| v.as_str()).unwrap_or("");
@@ -788,7 +803,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("创建《{title}》（{cnt} 个组件）");
             let log = log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": set_active, "source": "mcp", "client": client, "summary": summary, "log": log }));
-            Ok(json!({ "id": id, "title": title, "theme": saved.get("theme"), "appliedTemplate": applied_tpl, "stats": article_stats(&saved), "blocks": summarize_blocks(saved.get("blocks").and_then(|b| b.as_array()).map(|v| v.as_slice()).unwrap_or(&[])) }))
+            Ok(json!({ "id": id, "title": title, "theme": saved.get("theme"), "mergedParagraphs": merged, "appliedTemplate": applied_tpl, "draftReview": draft_review(&saved), "stats": article_stats(&saved), "blocks": summarize_blocks(saved.get("blocks").and_then(|b| b.as_array()).map(|v| v.as_slice()).unwrap_or(&[])) }))
         }
         "update_article_meta" => {
             let mut d = resolve_target_doc(args)?;
@@ -808,7 +823,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("更新元信息《{title}》");
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "id": id, "title": title, "category": saved.get("category").and_then(|v| v.as_str()).unwrap_or(""), "theme": saved.get("theme"), "stats": article_stats(&saved) }))
+            Ok(json!({ "id": id, "title": title, "category": saved.get("category").and_then(|v| v.as_str()).unwrap_or(""), "theme": saved.get("theme"), "draftReview": draft_review(&saved), "stats": article_stats(&saved) }))
         }
         "add_block" => {
             let mut d = resolve_target_doc(args)?;
@@ -824,7 +839,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("插入 {bkind} 组件到第 {} 位", pos + 1);
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "articleId": id, "insertedIndex": pos, "blockId": bid, "stats": article_stats(&saved) }))
+            Ok(json!({ "articleId": id, "insertedIndex": pos, "blockId": bid, "draftReview": draft_review(&saved), "stats": article_stats(&saved) }))
         }
         "update_block" => {
             let mut d = resolve_target_doc(args)?;
@@ -844,7 +859,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("更新第 {} 个组件", idx + 1);
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "articleId": id, "updatedIndex": idx, "blockId": bid, "stats": article_stats(&saved) }))
+            Ok(json!({ "articleId": id, "updatedIndex": idx, "blockId": bid, "draftReview": draft_review(&saved), "stats": article_stats(&saved) }))
         }
         "delete_block" => {
             let mut d = resolve_target_doc(args)?;
@@ -863,7 +878,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("删除第 {} 个组件 ({rkind})", idx + 1);
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "articleId": id, "removedKind": rkind, "remainingBlocks": saved.get("blocks").and_then(|b| b.as_array()).map(|a| a.len()).unwrap_or(0) }))
+            Ok(json!({ "articleId": id, "draftReview": draft_review(&saved), "removedKind": rkind, "remainingBlocks": saved.get("blocks").and_then(|b| b.as_array()).map(|a| a.len()).unwrap_or(0) }))
         }
         "move_block" => {
             let mut d = resolve_target_doc(args)?;
@@ -879,7 +894,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("移动组件 {from} → {clamped}");
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "articleId": id, "from_index": from, "to_index": clamped }))
+            Ok(json!({ "articleId": id, "from_index": from, "to_index": clamped, "draftReview": draft_review(&saved) }))
         }
         "apply_template" => {
             let mut d = resolve_target_doc(args)?;
@@ -890,7 +905,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("套用模板「{tname}」");
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "articleId": id, "template": tname, "theme": saved.get("theme"), "stats": article_stats(&saved) }))
+            Ok(json!({ "articleId": id, "template": tname, "theme": saved.get("theme"), "draftReview": draft_review(&saved), "stats": article_stats(&saved) }))
         }
         "import_markdown" => {
             let md = args.get("markdown").and_then(|v| v.as_str()).ok_or("缺少 markdown")?;
@@ -899,6 +914,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let set_active = args.get("set_active").and_then(|v| v.as_bool()).unwrap_or(true);
             let mut parsed = parse_markdown_native(md, scheme)?;
             if let Some(t) = args.get("title").and_then(|v| v.as_str()) { parsed["title"] = json!(t); }
+            let merged = merge_input(&mut parsed);
             let imported_cnt = parsed.get("blocks").and_then(|b| b.as_array()).map(|a| a.len()).unwrap_or(0);
             let saved = if mode == "new_article" {
                 if parsed.get("title").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
@@ -917,7 +933,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("Markdown {mode} →《{title}》（{imported_cnt} 块）");
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": set_active, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "articleId": id, "title": title, "importedBlocks": imported_cnt, "stats": article_stats(&saved) }))
+            Ok(json!({ "articleId": id, "title": title, "mergedParagraphs": merged, "importedBlocks": imported_cnt, "draftReview": draft_review(&saved), "stats": article_stats(&saved) }))
         }
         "quick_format" => {
             let mut d = resolve_target_doc(args)?;
@@ -961,7 +977,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("一键排版《{title}》");
             log_it(true, &summary, id);
             notify(json!({ "type": "article_updated", "articleId": id, "setActive": false, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "articleId": id, "title": title, "stats": article_stats(&saved) }))
+            Ok(json!({ "articleId": id, "title": title, "draftReview": draft_review(&saved), "stats": article_stats(&saved) }))
         }
         "export_article" => {
             let d = resolve_target_doc(args)?;
@@ -992,7 +1008,7 @@ fn execute_tool(name: &str, args: &Value, notify: &NotifyFn, client: &str) -> Re
             let summary = format!("打开《{title}》");
             log_it(true, &summary, id);
             notify(json!({ "type": "active_changed", "articleId": id, "setActive": true, "source": "mcp", "client": client, "summary": summary }));
-            Ok(json!({ "opened": true, "id": id, "title": title, "stats": article_stats(&d) }))
+            Ok(json!({ "opened": true, "id": id, "title": title, "draftReview": draft_review(&d), "stats": article_stats(&d) }))
         }
         "delete_article" => {
             let id = args.get("article_id").and_then(|v| v.as_str()).ok_or("缺少 article_id")?;
@@ -1097,7 +1113,7 @@ pub fn handle_jsonrpc(req: &Value, notify: &NotifyFn, ctx: &mut McpSessionCtx) -
                     }
                     "yejian://active-article" => {
                         let d = get_active_article();
-                        json!({ "id": d.get("id"), "title": d.get("title"), "theme": d.get("theme"), "stats": article_stats(&d), "blocks": summarize_blocks(d.get("blocks").and_then(|b| b.as_array()).map(|v| v.as_slice()).unwrap_or(&[])) })
+                        json!({ "id": d.get("id"), "title": d.get("title"), "theme": d.get("theme"), "draftReview": draft_review(&d), "stats": article_stats(&d), "blocks": summarize_blocks(d.get("blocks").and_then(|b| b.as_array()).map(|v| v.as_slice()).unwrap_or(&[])) })
                     }
                     "yejian://catalog" => catalog_meta().get("summary").cloned().unwrap_or(json!({})),
                     _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": format!("Unknown resource: {uri}") } })),

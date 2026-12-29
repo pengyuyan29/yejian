@@ -453,6 +453,7 @@ function openMacMenu(kind, anchor, refresh = false) {
       macMenuItem('markdown', 'text', 'Markdown 自动排版…') +
       macMenuItem('exportMd', 'download', '导出为 Markdown…') +
       '<div class="menuSep"></div>' +
+      macMenuItem('draftReview', 'check', '上传自检…') +
       macMenuItem('saveNow', 'save', '立即保存', 'Ctrl+S'),
     edit:
       macMenuItem('paragraph', 'add', '插入正文段落') +

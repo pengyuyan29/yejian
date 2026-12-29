@@ -274,7 +274,7 @@ function effectiveTextIndent(b) {
   if (!b.art && !b.skin && b.variant === 1) return true
   return null
 }
-function field(b, key, edit) {
+function field(b, key, edit, unwrap = false) {
   const indentState = key === 'text' ? effectiveTextIndent(b) : null
   const indentStyle = indentState === true ? ';text-indent:2em' : indentState === false ? ';text-indent:0' : ''
   if (!edit && indentState === true && key === 'text' && !b.runs?.length && String(b[key] ?? '').includes('\n')) {
@@ -288,6 +288,7 @@ function field(b, key, edit) {
       .join('')
   }
   const s = key === 'text' && b.runs?.length ? richText(b) : esc(b[key]).replace(/\n/g, '<br>')
+  if (unwrap) return s
   return (
     '<span style="display:block;min-width:0;overflow-wrap:anywhere' +
     indentStyle +
@@ -590,8 +591,11 @@ function render(b, c, edit = false, flow = 'single') {
       line + '　END　' + line,
     ][v]
   }
+  return '<section style="' + blockTextStyle(b, a) + extra + '">' + content + '</section>'
+}
+function blockTextStyle(b, a) {
   return (
-    '<section style="box-sizing:border-box;font-size:' +
+    'box-sizing:border-box;font-size:' +
     b.size +
     'px;line-height:' +
     b.leading +
@@ -607,22 +611,40 @@ function render(b, c, edit = false, flow = 'single') {
     (b.italic ? 'italic' : 'normal') +
     ';text-decoration:' +
     (b.under ? 'underline' : 'none') +
-    ';' +
-    extra +
-    '">' +
-    content +
-    '</section>'
+    ';'
   )
 }
-function output(doc) {
+
+// 相邻正文共用文字样式，段距留在各段，保留编辑器里的组件 ID 和富文本标记。
+function paragraphStyle(b) {
+  if (b.kind !== 'text' || b.art || b.skin || b.customHtml || ![0, 1].includes(b.variant)) return ''
+  const indent = effectiveTextIndent(b)
+  const indentCss = indent === true ? 'text-indent:2em;' : indent === false ? 'text-indent:0;' : ''
+  return blockTextStyle(b, b.color || '#313944') + indentCss + 'overflow-wrap:anywhere'
+}
+
+function output(doc, review) {
   const flows = computeFlowPositions(doc.blocks)
-  const html = doc.blocks
-    .map((b, i) => {
+  let html = ''
+  let shared = ''
+  let merged = 0
+  doc.blocks.forEach((b, i) => {
+    const style = paragraphStyle(b)
+    if (shared && shared !== style) html += '</section>'
+    if (style) {
+      if (shared === style) merged++
+      else html += '<section style="' + style + '">'
+      const content = field(b, 'text', false, true)
+      html += '<section style="padding:0 0 ' + b.space + 'px">' + content + '</section>'
+    } else {
       const flow = flows[i]
       const pad = flow === 'first' || flow === 'middle' ? '0' : '0 0 ' + b.space + 'px'
-      return '<section style="padding:' + pad + '">' + render(b, doc.theme, false, flow) + '</section>'
-    })
-    .join('')
+      html += '<section style="padding:' + pad + '">' + render(b, doc.theme, false, flow) + '</section>'
+    }
+    shared = style
+  })
+  if (shared) html += '</section>'
+  if (review) review.merged = merged
   const t = bySkin.get(doc.skin)
   return t ? '<section style="' + paperSkin(t) + 'padding:12px">' + html + '</section>' : html
 }

@@ -7,7 +7,7 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.7.0'
+  let appVersion = '1.7.1'
   let pendingUpdate = null
   let lastMcpInfo = null
   let articlesDirInfo = { articlesDir: '', defaultDir: '', isCustom: false }

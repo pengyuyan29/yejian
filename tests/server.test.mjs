@@ -61,7 +61,7 @@ test('凭据缓存、正文去重、封面素材及防止重复新建',async t=>
 })
 test('无封面、超长标题和无效图片引用在本地拦截',async t=>{
   const {call,seen}=await setup(t)
-  for(const obj of [{cover:-1},{title:'a'.repeat(65)},{html:'<img src="yj:7">'},{html:'<script></script>'}]){
+  for(const obj of [{cover:-1},{html:'文'.repeat(20001)},{title:'a'.repeat(65)},{html:'<img src="yj:7">'},{html:'<script></script>'}]){
     assert.equal((await call({...sample,...obj})).status,400)
   }
   assert.equal(seen.length,0)
