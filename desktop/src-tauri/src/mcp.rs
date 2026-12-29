@@ -1079,7 +1079,7 @@ pub fn handle_jsonrpc(req: &Value, notify: &NotifyFn, ctx: &mut McpSessionCtx) -
             let tname = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let targs = params.get("arguments").cloned().unwrap_or(json!({}));
             match execute_tool(tname, &targs, notify, &ctx.client_name) {
-                Ok(data) => Ok(json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&data).unwrap_or_default() }] })),
+                Ok(data) => Ok(review::tool_result(tname, data)),
                 Err(err) => {
                     append_mcp_log_with_client(tname, false, &err, "", &ctx.client_name);
                     Ok(json!({ "isError": true, "content": [{ "type": "text", "text": err }] }))

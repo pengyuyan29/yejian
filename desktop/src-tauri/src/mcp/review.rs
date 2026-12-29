@@ -62,6 +62,7 @@ pub(super) fn draft_review(d: &Value) -> Value {
     let mut has_body = false;
     let mut largest = (0, 0);
     let mut illustrations = 0;
+    let mut previous: Option<&Value> = None;
     if title == 0 || title > 64 {
         issues.push(format!("标题为 {title} 字，请调整到 1 至 64 字。"));
     }
@@ -76,7 +77,23 @@ pub(super) fn draft_review(d: &Value) -> Value {
         let mut cost = text_len(text)
             + text_len(other)
             + match kind {
-                "text" if plain(b) => 245,
+                "text" if plain(b) => {
+                    // 同样式正文在同步时共用外层，后续只增加一个带段距的容器。
+                    let shared = previous.is_some_and(|prev| {
+                        plain(prev)
+                            && [
+                                "variant", "size", "leading", "spacing", "align", "color", "bold",
+                                "italic", "under", "indent",
+                            ]
+                            .iter()
+                            .all(|&key| prev[key] == b[key])
+                    });
+                    if shared {
+                        44
+                    } else {
+                        245
+                    }
+                }
                 "custom" => {
                     let html = render_custom_html(
                         field(b, "customHtml"),
@@ -123,6 +140,7 @@ pub(super) fn draft_review(d: &Value) -> Value {
         if cost > largest.1 {
             largest = (index + 1, cost);
         }
+        previous = Some(b);
         estimated += cost;
     }
     if !has_body {
@@ -143,7 +161,51 @@ pub(super) fn draft_review(d: &Value) -> Value {
     }
     json!({
         "status": if issues.is_empty() { "ok" } else { "attention" },
+        "overLimit": title > 64 || estimated > 20000 || images > 40,
         "estimatedChars": estimated, "charLimit": 20000, "titleChars": title,
         "estimatedImages": images, "imageLimit": 40, "issues": issues
     })
+}
+
+// 首段保留可直接解析的完整 JSON，独立文本便于调用端展示提醒。
+#[derive(serde::Serialize)]
+struct WarnedResult<'a> {
+    warning: &'a str,
+    #[serde(flatten)]
+    data: &'a Value,
+}
+
+pub(super) fn tool_result(tool: &str, data: Value) -> Value {
+    let review = &data["draftReview"];
+    if review["overLimit"] != true || matches!(tool, "get_article" | "open_article") {
+        return json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&data).unwrap_or_default() }] });
+    }
+    let title = review["titleChars"].as_u64().unwrap_or_default();
+    let chars = review["estimatedChars"].as_u64().unwrap_or_default();
+    let images = review["estimatedImages"].as_u64().unwrap_or_default();
+    let mut reasons = Vec::new();
+    if title > 64 {
+        reasons.push(format!("标题 {title}/64 字，请缩短 {} 字。", title - 64));
+    }
+    if chars > 20000 {
+        reasons.push(format!(
+            "正文含排版预计 {chars}/20000 字符，超出约 {} 字符，请精简样式或拆分文章。",
+            chars - 20000
+        ));
+    }
+    if images > 40 {
+        reasons.push(format!("图片和插画预计 {images}/40 张，请减少或复用配图。"));
+    }
+    let warning = format!(
+        "微信草稿超限提醒，本次编辑已保存。{}请修改原稿并用 get_article 复查。",
+        reasons.join("")
+    );
+    let result = WarnedResult {
+        warning: &warning,
+        data: &data,
+    };
+    json!({ "content": [
+        { "type": "text", "text": serde_json::to_string_pretty(&result).expect("JSON tool result") },
+        { "type": "text", "text": warning }
+    ] })
 }

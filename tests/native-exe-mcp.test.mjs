@@ -1,3 +1,4 @@
+import { checkLimitWarnings } from './mcp-warnings.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -69,6 +70,7 @@ test('Native Windows 页间.exe --mcp stdio server end-to-end', async () => {
         { kind: 'text', text: '甲'.repeat(20001) },
       ],
     })
+    assert.match(long.warning, /65\/64.*正文.*20000/)
     assert.equal(long.mergedParagraphs, 1)
     assert.equal(long.stats.blocks, 4)
     assert.ok(long.draftReview.estimatedChars > 20000)
@@ -78,6 +80,9 @@ test('Native Windows 页间.exe --mcp stdio server end-to-end', async () => {
     assert.equal(readBack.blocks[1].bold, true)
     const fixed = await reviewCall('update_block', { article_id: long.id, block_index: 3, patch: { text: '短文' } })
     assert.ok(fixed.draftReview.estimatedChars < 20000)
+    assert.match(fixed.warning, /65\/64/)
+    assert.doesNotMatch(fixed.warning, /20000/)
+    await checkLimitWarnings(client, long.id)
     const invalid = await client.callTool({
       name: 'update_block', arguments: { article_id: long.id, block_index: 0, patch: { text: ['错误格式'] } },
     })
@@ -212,6 +217,20 @@ test('Native Windows 页间.exe embedded HTTP + Streamable HTTP MCP endpoint', a
     assert.ok(!imported.component.html.includes('onclick'))
     assert.ok(imported.insertedIntoArticleId)
     assert.ok(imported.draftReview.estimatedChars > 0)
+    const updated = await (await fetch('http://127.0.0.1:' + port + '/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 6, method: 'tools/call',
+        params: { name: 'update_article_meta', arguments: {
+          article_id: imported.insertedIntoArticleId, title: '稿'.repeat(65),
+        } },
+      }),
+    })).json()
+    assert.ok(!updated.result.isError)
+    const warning = JSON.parse(updated.result.content[0].text).warning
+    assert.match(warning, /65\/64/)
+    assert.equal(updated.result.content[1].text, warning)
 
     // Verify preferences persistence (skin, themeMode, closeAction=tray, customBg)
     const savedPrefs = await (

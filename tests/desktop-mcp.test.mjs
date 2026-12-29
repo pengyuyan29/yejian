@@ -1,3 +1,4 @@
+import { checkLimitWarnings } from './mcp-warnings.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -98,6 +99,7 @@ test('MCP stdio server full workflow (create, edit, image, table, art, quick_for
         { kind: 'text', text: '甲'.repeat(20001) },
       ],
     })
+    assert.match(long.warning, /65\/64.*正文.*20000/)
     assert.equal(long.mergedParagraphs, 1)
     assert.equal(long.stats.blocks, 4)
     assert.ok(long.draftReview.estimatedChars > 20000)
@@ -107,6 +109,9 @@ test('MCP stdio server full workflow (create, edit, image, table, art, quick_for
     assert.equal(readBack.blocks[1].bold, true)
     const fixed = await reviewCall('update_block', { article_id: long.id, block_index: 3, patch: { text: '短文' } })
     assert.ok(fixed.draftReview.estimatedChars < 20000)
+    assert.match(fixed.warning, /65\/64/)
+    assert.doesNotMatch(fixed.warning, /20000/)
+    await checkLimitWarnings(client, long.id)
     await reviewCall('delete_article', { article_id: long.id })
 
 
@@ -222,6 +227,12 @@ test('Desktop HTTP server + Streamable HTTP MCP transport', async () => {
       }),
     )
     assert.equal(created.title, 'HTTP MCP 创建测试')
+    const edited = await client.callTool({
+      name: 'update_article_meta', arguments: { article_id: created.id, title: '稿'.repeat(65) },
+    })
+    const { warning } = parseToolJson(edited)
+    assert.match(warning, /已保存.*65\/64/)
+    assert.equal(edited.content[1].text, warning)
 
     const docsRes = await fetch(`http://127.0.0.1:${port}/api/docs`)
     const docsPayload = await docsRes.json()

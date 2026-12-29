@@ -94,7 +94,8 @@ function draftReview(d) {
     issues.push('请补充正文或图片。')
   if (estimatedImages > 40) issues.push('图片和插画预计超过 40 张，请减少或复用配图。')
   if (estimatedChars >= 18000) issues.push('正文含排版预计 ' + estimatedChars + '/20000 字符，请精简样式或拆分文章。')
-  return { status: issues.length ? 'attention' : 'ok', titleChars, estimatedChars, charLimit: 20000,
+  const overLimit = titleChars > 64 || estimatedChars > 20000 || estimatedImages > 40
+  return { status: issues.length ? 'attention' : 'ok', overLimit, titleChars, estimatedChars, charLimit: 20000,
     estimatedImages, imageLimit: 40, issues }
 }
 
@@ -102,6 +103,23 @@ function okJson(data) {
   return {
     content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
   }
+}
+
+function savedJson(data) {
+  const { overLimit, titleChars, estimatedChars, estimatedImages, charLimit, imageLimit } = data.draftReview
+  if (!overLimit) return okJson(data)
+  let warning = '微信草稿超限提醒，本次编辑已保存。'
+  if (titleChars > 64)
+    warning += '标题 ' + titleChars + '/64 字，请缩短 ' + (titleChars - 64) + ' 字。'
+  if (estimatedChars > charLimit)
+    warning += '正文含排版预计 ' + estimatedChars + '/' + charLimit + ' 字符，超出约 ' +
+      (estimatedChars - charLimit) + ' 字符，请精简样式或拆分文章。'
+  if (estimatedImages > imageLimit)
+    warning += '图片和插画预计 ' + estimatedImages + '/' + imageLimit + ' 张，请减少或复用配图。'
+  warning += '请修改原稿并用 get_article 复查。'
+  const result = okJson({ warning, ...data })
+  result.content.push({ type: 'text', text: warning })
+  return result
 }
 
 function errText(message) {
@@ -276,7 +294,7 @@ export function createYejianMcpServer() {
           articleId: saved.id,
           summary: `创建《${saved.title}》（${saved.blocks.length} 个组件）`,
         })
-        return okJson({
+        return savedJson({
           id: saved.id,
           title: saved.title,
           theme: saved.theme,
@@ -314,7 +332,7 @@ export function createYejianMcpServer() {
         }
         const saved = saveArticle(d, { summary: `更新《${d.title}》元数据` })
         appendMcpLog({ tool: 'update_article_meta', articleId: saved.id, summary: `更新元信息《${saved.title}》` })
-        return okJson({ id: saved.id, title: saved.title, theme: saved.theme, draftReview: draftReview(saved), stats: articleStats(saved) })
+        return savedJson({ id: saved.id, title: saved.title, theme: saved.theme, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'update_article_meta', ok: false, summary: e.message })
         return errText(e.message)
@@ -348,7 +366,7 @@ export function createYejianMcpServer() {
           articleId: saved.id,
           summary: `插入 ${built.kind} 组件到第 ${pos + 1} 位`,
         })
-        return okJson({
+        return savedJson({
           articleId: saved.id,
           insertedIndex: pos,
           blockId: built.id,
@@ -430,7 +448,7 @@ export function createYejianMcpServer() {
 
         const saved = saveArticle(d, { summary: `更新第 ${idx + 1} 个组件` })
         appendMcpLog({ tool: 'update_block', articleId: saved.id, summary: `修改第 ${idx + 1} 个组件 (${b.kind})` })
-        return okJson({ articleId: saved.id, updatedIndex: idx, blockId: b.id, draftReview: draftReview(saved), stats: articleStats(saved) })
+        return savedJson({ articleId: saved.id, updatedIndex: idx, blockId: b.id, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'update_block', ok: false, summary: e.message })
         return errText(e.message)
@@ -460,7 +478,7 @@ export function createYejianMcpServer() {
         const [removed] = d.blocks.splice(idx, 1)
         const saved = saveArticle(d, { summary: `删除第 ${idx + 1} 个组件` })
         appendMcpLog({ tool: 'delete_block', articleId: saved.id, summary: `删除组件 (${removed.kind})` })
-        return okJson({ articleId: saved.id, draftReview: draftReview(saved), removedKind: removed.kind, remainingBlocks: saved.blocks.length })
+        return savedJson({ articleId: saved.id, draftReview: draftReview(saved), removedKind: removed.kind, remainingBlocks: saved.blocks.length })
       } catch (e) {
         appendMcpLog({ tool: 'delete_block', ok: false, summary: e.message })
         return errText(e.message)
@@ -486,7 +504,7 @@ export function createYejianMcpServer() {
         d.blocks.splice(target, 0, item)
         const saved = saveArticle(d, { summary: `移动组件 ${from_index} -> ${target}` })
         appendMcpLog({ tool: 'move_block', articleId: saved.id, summary: `移动组件 ${from_index} → ${target}` })
-        return okJson({ articleId: saved.id, draftReview: draftReview(saved), from_index, to_index: target, blocks: summarizeBlocks(saved.blocks) })
+        return savedJson({ articleId: saved.id, draftReview: draftReview(saved), from_index, to_index: target, blocks: summarizeBlocks(saved.blocks) })
       } catch (e) {
         appendMcpLog({ tool: 'move_block', ok: false, summary: e.message })
         return errText(e.message)
@@ -508,7 +526,7 @@ export function createYejianMcpServer() {
         const info = applyTemplateToDoc(d, template_id)
         const saved = saveArticle(d, { summary: `套用模板「${info.name}」` })
         appendMcpLog({ tool: 'apply_template', articleId: saved.id, summary: `套用模板「${info.name}」` })
-        return okJson({ articleId: saved.id, template: info, theme: saved.theme, draftReview: draftReview(saved), stats: articleStats(saved) })
+        return savedJson({ articleId: saved.id, template: info, theme: saved.theme, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'apply_template', ok: false, summary: e.message })
         return errText(e.message)
@@ -556,7 +574,7 @@ export function createYejianMcpServer() {
           articleId: saved.id,
           summary: `Markdown ${mode} →《${saved.title}》（${parsed.blocks.length} 块）`,
         })
-        return okJson({
+        return savedJson({
           articleId: saved.id,
           title: saved.title,
           mergedParagraphs,
@@ -599,7 +617,7 @@ export function createYejianMcpServer() {
         runQuickFormatOnDoc(d, args)
         const saved = saveArticle(d, { summary: `一键排版《${d.title}》` })
         appendMcpLog({ tool: 'quick_format', articleId: saved.id, summary: `一键排版《${saved.title}》(${args.scheme})` })
-        return okJson({ articleId: saved.id, title: saved.title, draftReview: draftReview(saved), stats: articleStats(saved) })
+        return savedJson({ articleId: saved.id, title: saved.title, draftReview: draftReview(saved), stats: articleStats(saved) })
       } catch (e) {
         appendMcpLog({ tool: 'quick_format', ok: false, summary: e.message })
         return errText(e.message)
