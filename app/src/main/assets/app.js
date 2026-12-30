@@ -13,23 +13,30 @@ let db,
   menuAnchor = null,
   menuHoverAt = 0
 const current = () => doc.blocks[index]
-const range = (key, l, v, min, max, step = 1, unit = '') =>
-  '<label class="row"><span>' +
-  l +
-  '</span><input type="range" data-range="' +
-  key +
-  '" min="' +
-  min +
-  '" max="' +
-  max +
-  '" step="' +
-  step +
-  '" value="' +
-  v +
-  '"><output>' +
-  v +
-  unit +
-  '</output></label>'
+const range = (key, l, v, min, max, step = 1, unit = '') => {
+  const span = Number(max) - Number(min)
+  const pct = span > 0 ? Math.max(0, Math.min(100, ((Number(v) - Number(min)) / span) * 100)) : 0
+  return (
+    '<label class="row"><span>' +
+    l +
+    '</span><input type="range" data-range="' +
+    key +
+    '" min="' +
+    min +
+    '" max="' +
+    max +
+    '" step="' +
+    step +
+    '" value="' +
+    v +
+    '" style="--pct:' +
+    pct.toFixed(1) +
+    '%"><output>' +
+    v +
+    unit +
+    '</output></label>'
+  )
+}
 function notify(s) {
   $('toast').textContent = s
   $('toast').classList.add('show')
@@ -124,13 +131,13 @@ function drawHeader() {
     '<button type="button" class="menuBtn appMenu" data-do="macMenu:app" role="menuitem" aria-haspopup="menu" aria-expanded="false"><i>' +
     icon('logo') +
     '</i><strong>页间</strong></button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:file" role="menuitem" aria-haspopup="menu" aria-expanded="false">文件</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:edit" role="menuitem" aria-haspopup="menu" aria-expanded="false">编辑</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:insert" role="menuitem" aria-haspopup="menu" aria-expanded="false">插入</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:parts" role="menuitem" aria-haspopup="menu" aria-expanded="false">组件</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:themes" role="menuitem" aria-haspopup="menu" aria-expanded="false">模板</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:style" role="menuitem" aria-haspopup="menu" aria-expanded="false">样式</button>' +
-    '<button type="button" class="menuBtn" data-do="macMenu:color" role="menuitem" aria-haspopup="menu" aria-expanded="false">配色</button>' +
+    '<button type="button" class="menuBtn desktopMenuWord" data-do="macMenu:file" role="menuitem" aria-haspopup="menu" aria-expanded="false">文件</button>' +
+    '<button type="button" class="menuBtn desktopMenuWord" data-do="macMenu:edit" role="menuitem" aria-haspopup="menu" aria-expanded="false">编辑</button>' +
+    '<button type="button" class="menuBtn desktopMenuWord" data-do="macMenu:insert" role="menuitem" aria-haspopup="menu" aria-expanded="false">插入</button>' +
+    '<button type="button" class="menuBtn desktopMenuWord" data-do="macMenu:parts" role="menuitem" aria-haspopup="menu" aria-expanded="false">组件</button>' +
+    '<button type="button" class="menuBtn desktopMenuWord" data-do="macMenu:themes" role="menuitem" aria-haspopup="menu" aria-expanded="false">模板</button>' +
+    '<button type="button" class="menuBtn desktopMenuWord" data-do="macMenu:style" role="menuitem" aria-haspopup="menu" aria-expanded="false">样式</button>' +
+    '<button type="button" class="menuBtn desktopMenuWord" data-do="macMenu:color" role="menuitem" aria-haspopup="menu" aria-expanded="false">配色</button>' +
     '<button type="button" class="menuBtn quickFmtBtn" data-do="formatTool" role="menuitem" title="快速排版（一键刷全文格式）">一键排版</button>' +
     '<em class="barSep" aria-hidden="true"></em>' +
     '<button type="button" id="undo" class="menuBtn iconOnly" data-do="undo" title="撤销 (Ctrl+Z)" aria-label="撤销">' +
@@ -143,7 +150,10 @@ function drawHeader() {
     '<button type="button" class="menuBtn imeDoneBtn" data-do="hideIme" role="menuitem" title="完成输入并收起键盘" aria-label="收起键盘">' +
     icon('keyboardHide') +
     '<span>完成</span></button>' +
-    '<button type="button" class="menuBtn iconAction" data-do="docs" role="menuitem" title="文章库与分类 (Ctrl+Shift+O)" aria-label="文章库">' +
+    '<button type="button" class="menuBtn iconAction phoneMoreBtn" data-do="macMenu:more" role="menuitem" aria-haspopup="menu" aria-expanded="false" title="更多操作" aria-label="更多操作">' +
+    icon('more') +
+    '</button>' +
+    '<button type="button" class="menuBtn iconAction phoneHideDocs" data-do="docs" role="menuitem" title="文章库与分类 (Ctrl+Shift+O)" aria-label="文章库">' +
     icon('folder') +
     '</button>' +
     '<button type="button" class="menuBtn iconAction" data-do="preview" role="menuitem" title="手机预览" aria-label="预览">' +
@@ -154,6 +164,7 @@ function drawHeader() {
     '</button>'
 }
 function macMenuItem(action, ic, label, hint = '', extra = '') {
+  const showHint = hint && !(document.body.classList.contains('touchEditor') && /^Ctrl\+/i.test(hint))
   return (
     '<button type="button" role="menuitem" class="menuItem ' +
     extra +
@@ -164,7 +175,7 @@ function macMenuItem(action, ic, label, hint = '', extra = '') {
     '<span>' +
     esc(label) +
     '</span>' +
-    (hint ? '<small class="menuHint">' + esc(hint) + '</small>' : '') +
+    (showHint ? '<small class="menuHint">' + esc(hint) + '</small>' : '') +
     '</button>'
   )
 }
@@ -490,21 +501,224 @@ function openMacMenu(kind, anchor, refresh = false) {
       macMenuItem('formatTool', 'wand', '快速排版（一键刷全文格式）…') +
       macMenuItem('outlineTool', 'list', '大纲与字数统计…', s.words + '字') +
       macMenuItem('copyRich', 'clipboard', '一键复制排版（富文本）'),
+    more:
+      '<div class="menuGroup">查找与排版</div>' +
+      macMenuItem('findTool', 'search', '查找与替换…') +
+      macMenuItem('outlineTool', 'list', '大纲与字数统计…', s.words + '字') +
+      macMenuItem('colorStudio', 'palette', '全文配色与调色盘…') +
+      macMenuItem('copyRich', 'clipboard', '复制富文本排版') +
+      '<div class="menuGroup">插入内容</div>' +
+      macMenuItem('quickAdd:image', 'image', '插入图片…') +
+      macMenuItem('insertTable', 'table', '插入表格…') +
+      macMenuItem('markdown', 'text', 'Markdown 自动排版…') +
+      macMenuItem('insertDoc', 'docFile', '导入 Markdown / 文本…') +
+      '<div class="menuGroup">文档与设置</div>' +
+      macMenuItem('new', 'add', '新建文章') +
+      macMenuItem('exportMd', 'download', '导出为 Markdown…') +
+      macMenuItem('draftReview', 'check', '上传自检…') +
+      macMenuItem('appearance', 'glass', '外观与设置…'),
   }
   const body = menus[kind]
   if (!body) return
   openMenu(anchor, { body, minWidth: 232, offsetY: 5 })
 }
-function drawLibrary() {
-  let html =
-    '<div class="tabBar"><div class="tabs">' +
-    btn('tab:parts', 'layers', '组件', tab === 'parts' ? 'on' : '') +
-    btn('tab:themes', 'book', '模板', tab === 'themes' ? 'on' : '') +
-    '</div>' +
-    mini('refresh', 'refresh', '刷新模板与组件', 'tabRefresh') +
-    '</div>'
+const librarySearchState = {
+  query: '',
+  scope: 'all',
+}
+
+function librarySearchPlaceholder() {
   if (tab === 'parts') {
+    return librarySearchState.scope === 'current'
+      ? '在「' + categories[category] + '」中搜索样式'
+      : '搜索全部组件样式'
+  }
+  return librarySearchState.scope === 'current' && group !== '全部'
+    ? '在「' + group + '」模板中搜索'
+    : '搜索全部模板'
+}
+
+function librarySearchScopes() {
+  if (tab === 'parts') {
+    return [
+      { id: 'all', label: '全部组件' },
+      { id: 'current', label: categories[category] },
+    ]
+  }
+  return [
+    { id: 'all', label: '全部模板' },
+    { id: 'current', label: group === '全部' ? '当前分组' : group },
+  ]
+}
+
+function buildPartsSearchResults(rawQuery) {
+  const kw = rawQuery.trim().toLowerCase()
+  const catsToScan = librarySearchState.scope === 'current' ? [category] : Object.keys(categories)
+  let total = 0
+  let html = ''
+  for (const k of catsToScan) {
+    const catName = categories[k] || k
+    const baseMatches = []
+    variants[k].forEach((label, v) => {
+      if ((label + ' ' + catName).toLowerCase().includes(kw)) {
+        const b = block(
+          k,
+          v,
+          k === 'title' ? label : k === 'text' ? '在这里写下你的故事。' : k === 'quote' ? '向着光，慢慢走。' : '记录此刻的风景',
+        )
+        b.size = k === 'title' ? 16 : 13
+        baseMatches.push(
+          '<button class="sample" data-do="addKind:' +
+            k +
+            ':' +
+            v +
+            '" aria-label="插入' +
+            esc(label) +
+            '">' +
+            render(b, doc.theme) +
+            '<small>' +
+            esc(catName + ' · ' + label) +
+            '</small></button>',
+        )
+      }
+    })
+    const artMatches = artList(k)
+      .filter(({ t, type }) => (t.name + ' ' + t.subject + ' ' + artLabels[type] + ' ' + catName).toLowerCase().includes(kw))
+      .map((item) => artThumb(item, true))
+    const skinMatches = (skins[k] || [])
+      .filter((t) => (t.name + ' ' + (t.group || '') + ' ' + (t.tag || '') + ' ' + catName).toLowerCase().includes(kw))
+      .map((t) => {
+        const b = skinBlock(block(k, 0, k === 'title' ? t.name : k === 'quote' ? '风从远山来。' : '记录生活里的小事。'), t)
+        b.size = k === 'title' ? 16 : 13
+        return (
+          '<button data-do="insertSkinKind:' +
+          k +
+          ':' +
+          esc(t.id) +
+          '" class="sample skinSample" aria-label="插入' +
+          esc(t.name + catName) +
+          '">' +
+          skinRender(b, t.primary, false, t) +
+          '<small>' +
+          esc(t.name + ' · ' + catName) +
+          '</small></button>'
+        )
+      })
+    const items = [...artMatches, ...baseMatches, ...skinMatches]
+    if (items.length) {
+      total += items.length
+      html += '<div class="sub">' + esc(catName) + ' · ' + items.length + ' 款</div>' + items.join('')
+    }
+  }
+  if (!total) {
+    const canBroaden = librarySearchState.scope === 'current'
+    return (
+      '<div class="list"><div class="higEmptyState is-compact">' +
+      '<div class="higEmptyIcon">' +
+      icon('search') +
+      '</div><strong>未找到匹配组件</strong>' +
+      '<p>' +
+      (canBroaden ? '可切换至「全部组件」扩大范围搜索。' : '尝试搜索「标题」「插画」「引用」或「简约」。') +
+      '</p><div class="higEmptyOps">' +
+      (canBroaden ? '<button type="button" class="primary" data-do="libSearchBroaden">搜全部组件</button>' : '') +
+      '<button type="button" class="bubble" data-do="libSearchClear">清除搜索</button>' +
+      '</div></div></div>'
+    )
+  }
+  return '<div class="sub">找到 ' + total + ' 款匹配组件</div><div class="list">' + html + '</div>'
+}
+
+function buildThemesSearchResults(rawQuery) {
+  const kw = rawQuery.trim().toLowerCase()
+  const activeGroup = librarySearchState.scope === 'current' ? group : '全部'
+  let total = 0
+  let html = ''
+  if (activeGroup === '全部' || activeGroup === '插画') {
+    const artMatched = editions
+      .map((t, i) => ({ t, i }))
+      .filter(({ t }) => (t.name + ' ' + t.subject + ' 插画').toLowerCase().includes(kw))
+    if (artMatched.length) {
+      total += artMatched.length
+      html += artMatched
+        .map(
+          ({ t, i }) =>
+            '<button class="theme illustrated" data-do="inspect:art' +
+            i +
+            '">' +
+            artRender({ ...artBlock(t, 'hero'), size: 15 }, t.ink, false) +
+            '<strong style="color:' +
+            t.ink +
+            '">' +
+            esc(t.name) +
+            '</strong><small>插画套系 · ' +
+            esc(t.subject) +
+            '</small></button>',
+        )
+        .join('')
+    }
+  }
+  if (activeGroup === '全部' || activeGroup === '原创') {
+    themes.forEach(([n, title, c, src], i) => {
+      if (!(n + ' ' + title + ' 原创').toLowerCase().includes(kw)) return
+      total++
+      html +=
+        '<button class="theme" data-do="inspect:base' +
+        i +
+        '">' +
+        (src ? '<img src="' + src + '">' : '<div class="mono">WEEKLY</div>') +
+        '<strong style="color:' +
+        c +
+        '">' +
+        esc(n) +
+        '</strong><small>' +
+        esc(title) +
+        '</small></button>'
+    })
+  }
+  catalog.forEach((t, i) => {
+    if (activeGroup !== '全部' && activeGroup !== t.group) return
+    if (!(t.name + ' ' + (t.tag || '') + ' ' + (t.group || '')).toLowerCase().includes(kw)) return
+    total++
+    const title = skinBlock(block('title', 0, t.name), t)
+    title.size = Math.min(title.size, 18)
     html +=
+      '<button class="theme" data-do="inspect:' +
+      i +
+      '"><div class="swatch" style="' +
+      paperSkin(t) +
+      '">' +
+      skinRender(title, t.primary, false, t) +
+      '</div><strong>' +
+      esc(t.name) +
+      '</strong><small>' +
+      esc(t.tag) +
+      '</small></button>'
+  })
+  if (!total) {
+    const canBroaden = librarySearchState.scope === 'current' && group !== '全部'
+    return (
+      '<div class="list"><div class="higEmptyState is-compact">' +
+      '<div class="higEmptyIcon">' +
+      icon('search') +
+      '</div><strong>未找到匹配模板</strong>' +
+      '<p>' +
+      (canBroaden ? '当前分组下无匹配，可切换到「全部模板」查看。' : '尝试搜索「简约」「书卷」「商务」或「插画」。') +
+      '</p><div class="higEmptyOps">' +
+      (canBroaden ? '<button type="button" class="primary" data-do="libSearchBroaden">搜全部模板</button>' : '') +
+      '<button type="button" class="bubble" data-do="libSearchClear">清除搜索</button>' +
+      '</div></div></div>'
+    )
+  }
+  return '<div class="sub">找到 ' + total + ' 套匹配模板</div><div class="list">' + html + '</div>'
+}
+
+function buildLibraryBodyHtml() {
+  const q = librarySearchState.query.trim()
+  if (q) {
+    return tab === 'parts' ? buildPartsSearchResults(q) : buildThemesSearchResults(q)
+  }
+  if (tab === 'parts') {
+    let html =
       '<div class="cats">' +
       Object.entries(categories)
         .map(([k, l]) => btn('cat:' + k, k, l, category === k ? 'active' : ''))
@@ -540,8 +754,85 @@ function drawLibrary() {
         '</button>'
     })
     html += extraSamples(category) + '</div>'
-  } else html += gallery()
-  $('library').innerHTML = html
+    return html
+  }
+  return gallery()
+}
+
+function updateLibraryBodyOnly() {
+  const host = $('libraryBody')
+  if (host) host.innerHTML = buildLibraryBodyHtml()
+}
+
+function drawLibrary() {
+  const q = librarySearchState.query
+  const hasQ = Boolean(q.trim())
+  const searchHtml = higSearchFieldHtml({
+    id: 'libSearchInput',
+    wrapId: 'libSearchWrap',
+    value: q,
+    placeholder: librarySearchPlaceholder(),
+    active: hasQ,
+    compact: true,
+    scopes: librarySearchScopes(),
+    activeScope: librarySearchState.scope,
+    showScopes: hasQ,
+    className: 'librarySearch',
+  })
+  $('library').innerHTML =
+    '<div class="tabBar"><div class="tabs">' +
+    btn('tab:parts', 'layers', '组件', tab === 'parts' ? 'on' : '') +
+    btn('tab:themes', 'book', '模板', tab === 'themes' ? 'on' : '') +
+    '</div>' +
+    mini('refresh', 'refresh', '刷新模板与组件', 'tabRefresh') +
+    '<button type="button" class="drawerDoneBtn" data-do="hideTools" aria-label="完成">完成</button>' +
+    '</div>' +
+    searchHtml +
+    '<div id="libraryBody" class="libraryBody">' +
+    buildLibraryBodyHtml() +
+    '</div>'
+
+  const libSearchCtrl = bindHigSearch({
+    wrap: 'libSearchWrap',
+    domain: 'library_' + tab,
+    onQuery(val) {
+      librarySearchState.query = val
+      updateLibraryBodyOnly()
+    },
+    onClear() {
+      librarySearchState.query = ''
+      updateLibraryBodyOnly()
+    },
+    onCancel() {
+      librarySearchState.query = ''
+      librarySearchState.scope = 'all'
+      libSearchCtrl?.renderScopes(librarySearchScopes(), 'all')
+      libSearchCtrl?.setPlaceholder(librarySearchPlaceholder())
+      updateLibraryBodyOnly()
+    },
+    onScope(nextScope) {
+      librarySearchState.scope = nextScope
+      libSearchCtrl?.setPlaceholder(librarySearchPlaceholder())
+      updateLibraryBodyOnly()
+    },
+    getSuggestions() {
+      const quick =
+        tab === 'parts'
+          ? [
+              { type: 'query', value: '标题', label: '标题' },
+              { type: 'query', value: '引用', label: '引用' },
+              { type: 'query', value: '端午', label: '端午插画' },
+              { type: 'query', value: '简约', label: '简约' },
+            ]
+          : [
+              { type: 'query', value: '简约', label: '简约' },
+              { type: 'query', value: '书卷', label: '书卷' },
+              { type: 'query', value: '商务', label: '商务' },
+              { type: 'query', value: '插画', label: '插画套系' },
+            ]
+      return { quickTitle: '热门关键词', quick }
+    },
+  })
 }
 function isTouchToolbarEnv() {
   return window.Yejian ? !window.Yejian.isDesktop : matchMedia('(pointer: coarse)').matches
@@ -677,7 +968,11 @@ function drawPanel() {
     styleInfo = currentStyleSummary(b),
     styleTotal = (variants[b.kind]?.length || 0) + (skins[b.kind]?.length || 0)
   let h =
-    '<div class="heading">' + icon('style') + '样式调整<small>' + kindLabel(b.kind) + '</small></div>'
+    '<div class="heading">' +
+    icon('style') +
+    '样式调整<small>' +
+    kindLabel(b.kind) +
+    '</small><button type="button" class="drawerDoneBtn" data-do="hideTools" aria-label="完成">完成</button></div>'
   h +=
     '<div class="group"><b>当前样式</b>' +
     '<button type="button" id="stylePickerBtn" class="pickerBtn" data-do="openStyleMenu" aria-haspopup="listbox" aria-expanded="false">' +
@@ -1059,11 +1354,13 @@ function showDialog(title, body, cls = '') {
   closeMenu(true)
   ov.hidden = false
   const dlg = $('dialog')
-  dlg.className = 'glass macWindow ' + cls
-  dlg.setAttribute('role', 'dialog')
+  const isAlert = !cls && /<div class="dialogActions"/.test(body)
+  dlg.className = 'glass macWindow ' + (cls || '') + (isAlert ? ' higAlert' : '')
+  dlg.setAttribute('role', isAlert ? 'alertdialog' : 'dialog')
   dlg.setAttribute('aria-modal', 'true')
   dlg.setAttribute('tabindex', '-1')
   dlg.innerHTML =
+    '<div class="higSheetGrabber" aria-hidden="true"></div>' +
     '<div class="heading macChrome">' +
     '<div class="trafficLights">' +
     '<button type="button" class="tl tlRed" data-do="close" title="关闭" aria-label="关闭"></button>' +
@@ -1228,8 +1525,12 @@ function appearance(tabId = activeSharedSettingsTab) {
       '</div>' +
       (resolveSharedMode(sharedAppearance) === 'dark'
         ? '<div class="prefToggleRow"><div><b>暗色模式柔和画布亮度</b><small>略微降低白色文章纸张刺眼感（不影响公众号导出颜色）</small></div>' +
-          '<button type="button" class="prefSwitch ' + (sharedAppearance.darkSoftPaper ? 'is-on' : '') + '" data-do="sharedToggleSoftPaper">' +
-          (sharedAppearance.darkSoftPaper ? '已开启' : '未开启') +
+          '<button type="button" role="switch" aria-checked="' +
+          (sharedAppearance.darkSoftPaper ? 'true' : 'false') +
+          '" class="prefSwitch higSwitch ' +
+          (sharedAppearance.darkSoftPaper ? 'is-on' : '') +
+          '" data-do="sharedToggleSoftPaper" aria-label="暗色模式柔和画布亮度">' +
+          '<span class="higSwitchThumb" aria-hidden="true"></span>' +
           '</button></div>'
         : '') +
       '</div>' +

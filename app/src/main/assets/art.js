@@ -332,7 +332,8 @@ function artRender(b, theme, edit, flow = 'single') {
 }
 
 let shopKind = 'title',
-  shopSeries = 'all'
+  shopSeries = 'all',
+  shopQuery = ''
 function artList(kind) {
   const list = []
   for (const [type, k] of Object.entries(artKinds)) {
@@ -353,26 +354,97 @@ function artShelf() {
     .map((item) => artThumb(item, true))
     .join('')
 }
-function market() {
-  const filters = (vals, key, current) =>
-    Object.entries(vals)
-      .map(([val, name]) => btn(key + ':' + val, '', name, val === current ? 'active' : ''))
-      .join('')
-  const series = Object.fromEntries(editions.map((t, i) => [t.motif, t.name]))
-  const cards = artList(shopKind).filter(({ t }) => shopSeries === 'all' || t.motif === shopSeries)
-  const head = `<div class="artFilters">${filters({ all: '全部类型', ...categories }, 'artKind', shopKind)}</div><div class="artFilters">${filters({ all: '全部系列', ...series }, 'artSeries', shopSeries)}</div>`
-  const list = cards
+function getFilteredMarketCards() {
+  const kw = shopQuery.trim().toLowerCase()
+  return artList(shopKind).filter(({ t, type, k }) => {
+    if (shopSeries !== 'all' && t.motif !== shopSeries) return false
+    if (!kw) return true
+    return (t.name + ' ' + t.subject + ' ' + (artLabels[type] || '') + ' ' + (categories[k] || '') + ' ' + t.motif)
+      .toLowerCase()
+      .includes(kw)
+  })
+}
+function buildMarketGridHtml(cards) {
+  if (!cards.length) {
+    return (
+      '<div class="higEmptyState" style="grid-column:1/-1">' +
+      '<div class="higEmptyIcon">' +
+      icon('search') +
+      '</div><strong>没有找到匹配的插画组件</strong>' +
+      '<p>可尝试清空关键词或切换「全部类型 / 全部系列」。</p>' +
+      '<div class="higEmptyOps"><button type="button" class="bubble" data-do="artMarketReset">重置筛选</button></div></div>'
+    )
+  }
+  return cards
     .map((item) => {
       const { t, type, id, k } = item
       const swap = current().kind === k && !(k === 'grid' && [2, 3].includes(current().variant))
       return `<div class="item">${artThumb(item, false)}<div class="itemBar"><span>${esc(t.name)} · ${artLabels[type]}</span>${swap ? btn('swapPiece:' + id, '', '替换', 'swap') : ''}${btn('piece:' + id, '', '插入', 'insert')}</div></div>`
     })
     .join('')
+}
+function updateArtMarketGrid() {
+  const cards = getFilteredMarketCards()
+  const grid = $('artMarketGrid')
+  if (grid) grid.innerHTML = buildMarketGridHtml(cards)
+  const headingSmall = $('dialog')?.querySelector('.heading small')
+  if (headingSmall) headingSmall.textContent = cards.length + ' 款'
+  const badge = $('artMarketBadge')
+  if (badge) {
+    const active = Boolean(shopQuery.trim())
+    badge.textContent = active ? cards.length + ' 款' : ''
+    badge.hidden = !active
+  }
+}
+function market() {
+  const filters = (vals, key, current) =>
+    Object.entries(vals)
+      .map(([val, name]) => btn(key + ':' + val, '', name, val === current ? 'active' : ''))
+      .join('')
+  const series = Object.fromEntries(editions.map((t, i) => [t.motif, t.name]))
+  const cards = getFilteredMarketCards()
+  const searchHtml = higSearchFieldHtml({
+    id: 'artMarketSearch',
+    wrapId: 'artMarketSearchWrap',
+    value: shopQuery,
+    placeholder:
+      shopKind === 'all' && shopSeries === 'all'
+        ? '搜索插画系列、主题或组件类型'
+        : '在当前筛选插画中搜索',
+    badge: shopQuery.trim() ? cards.length + ' 款' : '',
+    badgeId: 'artMarketBadge',
+    active: Boolean(shopQuery.trim()),
+    compact: true,
+    className: 'marketSearch',
+  })
+  const head = `${searchHtml}<div class="artFilters">${filters({ all: '全部类型', ...categories }, 'artKind', shopKind)}</div><div class="artFilters">${filters({ all: '全部系列', ...series }, 'artSeries', shopSeries)}</div>`
   showDialog(
     '插画组件馆 <small>' + cards.length + ' 款</small>',
-    head + '<div class="artGrid">' + list + '</div>',
+    head + '<div class="artGrid" id="artMarketGrid">' + buildMarketGridHtml(cards) + '</div>',
     'market',
   )
+  bindHigSearch({
+    wrap: 'artMarketSearchWrap',
+    domain: 'market',
+    onQuery(val) {
+      shopQuery = val
+      updateArtMarketGrid()
+    },
+    onClear() {
+      shopQuery = ''
+      updateArtMarketGrid()
+    },
+    onCancel() {
+      shopQuery = ''
+      updateArtMarketGrid()
+    },
+    getSuggestions() {
+      return {
+        quickTitle: '热门专题',
+        quick: editions.slice(0, 6).map((t) => ({ type: 'query', value: t.name, label: t.name, color: t.ink })),
+      }
+    },
+  })
 }
 function usePiece(id, swap) {
   const [i, type] = id.split('-'),

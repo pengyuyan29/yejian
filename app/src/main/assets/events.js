@@ -205,6 +205,9 @@ async function act(action, eventCover) {
       hideTools()
       document.body.classList.add(key)
       break
+    case 'hideTools':
+      hideTools()
+      break
     case 'undo':
       step(historyStack, future)
       break
@@ -226,6 +229,8 @@ async function act(action, eventCover) {
     }
     case 'tab':
       tab = val
+      librarySearchState.query = ''
+      librarySearchState.scope = 'all'
       drawLibrary()
       break
     case 'paragraph':
@@ -275,6 +280,7 @@ async function act(action, eventCover) {
       break
     case 'cat':
       category = val
+      librarySearchState.query = ''
       drawLibrary()
       break
     case 'add':
@@ -313,8 +319,37 @@ async function act(action, eventCover) {
     case 'findTool':
       showFindReplace()
       break
+    case 'findPrev':
+      findPrev()
+      break
     case 'findNext':
       findNext()
+      break
+    case 'libSearchBroaden':
+      librarySearchState.scope = 'all'
+      drawLibrary()
+      $('libSearchInput')?.focus({ preventScroll: true })
+      break
+    case 'libSearchClear':
+      librarySearchState.query = ''
+      librarySearchState.scope = 'all'
+      drawLibrary()
+      break
+    case 'artSearchBroaden':
+      articleLibState.searchScope = 'global'
+      renderArticlesDialogBody()
+      break
+    case 'artSearchReset':
+      articleLibState.query = ''
+      articleLibState.searchTokens = []
+      articleLibState.searchScope = 'all'
+      renderArticlesDialogBody()
+      break
+    case 'artMarketReset':
+      shopKind = 'all'
+      shopSeries = 'all'
+      shopQuery = ''
+      market()
       break
     case 'replaceOne':
       replaceOnce()
@@ -357,6 +392,7 @@ async function act(action, eventCover) {
       closeMenu()
       shopKind = b.art && fromPanelStyle ? b.kind : category
       shopSeries = 'all'
+      shopQuery = ''
       market()
       break
     }
@@ -453,9 +489,11 @@ async function act(action, eventCover) {
       break
     case 'filter':
       group = val
+      librarySearchState.query = ''
       drawLibrary()
       break
     case 'inspect':
+      if (librarySearchState.query.trim()) pushSearchHistory('library_themes', librarySearchState.query.trim())
       inspectTemplate(val)
       break
     case 'apply':
@@ -766,6 +804,7 @@ async function act(action, eventCover) {
       notify('已恢复皮肤默认背景')
       break
     case 'open':
+      if (articleLibState.query.trim()) pushSearchHistory('articles', articleLibState.query.trim())
       openDoc(await request(dbStore().get(val)))
       break
     case 'remove':
@@ -990,6 +1029,12 @@ $('paper').addEventListener('input', (e) => {
 document.addEventListener('input', (e) => {
   const el = e.target,
     k = el.dataset.range
+  if (el.type === 'range') {
+    const min = Number(el.min || 0)
+    const max = Number(el.max || 100)
+    const pct = max > min ? Math.max(0, Math.min(100, ((Number(el.value) - min) / (max - min)) * 100)) : 0
+    el.style.setProperty('--pct', pct.toFixed(1) + '%')
+  }
   if (!k) {
     if (el.id === 'sharedBgBlur') {
       const val = Number(el.value || 0)

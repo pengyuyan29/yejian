@@ -1,7 +1,7 @@
 'use strict'
 // 写作与排版效率工具：字数统计、大纲目录、一键排版洗版、查找替换、格式刷、复制富文本与导出 Markdown。
 let styleBrush = null
-let findState = { query: '', cursor: -1 }
+let findState = { query: '', cursor: -1, scope: 'all' }
 
 function articleStats(d = doc) {
   if (!d) return { chars: 0, words: 0, images: 0, titles: 0, minutes: 1, titleLen: 0 }
@@ -549,7 +549,9 @@ function renderFormatTool() {
       ]
         .map(
           ([k, label]) =>
-            '<button type="button" class="qfToggle ' +
+            '<button type="button" role="switch" aria-checked="' +
+            (st[k] ? 'true' : 'false') +
+            '" class="qfToggle ' +
             (st[k] ? 'on' : '') +
             '" data-do="qfToggle:' +
             k +
@@ -557,7 +559,7 @@ function renderFormatTool() {
             (st[k] ? icon('check') : '') +
             '</i><span>' +
             label +
-            '</span></button>',
+            '</span><span class="qfSwitch" aria-hidden="true"><span class="qfSwitchThumb"></span></span></button>',
         )
         .join('') +
       '</div></div>' +
@@ -752,12 +754,23 @@ function runAutoFormat() {
   notify(bits.length ? '已混搭刷入全文（' + bits.join('、') + '），可随时撤销' : '已完成一键排版，可随时撤销')
 }
 
-function collectMatches(query) {
+function findScopePlaceholder() {
+  if (findState.scope === 'title') return '在文章标题与小节标题中查找'
+  if (findState.scope === 'body') return '在正文与引用中查找'
+  return '在全文中查找词句'
+}
+
+function collectMatches(query, scope = findState.scope || 'all') {
   if (!query) return []
   const q = query.toLowerCase()
   const hits = []
-  if ((doc.title || '').toLowerCase().includes(q)) hits.push({ type: 'title', index: -1, key: 'title' })
+  if ((scope === 'all' || scope === 'title') && (doc.title || '').toLowerCase().includes(q)) {
+    hits.push({ type: 'title', index: -1, key: 'title' })
+  }
   doc.blocks.forEach((b, i) => {
+    const isTitle = b.kind === 'title'
+    if (scope === 'title' && !isTitle) return
+    if (scope === 'body' && isTitle) return
     if ((b.text || '').toLowerCase().includes(q)) hits.push({ type: 'block', index: i, key: 'text' })
     if ((b.other || '').toLowerCase().includes(q)) hits.push({ type: 'block', index: i, key: 'other' })
   })
@@ -767,16 +780,23 @@ function collectMatches(query) {
 function updateFindStatus() {
   const q = $('findQuery')?.value || ''
   findState.query = q
-  const hits = collectMatches(q)
+  const hits = collectMatches(q, findState.scope)
   const info = $('findCount')
-  if (!info) return hits
+  const badge = $('findBadge')
+  let badgeText = ''
   if (!q) {
-    info.textContent = '输入关键词检索全文'
+    if (info) info.textContent = '输入关键词即时检索，按回车定位下一处'
   } else if (!hits.length) {
-    info.textContent = '未找到匹配内容'
+    if (info) info.textContent = '未找到匹配内容'
+    badgeText = '0 处'
   } else {
     const pos = findState.cursor >= 0 && findState.cursor < hits.length ? findState.cursor + 1 : 0
-    info.textContent = pos ? `第 ${pos} / ${hits.length} 处` : `找到 ${hits.length} 处`
+    if (info) info.textContent = pos ? `第 ${pos} / ${hits.length} 处` : `找到 ${hits.length} 处匹配`
+    badgeText = pos ? `${pos}/${hits.length}` : `${hits.length} 处`
+  }
+  if (badge) {
+    badge.textContent = badgeText
+    badge.hidden = !badgeText
   }
   return hits
 }
@@ -784,26 +804,67 @@ function updateFindStatus() {
 function showFindReplace() {
   closeMenu()
   findState.cursor = -1
+  const searchHtml = higSearchFieldHtml({
+    id: 'findQuery',
+    wrapId: 'findSearchWrap',
+    value: findState.query,
+    placeholder: findScopePlaceholder(),
+    badgeId: 'findBadge',
+    active: Boolean(findState.query),
+    scopes: [
+      { id: 'all', label: '全文' },
+      { id: 'title', label: '仅标题' },
+      { id: 'body', label: '正文与引用' },
+    ],
+    activeScope: findState.scope || 'all',
+    showScopes: true,
+    className: 'findDialogSearch',
+  })
   showDialog(
     '查找与替换',
     '<div class="draft">' +
-      '<label>查找内容<input id="findQuery" type="search" placeholder="输入要查找的词句" value="' +
-      esc(findState.query) +
-      '"></label>' +
+      '<div class="findFieldGroup"><span class="findFieldLabel">查找内容</span>' +
+      searchHtml +
+      '</div>' +
       '<label>替换为<input id="replaceQuery" type="text" placeholder="留空表示删除匹配词"></label>' +
-      '<div class="hint" id="findCount" role="status">输入关键词检索全文</div>' +
-      '<div class="dialogActions">' +
-      btn('findNext', 'search', '定位下一处', 'bubble') +
+      '<div class="hint" id="findCount" role="status">输入关键词即时检索，按回车定位下一处</div>' +
+      '<div class="dialogActions findDialogActions">' +
+      btn('findPrev', 'up', '上一处', 'bubble') +
+      btn('findNext', 'down', '下一处', 'bubble') +
       btn('replaceOne', '', '替换当前', 'bubble') +
       btn('replaceAll', 'check', '全部替换', 'primary') +
       '</div></div>',
     'toolSheet',
   )
-  $('findQuery').oninput = () => {
-    findState.cursor = -1
-    updateFindStatus()
-  }
-  $('findQuery').focus()
+  const ctrl = bindHigSearch({
+    wrap: 'findSearchWrap',
+    domain: 'find',
+    keepScopesVisible: true,
+    onQuery() {
+      findState.cursor = -1
+      updateFindStatus()
+    },
+    onClear() {
+      findState.cursor = -1
+      updateFindStatus()
+    },
+    onCancel() {
+      findState.query = ''
+      findState.cursor = -1
+      updateFindStatus()
+    },
+    onScope(nextScope) {
+      findState.scope = nextScope
+      findState.cursor = -1
+      ctrl?.setPlaceholder(findScopePlaceholder())
+      updateFindStatus()
+    },
+    onSubmit(val, e) {
+      if (e?.shiftKey) findPrev()
+      else findNext()
+    },
+  })
+  $('findQuery')?.focus()
   updateFindStatus()
 }
 
@@ -818,9 +879,19 @@ function focusHit(hit) {
   }
 }
 
+function findPrev() {
+  const hits = updateFindStatus()
+  if (!hits.length) return notify('未找到匹配内容')
+  if (findState.query.trim()) pushSearchHistory('find', findState.query.trim())
+  findState.cursor = findState.cursor <= 0 ? hits.length - 1 : findState.cursor - 1
+  focusHit(hits[findState.cursor])
+  updateFindStatus()
+}
+
 function findNext() {
   const hits = updateFindStatus()
   if (!hits.length) return notify('未找到匹配内容')
+  if (findState.query.trim()) pushSearchHistory('find', findState.query.trim())
   findState.cursor = (findState.cursor + 1) % hits.length
   focusHit(hits[findState.cursor])
   updateFindStatus()

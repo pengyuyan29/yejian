@@ -554,86 +554,68 @@ class MainActivity : Activity() {
             isFocusable = true
             setOnClickListener { dismissPortalDialog() }
         }
-        val cardWidth = minOf(dp(440), resources.displayMetrics.widthPixels - dp(36))
+        val cardWidth = minOf(dp(340), resources.displayMetrics.widthPixels - dp(48))
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBg(Color.rgb(248, 250, 254), Color.rgb(220, 226, 236), 18)
+            background = roundedBg(Color.rgb(252, 253, 255), Color.argb(24, 28, 28, 30), 26)
             elevation = dp(24).toFloat()
             clipToOutline = true
             isClickable = true
             alpha = 0f
-            scaleX = 0.96f
-            scaleY = 0.96f
+            scaleX = 0.94f
+            scaleY = 0.94f
+            setPadding(dp(20), dp(22), dp(20), dp(18))
         }
-        val chrome = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.rgb(245, 247, 252))
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        fun dot(fill: Int, onClick: (() -> Unit)? = null) = View(this).apply {
-            background = roundedBg(fill, Color.argb(38, 0, 0, 0), 6)
-            if (onClick != null) {
-                isClickable = true
-                setOnClickListener { onClick() }
-            }
-        }
-        chrome.addView(dot(Color.rgb(255, 95, 87)) { dismissPortalDialog() }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(7) })
-        chrome.addView(dot(Color.rgb(254, 188, 46)), LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(7) })
-        chrome.addView(dot(Color.rgb(40, 200, 64)), LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(12) })
-        chrome.addView(TextView(this).apply {
-            text = title
-            textSize = 14.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(28, 28, 30))
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(chrome, LinearLayout.LayoutParams(-1, -2))
-        card.addView(View(this).apply { setBackgroundColor(Color.argb(22, 28, 28, 30)) }, LinearLayout.LayoutParams(-1, dp(1).coerceAtLeast(1)))
         card.addView(TextView(this).apply {
-            text = message
-            textSize = 14f
-            setTextColor(Color.rgb(70, 82, 98))
-            setLineSpacing(dp(4).toFloat(), 1f)
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-        })
-        card.addView(View(this).apply { setBackgroundColor(Color.argb(20, 28, 28, 30)) }, LinearLayout.LayoutParams(-1, dp(1).coerceAtLeast(1)))
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setBackgroundColor(Color.rgb(245, 247, 252))
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-        }
-        val cancelBtn = TextView(this).apply {
-            text = cancelText
-            textSize = 13.5f
+            text = title
+            textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(28, 28, 30))
-            background = roundedBg(Color.WHITE, Color.rgb(220, 224, 232), 10)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            minHeight = dp(38)
+        }, LinearLayout.LayoutParams(-1, -2))
+        card.addView(TextView(this).apply {
+            text = message
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(78, 88, 102))
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(dp(4), dp(10), dp(4), dp(18))
+        }, LinearLayout.LayoutParams(-1, -2))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val cancelBtn = TextView(this).apply {
+            text = cancelText
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(28, 28, 30))
+            background = roundedBg(Color.rgb(238, 241, 247), Color.TRANSPARENT, 22)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(44)
             setOnClickListener { dismissPortalDialog() }
         }
         val confirmBtn = TextView(this).apply {
             text = confirmText
-            textSize = 13.5f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = roundedBg(
-                if (danger) Color.rgb(201, 59, 71) else Color.rgb(45, 91, 148),
+                if (danger) Color.rgb(255, 59, 48) else Color.rgb(45, 91, 148),
                 Color.TRANSPARENT,
-                10,
+                22,
             )
-            setPadding(dp(18), dp(8), dp(18), dp(8))
-            minHeight = dp(38)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(44)
             setOnClickListener {
                 dismissPortalDialog()
                 onConfirm()
             }
         }
-        actions.addView(cancelBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-        actions.addView(confirmBtn, LinearLayout.LayoutParams(-2, -2))
+        actions.addView(cancelBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+        actions.addView(confirmBtn, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(actions, LinearLayout.LayoutParams(-1, -2))
         scrim.addView(card, FrameLayout.LayoutParams(cardWidth, -2, Gravity.CENTER))
         host.addView(scrim, FrameLayout.LayoutParams(-1, -1))

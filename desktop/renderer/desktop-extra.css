@@ -278,7 +278,13 @@ html[data-mode='dark'] .row output {
   color: #8cc0ff !important;
 }
 html[data-mode='dark'] .row input::-webkit-slider-runnable-track {
-  background: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(
+    to right,
+    #6ba5ff 0%,
+    #6ba5ff var(--pct, 50%),
+    rgba(255, 255, 255, 0.16) var(--pct, 50%),
+    rgba(255, 255, 255, 0.16) 100%
+  );
 }
 html[data-mode='dark'] .menuBtn.quickFmtBtn {
   background: rgba(107, 165, 255, 0.16);
@@ -1704,3 +1710,312 @@ html[data-mode='dark'] .cropFooter {
 html[data-mode='dark'] .cropDimInfo {
   color: #9fb0c8;
 }
+
+/* =========================================================================
+   macOS Apple HIG 桌面端专项精修（Vibrancy · 交通灯悬停符号 · 侧栏/检查器折叠 ·
+   macOS Inspector 分组卡片 · macOS Alert · macOS Search Field · 焦点环）
+   ========================================================================= */
+
+/* 1. macOS 侧栏 / 检查器一键折叠（Sidebars & Inspectors） */
+html.is-desktop-macos body.mac-hide-left #library,
+html.is-desktop-macos body.mac-hide-right #panel {
+  display: none !important;
+}
+html.is-desktop-macos body.mac-hide-left main {
+  grid-template-columns: minmax(0, 1fr) var(--right-col, clamp(232px, 22vw, 296px)) !important;
+}
+html.is-desktop-macos body.mac-hide-right main {
+  grid-template-columns: var(--left-col, clamp(224px, 21vw, 286px)) minmax(0, 1fr) !important;
+}
+html.is-desktop-macos body.mac-hide-left.mac-hide-right main {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+html.is-desktop-macos body.mac-hide-left .paneResizer[data-side='left'],
+html.is-desktop-macos body.mac-hide-right .paneResizer[data-side='right'] {
+  display: none !important;
+}
+html.is-desktop-macos .macPaneBtn {
+  color: var(--muted);
+}
+html.is-desktop-macos .macPaneBtn.is-pane-on {
+  background: rgba(45, 91, 148, 0.1);
+  color: var(--blue);
+}
+html[data-mode='dark'].is-desktop-macos .macPaneBtn.is-pane-on {
+  background: rgba(107, 165, 255, 0.18);
+  color: #a9ccff;
+}
+
+/* 2. macOS 窗口红黄绿交通灯悬停原生符号（× / − / +） */
+html.is-desktop-macos .trafficLights .tl {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  transition: filter 120ms ease, transform 120ms ease;
+}
+html.is-desktop-macos .trafficLights .tl::after {
+  content: '';
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.56);
+  opacity: 0;
+  transition: opacity 110ms ease;
+}
+html.is-desktop-macos .trafficLights .tlRed::after {
+  content: '×';
+  font-size: 11px;
+  transform: translateY(-0.5px);
+}
+html.is-desktop-macos .trafficLights .tlYellow::after {
+  content: '−';
+  font-size: 10px;
+}
+html.is-desktop-macos .trafficLights .tlGreen::after {
+  content: '+';
+  font-size: 10px;
+}
+html.is-desktop-macos .trafficLights:hover .tl::after {
+  opacity: 1;
+}
+html.is-desktop-macos .trafficLights .tlRed:active {
+  filter: brightness(0.88);
+  transform: scale(0.94);
+}
+
+/* 3. macOS 液态玻璃材质层次与窗口阴影（Materials & Vibrancy） */
+html.is-desktop-macos header.menubar {
+  backdrop-filter: blur(28px) saturate(1.75);
+}
+html.is-desktop-macos #library,
+html.is-desktop-macos #panel {
+  backdrop-filter: blur(26px) saturate(1.6);
+  border-radius: 16px;
+}
+html.is-desktop-macos #dialog.macWindow,
+html.is-desktop-macos #finderDialog.finderSheet {
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 24px 62px -14px rgba(15, 23, 42, 0.28),
+    0 0 0 0.5px rgba(28, 28, 30, 0.14);
+}
+html[data-mode='dark'].is-desktop-macos #dialog.macWindow,
+html[data-mode='dark'].is-desktop-macos #finderDialog.finderSheet {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 28px 72px -10px rgba(0, 0, 0, 0.72),
+    0 0 0 0.5px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 4. macOS 检查器内嵌分组卡片（Inspector Grouped Sections） */
+html.is-desktop-macos #panel .group {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(28, 28, 30, 0.065);
+  border-radius: 12px;
+  padding: 10px 11px;
+  margin-bottom: 9px;
+}
+html[data-mode='dark'].is-desktop-macos #panel .group {
+  background: rgba(255, 255, 255, 0.048);
+  border-color: rgba(255, 255, 255, 0.085);
+}
+html.is-desktop-macos #panel .group b,
+html.is-desktop-macos #panel .groupHead b {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+html.is-desktop-macos #panel .pickerBtn {
+  border-radius: 9px;
+  padding: 0 9px;
+}
+html.is-desktop-macos #panel .toneChip {
+  flex-direction: column;
+  min-height: 36px;
+  height: auto;
+  padding: 4px 2px;
+  gap: 2px;
+  font-size: 11px;
+  border-radius: 9px;
+}
+html.is-desktop-macos #panel .toneChip:first-child::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+html.is-desktop-macos .prefSection .row span {
+  width: auto;
+  min-width: 84px;
+  flex-shrink: 0;
+}
+html.is-desktop-macos .prefSegBtn.is-active {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+  font-weight: 650;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
+}
+html[data-mode='dark'].is-desktop-macos .prefSegBtn.is-active {
+  background: rgba(255, 255, 255, 0.17) !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* 5. macOS 搜索栏与分段控件桌面比例（Search Fields & Segmented Controls） */
+html.is-desktop-macos .higSearchField {
+  border-radius: 10px;
+  min-height: 32px;
+  background: rgba(28, 28, 30, 0.055);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+html.is-desktop-macos .higSearch.is-compact .higSearchField {
+  min-height: 30px;
+}
+html.is-desktop-macos .higSearch.is-focused .higSearchField {
+  box-shadow:
+    0 0 0 3px rgba(45, 91, 148, 0.22),
+    0 2px 8px -4px rgba(15, 23, 42, 0.14);
+}
+html[data-mode='dark'].is-desktop-macos .higSearchField {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+html[data-mode='dark'].is-desktop-macos .higSearch.is-focused .higSearchField {
+  background: rgba(20, 26, 38, 0.94);
+  border-color: rgba(107, 165, 255, 0.65);
+  box-shadow: 0 0 0 3px rgba(107, 165, 255, 0.25);
+}
+html.is-desktop-macos .higScopeBar,
+html.is-desktop-macos .prefSegRow {
+  border-radius: 8.5px;
+  padding: 2px;
+}
+html.is-desktop-macos .higScopeBtn,
+html.is-desktop-macos .prefSegBtn {
+  border-radius: 6.5px !important;
+  min-height: 26px;
+  height: 26px;
+  font-size: 12.5px;
+}
+html.is-desktop-macos .higSearchCancel {
+  min-height: 30px;
+  height: 30px;
+  font-size: 13px;
+}
+
+/* 6. macOS 弹窗菜单与 Alert（Menus & Alerts） */
+html.is-desktop-macos .popoverMenu,
+html.is-desktop-macos .contextMenu {
+  border-radius: 11px;
+  padding: 5px;
+  backdrop-filter: blur(30px) saturate(1.85);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.72),
+    0 14px 36px -8px rgba(15, 23, 42, 0.24),
+    0 0 0 0.5px rgba(28, 28, 30, 0.12);
+}
+html.is-desktop-macos .menuItem {
+  border-radius: 6.5px;
+  min-height: 29px;
+  font-size: 13px;
+}
+html.is-desktop-macos .menuItem:hover,
+html.is-desktop-macos .menuItem.is-hover {
+  background: rgba(45, 91, 148, 0.13);
+}
+html[data-mode='dark'].is-desktop-macos .menuItem:hover,
+html[data-mode='dark'].is-desktop-macos .menuItem.is-hover {
+  background: rgba(107, 165, 255, 0.22);
+}
+
+html.is-desktop-macos #dialog.higAlert {
+  width: min(340px, calc(100vw - 40px));
+  border-radius: 14px;
+}
+html.is-desktop-macos #dialog.higAlert .macChrome {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  padding: 18px 20px 6px;
+}
+html.is-desktop-macos #dialog.higAlert .trafficLights {
+  display: none;
+}
+html.is-desktop-macos #dialog.higAlert .macWinTitle {
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+html.is-desktop-macos #dialog.higAlert .inside {
+  padding: 4px 20px 18px;
+  text-align: center;
+}
+html.is-desktop-macos #dialog.higAlert .inside > p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0 0 16px;
+}
+html.is-desktop-macos #dialog.higAlert .dialogActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+html.is-desktop-macos #dialog.higAlert .dialogActions button {
+  min-height: 32px;
+  height: 32px;
+  border-radius: 7.5px;
+  font-size: 13px;
+  justify-content: center;
+}
+
+/* 7. macOS 键盘焦点环（Focus Ring） */
+html.is-desktop-macos button:focus-visible,
+html.is-desktop-macos input:focus-visible:not(.higSearchInput),
+html.is-desktop-macos select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(45, 91, 148, 0.34);
+}
+html[data-mode='dark'].is-desktop-macos button:focus-visible,
+html[data-mode='dark'].is-desktop-macos input:focus-visible:not(.higSearchInput),
+html[data-mode='dark'].is-desktop-macos select:focus-visible {
+  box-shadow: 0 0 0 3px rgba(107, 165, 255, 0.42);
+}
+
+/* 8. 桌面端深色模式设置页开关与滑块统一 */
+html[data-mode='dark'].is-desktop-macos .prefSection,
+html[data-mode='dark'].is-desktop-macos .settingsCard {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+html.is-desktop-macos .prefSwitch.higSwitch {
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+  min-height: 22px;
+}
+html.is-desktop-macos .prefSwitch.higSwitch .higSwitchThumb {
+  width: 18px;
+  height: 18px;
+}
+html.is-desktop-macos .prefSwitch.higSwitch.is-on .higSwitchThumb {
+  transform: translateX(16px);
+}
+html.is-desktop-macos .qfSwitch {
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+  min-height: 22px;
+}
+html.is-desktop-macos .qfSwitchThumb {
+  width: 18px;
+  height: 18px;
+}
+html.is-desktop-macos .qfToggle.on .qfSwitchThumb {
+  transform: translateX(16px);
+}
+

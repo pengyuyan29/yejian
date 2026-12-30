@@ -697,7 +697,41 @@
     max: '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.25"><rect x="2" y="2" width="8" height="8" rx="1.4"/></svg>',
     restore: '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="3.5" width="6.5" height="6.5" rx="1.2"/><path d="M4 3.5V2.7A1.2 1.2 0 0 1 5.2 1.5h4.1a1.2 1.2 0 0 1 1.2 1.2v4.1A1.2 1.2 0 0 1 9.3 8h-.8"/></svg>',
     close: '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><line x1="2.4" y1="2.4" x2="9.6" y2="9.6"/><line x1="9.6" y1="2.4" x2="2.4" y2="9.6"/></svg>',
+    sidebarLeft: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>',
+    sidebarRight: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="15" y1="4" x2="15" y2="20"/></svg>',
   }
+
+  function syncDesktopPaneButtons() {
+    const bar = $('bar')
+    if (!bar) return
+    const leftHidden = document.body.classList.contains('mac-hide-left')
+    const rightHidden = document.body.classList.contains('mac-hide-right')
+    const lBtn = bar.querySelector('[data-do="macToggleLeftPane"]')
+    const rBtn = bar.querySelector('[data-do="macToggleRightPane"]')
+    if (lBtn) {
+      lBtn.classList.toggle('is-pane-on', !leftHidden)
+      lBtn.setAttribute('aria-pressed', String(!leftHidden))
+    }
+    if (rBtn) {
+      rBtn.classList.toggle('is-pane-on', !rightHidden)
+      rBtn.setAttribute('aria-pressed', String(!rightHidden))
+    }
+  }
+
+  function toggleDesktopPane(side) {
+    const cls = side === 'left' ? 'mac-hide-left' : 'mac-hide-right'
+    document.body.classList.toggle(cls)
+    try {
+      localStorage[side === 'left' ? 'yejianHideLeft' : 'yejianHideRight'] = document.body.classList.contains(cls) ? '1' : ''
+    } catch {}
+    syncDesktopPaneButtons()
+    window.dispatchEvent(new Event('resize'))
+  }
+
+  try {
+    if (localStorage.yejianHideLeft === '1') document.body.classList.add('mac-hide-left')
+    if (localStorage.yejianHideRight === '1') document.body.classList.add('mac-hide-right')
+  } catch {}
 
   let isMaximized = false
   function updateMaxButtonIcon() {
@@ -713,6 +747,25 @@
     const bar = $('bar')
     if (!bar) return
     if (isTauri) document.documentElement.classList.add('is-desktop-frameless')
+    document.documentElement.classList.add('is-desktop-macos')
+    if (!bar.querySelector('[data-do="macToggleLeftPane"]')) {
+      const appBtn = bar.querySelector('.appMenu')
+      const paneToggleHtml =
+        '<button type="button" class="menuBtn iconOnly macPaneBtn" data-do="macToggleLeftPane" title="显示或隐藏左侧组件栏 (Ctrl+Alt+S)" aria-label="切换左侧栏">' +
+        WIN_ICONS.sidebarLeft +
+        '</button>'
+      if (appBtn) appBtn.insertAdjacentHTML('afterend', paneToggleHtml)
+    }
+    if (!bar.querySelector('[data-do="macToggleRightPane"]')) {
+      const syncBtn = bar.querySelector('[data-do="sync"]')
+      const inspToggleHtml =
+        '<button type="button" class="menuBtn iconAction macPaneBtn" data-do="macToggleRightPane" title="显示或隐藏右侧检查器 (Ctrl+Alt+I)" aria-label="切换右侧检查器">' +
+        WIN_ICONS.sidebarRight +
+        '</button>'
+      if (syncBtn) syncBtn.insertAdjacentHTML('beforebegin', inspToggleHtml)
+      else bar.insertAdjacentHTML('beforeend', inspToggleHtml)
+    }
+    syncDesktopPaneButtons()
     if (!bar.querySelector('[data-do="mcpCenter"]')) {
       const targetAnchor = bar.querySelector('[data-do="docs"]') || bar.querySelector('[data-do="preview"]')
       const btnHtml =
@@ -839,7 +892,15 @@
       if (!el) return
       const action = el.dataset.do
 
-      if (action === 'winMinimize') {
+      if (action === 'macToggleLeftPane') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        toggleDesktopPane('left')
+      } else if (action === 'macToggleRightPane') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        toggleDesktopPane('right')
+      } else if (action === 'winMinimize') {
         e.stopImmediatePropagation()
         e.preventDefault()
         if (isTauri) tauriCore.invoke('cmd_win_minimize').catch(() => {})
@@ -1283,8 +1344,12 @@
       '<div class="prefSkinGrid">' + skinCards + '</div>' +
       (resolveEffectiveMode(prefs) === 'dark'
         ? '<div class="prefToggleRow"><div><b>暗色模式柔和画布亮度</b><small>略微降低白色文章纸张刺眼感（不影响公众号导出颜色）</small></div>' +
-          '<button type="button" class="prefSwitch ' + (prefs.darkSoftPaper ? 'is-on' : '') + '" data-do="prefToggleSoftPaper">' +
-          (prefs.darkSoftPaper ? '已开启' : '未开启') +
+          '<button type="button" role="switch" aria-checked="' +
+          (prefs.darkSoftPaper ? 'true' : 'false') +
+          '" class="prefSwitch higSwitch ' +
+          (prefs.darkSoftPaper ? 'is-on' : '') +
+          '" data-do="prefToggleSoftPaper" aria-label="暗色模式柔和画布亮度">' +
+          '<span class="higSwitchThumb" aria-hidden="true"></span>' +
           '</button></div>'
         : '') +
       '</div>' +
@@ -1406,8 +1471,12 @@
       '<div class="prefSection">' +
       '<div class="prefToggleRow"><div class="prefToggleText"><b>打开时自动检查 GitHub 更新</b><small>当前版本：页间 v' + esc(appVersion) + '</small></div>' +
       '<div class="prefHeadBtns">' +
-      '<button type="button" class="prefSwitch ' + (prefs.autoCheckUpdate ? 'is-on' : '') + '" data-do="prefToggleAutoUpdate">' +
-      (prefs.autoCheckUpdate ? '已开启' : '已关闭') +
+      '<button type="button" role="switch" aria-checked="' +
+      (prefs.autoCheckUpdate ? 'true' : 'false') +
+      '" class="prefSwitch higSwitch ' +
+      (prefs.autoCheckUpdate ? 'is-on' : '') +
+      '" data-do="prefToggleAutoUpdate" aria-label="打开时自动检查 GitHub 更新">' +
+      '<span class="higSwitchThumb" aria-hidden="true"></span>' +
       '</button>' +
       '<button type="button" class="mcpMiniBtn mcpPrimaryBtn" data-do="update">立即检查</button>' +
       '</div></div></div>'
@@ -2311,6 +2380,19 @@
       }, 900)
     }
   }, 80)
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey) {
+      const k = e.key.toLowerCase()
+      if (k === 's') {
+        e.preventDefault()
+        toggleDesktopPane('left')
+      } else if (k === 'i') {
+        e.preventDefault()
+        toggleDesktopPane('right')
+      }
+    }
+  })
 
   document.title = '页间'
 })()

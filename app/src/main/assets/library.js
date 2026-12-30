@@ -469,11 +469,58 @@ const ARTICLE_CAT_COLORS = ['#2d5b94', '#278477', '#bc6948', '#946097', '#c24f69
 const articleLibState = {
   activeCat: '__all__',
   query: '',
+  searchScope: 'all',
+  searchTokens: [],
   selectMode: false,
   selectedIds: new Set(),
   addingCat: false,
   editingCat: '',
   listCache: [],
+}
+
+function articleSearchScopes() {
+  if (articleLibState.activeCat === '__all__') {
+    return [
+      { id: 'all', label: '全部内容' },
+      { id: 'title', label: '仅标题' },
+      { id: 'body', label: '仅正文' },
+    ]
+  }
+  return [
+    { id: 'all', label: '当前分类' },
+    { id: 'global', label: '全部文章' },
+    { id: 'title', label: '仅标题' },
+  ]
+}
+
+function articleSearchPlaceholder() {
+  const cat = articleLibState.activeCat
+  const scope = articleLibState.searchScope
+  const inAll = cat === '__all__' || scope === 'global'
+  if (inAll) {
+    if (scope === 'title') return '按标题搜索全部文章'
+    if (scope === 'body') return '按正文搜索全部文章'
+    return '搜索全部文章（标题、正文或分类）'
+  }
+  const catLabel = cat === '__uncat__' ? '未分类' : cat
+  if (scope === 'title') return '在「' + catLabel + '」中搜索标题'
+  return '在「' + catLabel + '」中搜索'
+}
+
+function toggleArticleSearchToken(key) {
+  const defs = {
+    hasPhoto: { key: 'hasPhoto', label: '含配图', icon: 'image' },
+    textOnly: { key: 'textOnly', label: '纯文字', icon: 'text' },
+  }
+  if (!defs[key]) return
+  const exists = articleLibState.searchTokens.some((t) => t.key === key)
+  if (exists) {
+    articleLibState.searchTokens = articleLibState.searchTokens.filter((t) => t.key !== key)
+  } else {
+    const opposite = key === 'hasPhoto' ? 'textOnly' : 'hasPhoto'
+    articleLibState.searchTokens = articleLibState.searchTokens.filter((t) => t.key !== opposite)
+    articleLibState.searchTokens.push(defs[key])
+  }
 }
 
 function catColorFor(name) {
@@ -535,20 +582,81 @@ function getMergedArticleCategories(list = articleLibState.listCache) {
   return base
 }
 
-function getFilteredArticleList() {
+function getFilteredArticleList(overrideScope) {
   const list = articleLibState.listCache || []
   const kw = articleLibState.query.toLowerCase().trim()
   const cat = articleLibState.activeCat
+  const scope = overrideScope || articleLibState.searchScope || 'all'
+  const tokens = articleLibState.searchTokens || []
+  const needPhoto = tokens.some((t) => t.key === 'hasPhoto')
+  const needTextOnly = tokens.some((t) => t.key === 'textOnly')
   return list.filter((d) => {
     const dc = String(d.category || '').trim()
-    if (cat === '__uncat__' && dc) return false
-    if (cat !== '__all__' && cat !== '__uncat__' && dc !== cat) return false
+    if (scope !== 'global') {
+      if (cat === '__uncat__' && dc) return false
+      if (cat !== '__all__' && cat !== '__uncat__' && dc !== cat) return false
+    }
+    if (needPhoto && !(d.blocks || []).some(hasPhoto)) return false
+    if (needTextOnly && (d.blocks || []).some(hasPhoto)) return false
     if (!kw) return true
+    if (scope === 'title') {
+      return [d.title, dc].join(' ').toLowerCase().includes(kw)
+    }
+    if (scope === 'body') {
+      return (d.blocks || [])
+        .flatMap((b) => [b.text, b.other])
+        .join(' ')
+        .toLowerCase()
+        .includes(kw)
+    }
     return [d.title, dc, ...(d.blocks || []).flatMap((b) => [b.text, b.other])]
       .join(' ')
       .toLowerCase()
       .includes(kw)
   })
+}
+
+function renderArticleGridEmptyHtml() {
+  const hasFilter = Boolean(articleLibState.query.trim() || articleLibState.searchTokens.length)
+  if (!hasFilter) {
+    return '<p class="artCatEmpty">此分类暂无文章，可点击右上角「新建文章」或从其他分类移入。</p>'
+  }
+  const canBroaden = articleLibState.activeCat !== '__all__' && articleLibState.searchScope !== 'global'
+  const globalMatches = canBroaden ? getFilteredArticleList('global').length : 0
+  return (
+    '<div class="higEmptyState">' +
+    '<div class="higEmptyIcon">' +
+    icon('search') +
+    '</div>' +
+    '<strong>没有找到匹配的文章</strong>' +
+    '<p>' +
+    (globalMatches
+      ? '当前分类下无结果，但在「全部文章」中找到 ' + globalMatches + ' 篇匹配内容。'
+      : '可尝试缩短关键词、切换范围或清除筛选条件。') +
+    '</p>' +
+    '<div class="higEmptyOps">' +
+    (globalMatches
+      ? '<button type="button" class="primary" data-do="artSearchBroaden">在「全部文章」中查看 (' +
+        globalMatches +
+        ')</button>'
+      : '') +
+    '<button type="button" class="bubble" data-do="artSearchReset">清除筛选</button>' +
+    '</div></div>'
+  )
+}
+
+function updateArticleSearchResults() {
+  const grid = $('cardGrid')
+  const nextFiltered = getFilteredArticleList()
+  if (grid) {
+    grid.innerHTML = nextFiltered.map(articleCard).join('') || renderArticleGridEmptyHtml()
+  }
+  const badge = $('findDocBadge')
+  if (badge) {
+    const active = Boolean(articleLibState.query.trim() || articleLibState.searchTokens.length)
+    badge.textContent = active ? nextFiltered.length + ' 篇' : ''
+    badge.hidden = !active
+  }
 }
 
 function articleCard(d) {
@@ -730,10 +838,15 @@ function renderArticlesDialogBody() {
     catItemsHtml +
     '</div></aside>'
 
+  const scopes = articleSearchScopes()
+  if (!scopes.some((s) => s.id === articleLibState.searchScope)) {
+    articleLibState.searchScope = 'all'
+  }
   const filtered = getFilteredArticleList()
   const selCount = articleLibState.selectedIds.size
   const allFilteredChecked = filtered.length > 0 && filtered.every((d) => articleLibState.selectedIds.has(d.id))
   const showBatch = articleLibState.selectMode || selCount > 0
+  const hasSearchFilter = Boolean(articleLibState.query.trim() || articleLibState.searchTokens.length)
 
   const batchBarHtml = showBatch
     ? '<div class="batchBar">' +
@@ -767,18 +880,30 @@ function renderArticlesDialogBody() {
       '</div>'
     : ''
 
-  const gridHtml =
-    filtered.map(articleCard).join('') ||
-    '<p class="artCatEmpty">' +
-      (articleLibState.query ? '当前分类下没有找到匹配的文章' : '此分类暂无文章，可点击右上角「新建文章」或从其他分类移入。') +
-      '</p>'
+  const gridHtml = filtered.map(articleCard).join('') || renderArticleGridEmptyHtml()
+
+  const searchHtml = higSearchFieldHtml({
+    id: 'findDoc',
+    wrapId: 'findDocSearch',
+    value: articleLibState.query,
+    placeholder: articleSearchPlaceholder(),
+    tokens: articleLibState.searchTokens,
+    badge: hasSearchFilter ? filtered.length + ' 篇' : '',
+    badgeId: 'findDocBadge',
+    active: hasSearchFilter,
+    scopes,
+    activeScope: articleLibState.searchScope,
+    showScopes: hasSearchFilter || articleLibState.searchScope !== 'all',
+    className: 'articlesSearch',
+  })
 
   const mainHtml =
     '<section class="articlesMain">' +
-    '<div class="libraryTools">' +
-    '<input type="search" placeholder="搜索标题、正文或分类" id="findDoc" value="' +
-    esc(articleLibState.query) +
-    '">' +
+    '<div class="libraryTools ' +
+    (hasSearchFilter ? 'is-searching' : '') +
+    '" id="articlesTools">' +
+    searchHtml +
+    '<div class="libraryToolsOps">' +
     '<button type="button" class="bubble ' +
     (articleLibState.selectMode ? 'active' : '') +
     '" data-do="artToggleSelectMode">' +
@@ -787,7 +912,7 @@ function renderArticlesDialogBody() {
     (articleLibState.selectMode ? '完成多选' : '多选 / 批量同步') +
     '</span></button>' +
     btn('newInCurrentCat', 'add', '新建文章', 'primary') +
-    '</div>' +
+    '</div></div>' +
     batchBarHtml +
     '<div class="cardGrid ' +
     (showBatch ? 'is-selecting' : '') +
@@ -811,18 +936,56 @@ function renderArticlesDialogBody() {
   if (mainEl && prevMainScroll) mainEl.scrollTop = prevMainScroll
   if (sideEl && prevSideScroll) sideEl.scrollTop = prevSideScroll
 
-  const findInput = $('findDoc')
-  if (findInput) {
-    findInput.oninput = () => {
-      articleLibState.query = findInput.value
-      const grid = $('cardGrid')
-      if (grid) {
-        const nextFiltered = getFilteredArticleList()
-        grid.innerHTML =
-          nextFiltered.map(articleCard).join('') || '<p class="artCatEmpty">没有找到匹配的文章</p>'
+  const artSearchCtrl = bindHigSearch({
+    wrap: 'findDocSearch',
+    domain: 'articles',
+    getTokens: () => articleLibState.searchTokens,
+    isScopeActive: () => articleLibState.searchScope !== 'all',
+    onQuery(val) {
+      articleLibState.query = val
+      updateArticleSearchResults()
+    },
+    onClear() {
+      articleLibState.query = ''
+      articleLibState.searchTokens = []
+      updateArticleSearchResults()
+    },
+    onCancel() {
+      articleLibState.query = ''
+      articleLibState.searchScope = 'all'
+      articleLibState.searchTokens = []
+      artSearchCtrl?.renderScopes(articleSearchScopes(), 'all')
+      artSearchCtrl?.setPlaceholder(articleSearchPlaceholder())
+      updateArticleSearchResults()
+    },
+    onScope(nextScope) {
+      articleLibState.searchScope = nextScope
+      artSearchCtrl?.setPlaceholder(articleSearchPlaceholder())
+      updateArticleSearchResults()
+    },
+    onRemoveToken(key) {
+      articleLibState.searchTokens = articleLibState.searchTokens.filter((t) => t.key !== key)
+      updateArticleSearchResults()
+    },
+    onPickSuggestion(item) {
+      if (item.type === 'token') {
+        toggleArticleSearchToken(item.value)
+        updateArticleSearchResults()
       }
-    }
-  }
+    },
+    getSuggestions() {
+      const hasPhotoOn = articleLibState.searchTokens.some((t) => t.key === 'hasPhoto')
+      const textOnlyOn = articleLibState.searchTokens.some((t) => t.key === 'textOnly')
+      const quick = [
+        { type: 'token', value: 'hasPhoto', label: '含配图', icon: 'image', active: hasPhotoOn },
+        { type: 'token', value: 'textOnly', label: '纯文字', icon: 'text', active: textOnlyOn },
+      ]
+      return { quickTitle: '条件筛选', quick }
+    },
+    onActiveChange(active) {
+      $('articlesTools')?.classList.toggle('is-searching', active)
+    },
+  })
   const newCatInput = $('artNewCatInput')
   if (newCatInput) {
     newCatInput.focus()
@@ -859,6 +1022,8 @@ async function docs(preserveState = false) {
   articleLibState.listCache = (await request(dbStore().getAll())).sort((a, b) => b.updated - a.updated)
   if (!preserveState) {
     articleLibState.query = ''
+    articleLibState.searchScope = 'all'
+    articleLibState.searchTokens = []
     articleLibState.selectMode = false
     articleLibState.selectedIds.clear()
     articleLibState.addingCat = false
