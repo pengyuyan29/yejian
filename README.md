@@ -1,6 +1,6 @@
 # 页间（Yejian）· Windows 桌面端 & Android 平板公众号编辑器
 
-> 在线官网：<https://pengyuyan29.github.io/yejian/> · 安装包下载：[GitHub Releases](https://github.com/pengyuyan29/yejian/releases) · MCP Agent 指南：[desktop/MCP-AGENT-GUIDE.md](desktop/MCP-AGENT-GUIDE.md)
+> 在线官网：<https://editer.202991001.xyz/> · 安装包下载：[GitHub Releases](https://github.com/pengyuyan29/yejian/releases) · MCP Agent 指南：[desktop/MCP-AGENT-GUIDE.md](desktop/MCP-AGENT-GUIDE.md)
 
 **页间** 是一款本地优先、全量内置模板与 14 套原创/专题插画的微信公众号图文编辑器，现同时提供 **Windows 原生桌面端（Tauri 2 · 支持 MCP）** 与 **Android 平板端**。
 
@@ -14,7 +14,7 @@
 
 双端支持「文件 → 上传自检」，可查看正文含排版的预计字符数、图片数与修改建议。同步时相邻同样式正文共用格式。桌面端 MCP 新建文章或导入 Markdown 会自动合并连续的同样式普通段落，读写后返回 `draftReview`。写入超限时，调用端会在工具回复开头收到 `warning` 和处理建议。
 
-## 一、Windows 桌面端核心能力（v1.7.2）
+## 一、Windows 桌面端核心能力（v1.8.0）
 
 - **一体化融合窄标题栏**：隐藏 Windows 原生标题栏，顶栏菜单与右侧最小化 / 最大化 / 关闭窗口控制无缝融合，空白区支持原生拖拽与双击最大化。
 - **首选项、6 套明暗皮肤与自定义背景**：点击左上角 **「页间 → 首选项…」** 可切换 `浅色 / 深色 / 跟随系统`，内置 **海雾琉璃、极简白、暖纸米白、午夜黑、深空曜石、松烟墨绿** 6 套皮肤，支持上传本地背景图、调节模糊度/遮罩与液态玻璃通透度。
@@ -31,7 +31,7 @@
 
 ---
 
-## 二、Android 平板端能力（v1.0.1）
+## 二、Android 平板端能力（v1.1.0）
 
 ![页间 Android 平板编辑界面](docs/pad.png)
 
