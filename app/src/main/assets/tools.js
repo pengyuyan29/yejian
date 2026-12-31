@@ -1211,6 +1211,12 @@ async function duplicateDoc(id) {
   copy.id = uid()
   copy.title = (src.title || '未命名文章') + '（副本）'
   copy.updated = Date.now()
+  if (copy.category === (typeof UPLOADED_CATEGORY !== 'undefined' ? UPLOADED_CATEGORY : '已上传')) {
+    copy.category = ''
+  }
+  delete copy.uploaded
+  delete copy.uploadedAt
+  delete copy.lastMediaId
   copy.blocks = copy.blocks.map((b) => ({ ...b, id: uid() }))
   await request(dbStore('readwrite').put(copy))
   if (typeof window.onDocMutated === 'function') window.onDocMutated(copy)

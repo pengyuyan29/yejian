@@ -1,8 +1,8 @@
 // 页间官网交互脚本：网页明暗切换、首屏界面预览切换、14 大插画标本馆、灯箱与双端 GitHub Releases 实时拉取
 
 const REPO = 'pengyuyan29/yejian'
-const FALLBACK_DESKTOP_VERSION = 'v1.8.0'
-const FALLBACK_ANDROID_VERSION = 'v1.1.0'
+const FALLBACK_DESKTOP_VERSION = 'v1.8.1'
+const FALLBACK_ANDROID_VERSION = 'v1.1.1'
 
 const EDITIONS = [
   { motif: 'bloom', name: '春日花信', title: '花开正当时', label: 'SPRING NOTES', ink: '#bd466a', accent: '#ffbf5c', subject: '校园的第一朵花', body: '沿着教学楼前的小径，春风把一树花香送进了教室。', quote: '把春天夹进书页，等下一次翻开。' },

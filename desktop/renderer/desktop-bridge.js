@@ -7,7 +7,7 @@
 
   let bridgePort = 28491
   let pairedCache = false
-  let appVersion = '1.8.0'
+  let appVersion = '1.8.1'
   let pendingUpdate = null
   let lastMcpInfo = null
   let articlesDirInfo = { articlesDir: '', defaultDir: '', isCustom: false }
@@ -531,10 +531,17 @@
   }
   if (!window.Yejian?.isDesktop) return
 
-  // ---- Doc Sync Backend ----
-  async function fetchDocsFromBackend() {
-    if (isTauri) return tauriCore.invoke('cmd_get_docs')
-    return apiJson('/api/docs')
+  // ---- Doc Sync Backend (Incremental, OOM-safe) ----
+  async function fetchDocMetasFromBackend() {
+    if (isTauri) return tauriCore.invoke('cmd_list_doc_metas')
+    return apiJson('/api/docs/metas')
+  }
+  async function fetchSingleDocFromBackend(id) {
+    if (!id) return null
+    const res = isTauri
+      ? await tauriCore.invoke('cmd_get_doc', { id })
+      : await apiJson('/api/docs/' + encodeURIComponent(id))
+    return res?.doc || null
   }
   async function saveDocToBackend(d, setActive = true) {
     if (isTauri) return tauriCore.invoke('cmd_save_doc', { doc: d, setActive })
@@ -565,38 +572,171 @@
     return apiJson('/api/mcp-logs', { method: 'DELETE' })
   }
 
-  async function putAllIntoIdb(docs) {
-    if (!db || !Array.isArray(docs)) return
-    const existing = await request(dbStore().getAll())
-    const diskIds = new Set(docs.map((d) => d.id))
-    const tx = db.transaction('docs', 'readwrite')
-    const store = tx.objectStore('docs')
-    for (const d of docs) store.put(d)
-    for (const old of existing) {
-      if (!diskIds.has(old.id)) store.delete(old.id)
-    }
-    await new Promise((ok, no) => {
-      tx.oncomplete = () => ok()
-      tx.onerror = () => no(tx.error)
+  function readIdbMetaMap() {
+    return new Promise((resolve, reject) => {
+      const map = new Map()
+      const tx = db.transaction('docs', 'readonly')
+      const req = tx.objectStore('docs').openCursor()
+      req.onsuccess = (ev) => {
+        const cursor = ev.target.result
+        if (cursor) {
+          const v = cursor.value
+          if (v && v.id) {
+            map.set(v.id, {
+              updated: Number(v.updated || 0),
+              title: v.title || '',
+              category: v.category || '',
+              uploaded: Boolean(v.uploaded),
+            })
+          }
+          cursor.continue()
+        } else {
+          resolve(map)
+        }
+      }
+      req.onerror = () => reject(req.error)
     })
   }
 
-  async function syncFromDisk({ openTargetId = '', silent = true } = {}) {
+  async function putOneIntoIdb(d) {
+    if (!db || !d || !d.id) return
+    await request(dbStore('readwrite').put(d))
+  }
+
+  async function deleteOneFromIdb(id) {
+    if (!db || !id) return
+    await request(dbStore('readwrite').delete(id))
+  }
+
+  let syncQueue = Promise.resolve()
+  let pendingSyncOpts = null
+  const lastMirroredStamp = new Map()
+
+  function scheduleSyncFromDisk(opts = {}) {
+    pendingSyncOpts = pendingSyncOpts
+      ? {
+          openTargetId: opts.openTargetId || pendingSyncOpts.openTargetId || '',
+          changedId:
+            pendingSyncOpts.full || !opts.changedId || (pendingSyncOpts.changedId && pendingSyncOpts.changedId !== opts.changedId)
+              ? ''
+              : opts.changedId,
+          deletedId: opts.deletedId || pendingSyncOpts.deletedId || '',
+          full: Boolean(pendingSyncOpts.full || opts.full || (!opts.changedId && !opts.deletedId)),
+          silent: pendingSyncOpts.silent !== false && opts.silent !== false,
+          toastMsg: opts.toastMsg || pendingSyncOpts.toastMsg || '',
+        }
+      : {
+          openTargetId: opts.openTargetId || '',
+          changedId: opts.changedId || '',
+          deletedId: opts.deletedId || '',
+          full: Boolean(opts.full || (!opts.changedId && !opts.deletedId)),
+          silent: opts.silent !== false,
+          toastMsg: opts.toastMsg || '',
+        }
+    syncQueue = syncQueue.then(async () => {
+      if (!pendingSyncOpts) return
+      const runOpts = pendingSyncOpts
+      pendingSyncOpts = null
+      await syncFromDisk(runOpts)
+      if (runOpts.toastMsg) notify(runOpts.toastMsg)
+    })
+    return syncQueue
+  }
+
+  async function syncFromDisk({ openTargetId = '', changedId = '', deletedId = '', full = false, silent = true } = {}) {
     if (!db) return
     try {
-      const data = await fetchDocsFromBackend()
-      const docs = data.docs || []
-      const activeId = openTargetId || data.activeDocId || docs[0]?.id || ''
-      if (!docs.length) return
       desktopSyncMuted = true
-      await putAllIntoIdb(docs)
-      const target = docs.find((d) => d.id === activeId) || docs[0]
-      if (target) {
-        const wasSame = doc && doc.id === target.id
-        const prevIndex = wasSame ? index : -1
-        openDoc(target, false)
-        if (wasSame && prevIndex >= 0 && prevIndex < doc.blocks.length) {
-          select(prevIndex)
+
+      // Fast incremental path: single deleted article
+      if (!full && deletedId && !changedId) {
+        await deleteOneFromIdb(deletedId)
+        lastMirroredStamp.delete(deletedId)
+        if (doc && doc.id === deletedId) {
+          const metaRes = await fetchDocMetasFromBackend()
+          const nextId = metaRes?.activeDocId || metaRes?.metas?.[0]?.id || ''
+          if (nextId) {
+            let nextDoc = await request(dbStore().get(nextId))
+            if (!nextDoc) {
+              nextDoc = await fetchSingleDocFromBackend(nextId)
+              if (nextDoc) await putOneIntoIdb(nextDoc)
+            }
+            if (nextDoc) openDoc(nextDoc, false)
+          }
+        }
+        return
+      }
+
+      // Fast incremental path: single updated article (e.g. MCP tool call)
+      if (!full && changedId) {
+        const single = await fetchSingleDocFromBackend(changedId)
+        if (single && single.id) {
+          await putOneIntoIdb(single)
+          lastMirroredStamp.set(single.id, docMirrorSig(single))
+          const shouldOpen = openTargetId === single.id || (doc && doc.id === single.id)
+          if (shouldOpen) {
+            const wasSame = doc && doc.id === single.id
+            const prevIndex = wasSame ? index : -1
+            openDoc(single, false)
+            if (wasSame && prevIndex >= 0 && prevIndex < doc.blocks.length) {
+              select(prevIndex)
+            }
+          }
+        }
+        if (!silent) notify('已同步最新文章')
+        return
+      }
+
+      // Lightweight full reconciliation: fetch ONLY metadata list, then stream changed docs one by one
+      const data = await fetchDocMetasFromBackend()
+      const metas = data?.metas || []
+      const activeId = openTargetId || data?.activeDocId || metas[0]?.id || ''
+      if (!metas.length) return
+
+      const idbMeta = await readIdbMetaMap()
+      const diskIds = new Set(metas.map((m) => m.id))
+
+      // Remove articles deleted on disk
+      for (const oldId of idbMeta.keys()) {
+        if (!diskIds.has(oldId)) {
+          await deleteOneFromIdb(oldId)
+          lastMirroredStamp.delete(oldId)
+        }
+      }
+
+      // Pull only missing or newer articles from disk, ONE AT A TIME to keep peak RAM low
+      for (const m of metas) {
+        const local = idbMeta.get(m.id)
+        const needsFetch =
+          !local ||
+          Number(m.updated || 0) !== Number(local.updated || 0) ||
+          (m.category || '') !== (local.category || '') ||
+          Boolean(m.uploaded) !== Boolean(local.uploaded) ||
+          (m.title || '') !== (local.title || '')
+        if (needsFetch) {
+          const single = await fetchSingleDocFromBackend(m.id)
+          if (single && single.id) {
+            await putOneIntoIdb(single)
+            lastMirroredStamp.set(single.id, docMirrorSig(single))
+          }
+        } else {
+          lastMirroredStamp.set(m.id, Number(local.updated || 0) + '|' + String(local.category || '') + '|' + (local.uploaded ? '1' : '0') + '|')
+        }
+      }
+
+      if (activeId) {
+        let target = await request(dbStore().get(activeId))
+        if (!target) {
+          target = await fetchSingleDocFromBackend(activeId)
+          if (target) await putOneIntoIdb(target)
+        }
+        if (target) {
+          const wasSame = doc && doc.id === target.id
+          const prevIndex = wasSame ? index : -1
+          openDoc(target, false)
+          if (wasSame && prevIndex >= 0 && prevIndex < doc.blocks.length) {
+            select(prevIndex)
+          }
         }
       }
       if (!silent) notify('已同步最新文章')
@@ -607,21 +747,48 @@
     }
   }
 
-  async function mirrorDocToDisk(d, setActive = true) {
+  function docMirrorSig(d) {
+    return (
+      Number(d?.updated || 0) +
+      '|' +
+      String(d?.category || '') +
+      '|' +
+      (d?.uploaded ? '1' : '0') +
+      '|' +
+      String(d?.lastMediaId || '')
+    )
+  }
+
+  let mirrorChain = Promise.resolve()
+  async function mirrorDocToDisk(d, setActive = true, force = false) {
     if (desktopSyncMuted || !initialSyncDone || !d || !d.id) return
-    try { await saveDocToBackend(d, setActive) } catch {}
+    const sig = docMirrorSig(d)
+    const prev = lastMirroredStamp.get(d.id)
+    if (!force && prev && prev === sig && !setActive) return
+    lastMirroredStamp.set(d.id, sig)
+    mirrorChain = mirrorChain
+      .then(() => saveDocToBackend(d, setActive))
+      .catch(() => {})
+    return mirrorChain
   }
   async function mirrorDeleteToDisk(id) {
     if (desktopSyncMuted || !initialSyncDone || !id) return
-    try { await deleteDocInBackend(id) } catch {}
+    lastMirroredStamp.delete(id)
+    mirrorChain = mirrorChain
+      .then(() => deleteDocInBackend(id))
+      .catch(() => {})
+    return mirrorChain
   }
   async function mirrorActiveToDisk(id) {
     if (desktopSyncMuted || !initialSyncDone || !id) return
-    try { await setActiveInBackend(id) } catch {}
+    mirrorChain = mirrorChain
+      .then(() => setActiveInBackend(id))
+      .catch(() => {})
+    return mirrorChain
   }
 
   window.onDocMutated = (d) => {
-    if (d && d.id) mirrorDocToDisk(d, false)
+    if (d && d.id) mirrorDocToDisk(d, false, true)
   }
   window.onDocDeleted = (id) => {
     if (id) mirrorDeleteToDisk(id)
@@ -2157,10 +2324,25 @@
     if (!msg) return
     if (msg.type === 'article_updated' || msg.type === 'active_changed' || msg.type === 'article_deleted') {
       if (msg.source === 'desktop-ui') return
-      syncFromDisk({ openTargetId: msg.setActive ? msg.articleId : '', silent: true }).then(() => {
-        const who = msg.client ? 'MCP (' + msg.client + ')' : 'MCP'
-        if (msg.summary) notify(who + ' · ' + msg.summary)
-      })
+      const who = msg.client ? 'MCP (' + msg.client + ')' : 'MCP'
+      const toastMsg = msg.summary ? who + ' · ' + msg.summary : ''
+      if (msg.type === 'article_deleted' && msg.articleId) {
+        scheduleSyncFromDisk({ deletedId: msg.articleId, silent: true, toastMsg })
+      } else if (msg.articleId && msg.source !== 'prefs') {
+        scheduleSyncFromDisk({
+          changedId: msg.articleId,
+          openTargetId: msg.setActive || msg.type === 'active_changed' ? msg.articleId : '',
+          silent: true,
+          toastMsg,
+        })
+      } else {
+        scheduleSyncFromDisk({
+          full: true,
+          openTargetId: msg.setActive ? msg.articleId : '',
+          silent: true,
+          toastMsg,
+        })
+      }
       refreshMcpStatusSilently()
     }
     const isModalLive = () => {
@@ -2357,7 +2539,7 @@
   const waitReady = setInterval(async () => {
     if (typeof db !== 'undefined' && db && typeof doc !== 'undefined' && doc) {
       clearInterval(waitReady)
-      await Promise.all([syncFromDisk({ silent: true }), fetchCustomParts()])
+      await Promise.all([scheduleSyncFromDisk({ full: true, silent: true }), fetchCustomParts()])
       initialSyncDone = true
       connectEvents()
       refreshMcpStatusSilently()
@@ -2365,19 +2547,20 @@
         if (prefs.autoCheckUpdate !== false) checkAppUpdate(false)
       }, 1800)
 
-      let lastObservedUpdated = doc.updated || 0
+      let lastObservedSig = docMirrorSig(doc)
       let lastObservedId = doc.id || ''
       setInterval(() => {
         if (!doc || desktopSyncMuted || !initialSyncDone) return
+        const curSig = docMirrorSig(doc)
         if (doc.id !== lastObservedId) {
           lastObservedId = doc.id
-          lastObservedUpdated = doc.updated || 0
-          mirrorDocToDisk(doc, true)
-        } else if ((doc.updated || 0) > lastObservedUpdated && !dirty) {
-          lastObservedUpdated = doc.updated || 0
-          mirrorDocToDisk(doc, true)
+          lastObservedSig = curSig
+          if (lastMirroredStamp.get(doc.id) !== curSig) mirrorDocToDisk(doc, true)
+        } else if (curSig !== lastObservedSig && !dirty) {
+          lastObservedSig = curSig
+          if (lastMirroredStamp.get(doc.id) !== curSig) mirrorDocToDisk(doc, true)
         }
-      }, 900)
+      }, 1500)
     }
   }, 80)
 

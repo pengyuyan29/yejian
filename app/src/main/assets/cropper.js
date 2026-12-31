@@ -41,7 +41,26 @@ async function loadCropImage(src) {
   })
 }
 
+function releaseCropState() {
+  if (!cropState) return
+  if (cropState.transformed) {
+    cropState.transformed.width = 0
+    cropState.transformed.height = 0
+    cropState.transformed = null
+  }
+  if (cropState.img) {
+    cropState.img.src = ''
+    cropState.img = null
+  }
+  cropState = null
+}
+
 function renderTransformedSource(st) {
+  if (st.transformed) {
+    st.transformed.width = 0
+    st.transformed.height = 0
+    st.transformed = null
+  }
   const img = st.img
   const nw = Math.max(1, img.naturalWidth || img.width || 800)
   const nh = Math.max(1, img.naturalHeight || img.height || 600)
@@ -382,7 +401,7 @@ function cropTransform(op) {
 
 function cropCancel() {
   const cb = cropState?.onCancel
-  cropState = null
+  releaseCropState()
   closeDialog()
   if (typeof cb === 'function') cb()
 }
@@ -416,10 +435,13 @@ function cropApply() {
     }
   } catch {
     return notify('图片受跨域限制无法导出，请重新从本地选择此图片后再裁剪')
+  } finally {
+    out.width = 0
+    out.height = 0
   }
   if (!result) return notify('裁剪后的图片仍过大，请适当缩小裁剪区域')
   const cb = st.onApply
-  cropState = null
+  releaseCropState()
   closeDialog()
   if (typeof cb === 'function') cb(result)
 }

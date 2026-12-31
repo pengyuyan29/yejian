@@ -90,6 +90,14 @@ const builtInSampleDocs = [
   },
 ]
 
+function capMapSize(map, limit) {
+  while (map.size > limit) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
+
 function rememberPickedImage(item) {
   if (!item?.src) return
   const idx = recentPickedImages.findIndex((x) => x.src === item.src)
@@ -105,7 +113,7 @@ function rememberPickedImage(item) {
     thumb: item.thumb || item.src,
     src: item.src,
   })
-  if (recentPickedImages.length > 24) recentPickedImages.length = 24
+  if (recentPickedImages.length > 12) recentPickedImages.length = 12
 }
 
 function rememberPickedDoc(item) {
@@ -193,6 +201,7 @@ function loadDeviceMedia(bucket = 'all', query = '') {
         .then((res) => {
           const data = typeof res === 'string' ? JSON.parse(res) : res
           finderMediaCache.set(key, { supported: true, ...(data || {}) })
+          capMapSize(finderMediaCache, 16)
           if (finderState) {
             if (finderState.mode === 'image' && finderState.loc === 'fs:' && finderState.autoDefaultLoc) {
               const cached = finderMediaCache.get(key)
@@ -232,6 +241,7 @@ function loadLocalDir(relPath = '', mode = 'image', query = '') {
         .then((res) => {
           const data = typeof res === 'string' ? JSON.parse(res) : res
           finderDirCache.set(key, { supported: true, ...(data || {}) })
+          capMapSize(finderDirCache, 24)
           if (finderState) {
             if (document.activeElement === $('finderSearchInput')) updateFinderContentOnly()
             else renderFinder()
@@ -266,6 +276,7 @@ function readLocalDocText(relPath) {
           const data = typeof res === 'string' ? JSON.parse(res) : res
           if (data?.ok) localTextCache.set(relPath, data)
           else localTextCache.set(relPath, { ok: false, error: data?.error || '读取本机文件失败' })
+          capMapSize(localTextCache, 24)
           if (finderState) {
             if (document.activeElement === $('finderSearchInput')) updateFinderContentOnly()
             else renderFinder()
@@ -693,11 +704,13 @@ function buildFinderPanes(st) {
             '</small></button>',
         )
         .join('')
-      const fileTiles = files
+      const maxRender = Math.min(files.length, st.renderLimit || 48)
+      const visibleFiles = files.slice(0, maxRender)
+      const fileTiles = visibleFiles
         .map((it) => {
           const on = it.id === st.selectedId
           const visual = isImage
-            ? '<div class="finderThumb"><img loading="lazy" src="' + esc(it.thumb || it.src) + '" alt=""></div>'
+            ? '<div class="finderThumb"><img loading="lazy" decoding="async" src="' + esc(it.thumb || it.src) + '" alt=""></div>'
             : '<div class="finderDocThumb">' +
               icon('docFile') +
               '<small>' +
@@ -721,7 +734,13 @@ function buildFinderPanes(st) {
           )
         })
         .join('')
-      mainHtml = pathBar + '<div class="finderGrid">' + dirTiles + fileTiles + '</div>'
+      const moreBtn =
+        files.length > maxRender
+          ? '<div class="finderMoreWrap"><button type="button" class="bubble" data-do="finder:more">加载更多（剩余 ' +
+            (files.length - maxRender) +
+            ' 项）</button></div>'
+          : ''
+      mainHtml = pathBar + '<div class="finderGrid">' + dirTiles + fileTiles + '</div>' + moreBtn
     } else {
       const dirRows = dirs
         .map(
@@ -755,7 +774,7 @@ function buildFinderPanes(st) {
             '">' +
             '<span class="finderRowName">' +
             (isImage
-              ? '<img class="finderMiniImg" src="' + esc(it.thumb || it.src) + '" alt="">'
+              ? '<img class="finderMiniImg" loading="lazy" decoding="async" src="' + esc(it.thumb || it.src) + '" alt="">'
               : icon('docFile')) +
             '<b>' +
             esc(it.name) +
@@ -1174,10 +1193,15 @@ function handleFinderAction(parts) {
   const val = rest.join(':')
   if (!finderState) return
   if (sub === 'close') return closeFilePicker()
+  if (sub === 'more') {
+    finderState.renderLimit = (finderState.renderLimit || 48) + 48
+    return renderFinder()
+  }
   if (sub === 'loc') {
     finderState.loc = val
     finderState.searchScope = val.startsWith('fs:') ? 'all' : 'current'
     finderState.selectedId = ''
+    finderState.renderLimit = 48
     return renderFinder()
   }
   if (sub === 'broadenScope') {

@@ -177,6 +177,28 @@ export function startDesktopServer({ localFs, draftClient, updates, makeThumbnai
       }
 
       // 4) Desktop REST API for bidirectional article persistence
+      if (pathname === '/api/docs/metas' && req.method === 'GET') {
+        const docs = ensureInitialArticle()
+        const st = readState()
+        const metas = docs.map((d) => ({
+          id: d.id,
+          updated: Number(d.updated || 0),
+          title: d.title || '',
+          category: d.category || '',
+          uploaded: Boolean(d.uploaded),
+          uploadedAt: Number(d.uploadedAt || 0),
+        }))
+        return sendJson(res, 200, { metas, activeDocId: st.activeDocId, revision: st.revision })
+      }
+
+      if (pathname.startsWith('/api/docs/') && req.method === 'GET') {
+        const id = pathname.slice('/api/docs/'.length)
+        const docs = listArticles()
+        const found = docs.find((d) => d.id === id)
+        if (!found) return sendJson(res, 404, { error: 'Not found' })
+        return sendJson(res, 200, { ok: true, doc: found })
+      }
+
       if (pathname === '/api/docs' && req.method === 'GET') {
         const docs = ensureInitialArticle()
         const st = readState()

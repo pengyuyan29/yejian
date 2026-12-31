@@ -52,6 +52,33 @@ function request(r) {
 function dbStore(mode = 'readonly') {
   return db.transaction('docs', mode).objectStore('docs')
 }
+function dbFirstDoc() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('docs', 'readonly')
+    const req = tx.objectStore('docs').openCursor()
+    req.onsuccess = (ev) => {
+      const c = ev.target.result
+      resolve(c ? c.value : null)
+    }
+    req.onerror = () => reject(req.error)
+  })
+}
+function dbForEachDoc(visitor) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('docs', 'readonly')
+    const req = tx.objectStore('docs').openCursor()
+    req.onsuccess = (ev) => {
+      const c = ev.target.result
+      if (c) {
+        visitor(c.value)
+        c.continue()
+      } else {
+        resolve()
+      }
+    }
+    req.onerror = () => reject(req.error)
+  })
+}
 function status(s) {
   const el = $('status')
   if (el) {
@@ -88,17 +115,49 @@ function save() {
   dirty = true
   status('保存中')
   clearTimeout(timer)
-  timer = setTimeout(flushDraft, 260)
+  timer = setTimeout(flushDraft, 320)
+}
+const HISTORY_MAX_COUNT = 30
+const HISTORY_MAX_EXTRA_BYTES = 48 * 1024 * 1024
+function trimHistoryStack(stack, activeDoc) {
+  while (stack.length > HISTORY_MAX_COUNT) stack.shift()
+  if (stack.length <= 2) return
+  const liveImages = new Set()
+  for (const b of activeDoc?.blocks || []) {
+    if (typeof b.src === 'string' && b.src.startsWith('data:')) liveImages.add(b.src)
+    if (typeof b.src2 === 'string' && b.src2.startsWith('data:')) liveImages.add(b.src2)
+  }
+  const seen = new Set()
+  let extraBytes = 0
+  let keepFrom = 0
+  for (let i = stack.length - 1; i >= 0; i--) {
+    let snapBytes = 0
+    for (const b of stack[i]?.d?.blocks || []) {
+      for (const s of [b.src, b.src2]) {
+        if (typeof s === 'string' && s.startsWith('data:') && !liveImages.has(s) && !seen.has(s)) {
+          seen.add(s)
+          snapBytes += s.length
+        }
+      }
+    }
+    if (i < stack.length - 1 && extraBytes + snapBytes > HISTORY_MAX_EXTRA_BYTES) {
+      keepFrom = i + 1
+      break
+    }
+    extraBytes += snapBytes
+  }
+  if (keepFrom > 0) stack.splice(0, keepFrom)
 }
 function remember() {
   historyStack.push({ d: clone(doc), i: index })
-  if (historyStack.length > 45) historyStack.shift()
+  trimHistoryStack(historyStack, doc)
   future = []
   typing = ''
 }
 function step(from, to) {
   if (!from.length) return
   to.push({ d: clone(doc), i: index })
+  trimHistoryStack(to, doc)
   const state = from.pop()
   doc = state.d
   index = state.i
@@ -876,6 +935,21 @@ function syncBlockQuickBar() {
     if (host) selectionObserver.observe(host)
   }
 }
+function updateBlockDom(i = index) {
+  const host = $('blocks')?.children?.[i]
+  const b = doc?.blocks?.[i]
+  if (!host || !b) {
+    drawPaper()
+    return
+  }
+  const flows = computeFlowPositions(doc.blocks)
+  const flow = flows[i]
+  const mb = flow === 'first' || flow === 'middle' ? 0 : b.space
+  host.style.marginBottom = mb + 'px'
+  host.className = 'block ' + (i === index ? 'selected' : '') + (flow !== 'single' ? ' flow-' + flow : '')
+  host.innerHTML = render(b, doc.theme, true, flow)
+  syncBlockQuickBar()
+}
 function drawPaper() {
   const skin = bySkin.get(doc.skin)
   const flows = computeFlowPositions(doc.blocks)
@@ -1401,6 +1475,9 @@ function closeDialog(immediate = false) {
   closeMenu(true)
   mdSession = null
   clearTimeout(mdTimer)
+  if (typeof releaseCropState === 'function') releaseCropState()
+  if (typeof releaseArticleLibraryCache === 'function') releaseArticleLibraryCache()
+  if (typeof releaseBatchSyncState === 'function') releaseBatchSyncState()
   const trigger = lastDialogTrigger
   lastDialogTrigger = null
   finishLayerClose(
@@ -1439,10 +1516,13 @@ function goBack() {
         renderArticlesDialogBody()
         return true
       }
-      if (articleLibState.selectMode) {
-        articleLibState.selectMode = false
-        articleLibState.selectedIds.clear()
-        renderArticlesDialogBody()
+      if (articleLibState.selectMode || articleLibState.selectedIds.size > 0) {
+        if (typeof exitArticleSelectMode === 'function') exitArticleSelectMode()
+        else {
+          articleLibState.selectMode = false
+          articleLibState.selectedIds.clear()
+          renderArticlesDialogBody()
+        }
         return true
       }
     }
@@ -1904,21 +1984,53 @@ function pick(key, insert = -1) {
 }
 async function jpeg(src) {
   const image = new Image()
-  image.src = src
-  await image.decode()
-  const ratio = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight)),
-    canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
-  canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-  for (const q of [0.88, 0.78, 0.66, 0.5, 0.36]) {
-    const result = canvas.toDataURL('image/jpeg', q)
-    if (result.length < 1333300) return result
+  const canvas = document.createElement('canvas')
+  try {
+    image.src = src
+    await image.decode()
+    const maxDim = Math.max(image.naturalWidth || 1, image.naturalHeight || 1)
+    const ratio = Math.min(1, 1600 / maxDim)
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * ratio))
+    canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * ratio))
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    for (const q of [0.88, 0.78, 0.66, 0.5, 0.36]) {
+      const result = canvas.toDataURL('image/jpeg', q)
+      if (result.length < 1333300) return result
+    }
+    throw Error('请缩小图片后再试。')
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+    image.src = ''
   }
-  throw Error('请缩小图片后再试。')
+}
+async function makeThumbDataUrl(src, maxSide = 360) {
+  if (!src || !src.startsWith('data:image/') || src.length <= 24000) return src
+  const image = new Image()
+  const canvas = document.createElement('canvas')
+  try {
+    image.src = src
+    await image.decode()
+    const nw = Math.max(1, image.naturalWidth || 1)
+    const nh = Math.max(1, image.naturalHeight || 1)
+    const ratio = Math.min(1, maxSide / Math.max(nw, nh))
+    canvas.width = Math.max(1, Math.round(nw * ratio))
+    canvas.height = Math.max(1, Math.round(nh * ratio))
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.72)
+  } catch {
+    return src
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+    image.src = ''
+  }
 }
 $('file').onchange = async (e) => {
   const file = e.target.files[0],

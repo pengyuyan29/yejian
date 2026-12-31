@@ -1,5 +1,5 @@
 'use strict'
-async function act(action, eventCover) {
+async function act(action, eventCover, ev = null) {
   const parts = action.split(':'),
     [key, val, extra] = parts,
     b = current(),
@@ -220,7 +220,9 @@ async function act(action, eventCover) {
       break
     case 'newInCurrentCat': {
       const targetCat =
-        articleLibState.activeCat !== '__all__' && articleLibState.activeCat !== '__uncat__'
+        articleLibState.activeCat !== '__all__' &&
+        articleLibState.activeCat !== '__uncat__' &&
+        articleLibState.activeCat !== (typeof UPLOADED_CATEGORY !== 'undefined' ? UPLOADED_CATEGORY : '已上传')
           ? articleLibState.activeCat
           : ''
       openDoc(makeDoc(-1, targetCat), true)
@@ -586,6 +588,8 @@ async function act(action, eventCover) {
       break
     case 'artCatSelect':
       articleLibState.activeCat = val === '__all__' || val === '__uncat__' ? val : decodeURIComponent(parts.slice(1).join(':'))
+      articleLibState.renderLimit = ARTICLE_PAGE_SIZE
+      articleLibState.lastAnchorId = ''
       articleLibState.addingCat = false
       articleLibState.editingCat = ''
       renderArticlesDialogBody()
@@ -638,29 +642,50 @@ async function act(action, eventCover) {
       break
     }
     case 'artToggleSelectMode':
-      articleLibState.selectMode = !articleLibState.selectMode
-      if (!articleLibState.selectMode) articleLibState.selectedIds.clear()
-      renderArticlesDialogBody()
+      if (articleLibState.selectMode) {
+        exitArticleSelectMode()
+      } else {
+        articleLibState.selectMode = true
+        syncArticleSelectionUi()
+      }
+      break
+    case 'artExitSelectMode':
+      exitArticleSelectMode()
       break
     case 'artToggleSelect':
-      if (articleLibState.selectedIds.has(val)) articleLibState.selectedIds.delete(val)
-      else articleLibState.selectedIds.add(val)
-      renderArticlesDialogBody()
+      toggleArticleSelection(val, { shiftKey: Boolean(ev?.shiftKey), enterSelectMode: true })
       break
     case 'artSelectAll':
       for (const item of getFilteredArticleList()) articleLibState.selectedIds.add(item.id)
-      renderArticlesDialogBody()
+      articleLibState.selectMode = true
+      syncArticleSelectionUi()
       break
     case 'artSelectNone':
       for (const item of getFilteredArticleList()) articleLibState.selectedIds.delete(item.id)
-      renderArticlesDialogBody()
+      syncArticleSelectionUi()
+      break
+    case 'artSelectInvert':
+      for (const item of getFilteredArticleList()) {
+        if (articleLibState.selectedIds.has(item.id)) articleLibState.selectedIds.delete(item.id)
+        else articleLibState.selectedIds.add(item.id)
+      }
+      articleLibState.selectMode = true
+      syncArticleSelectionUi()
+      break
+    case 'artSelectClear':
+      articleLibState.selectedIds.clear()
+      articleLibState.lastAnchorId = ''
+      syncArticleSelectionUi()
+      break
+    case 'artLoadMore':
+      loadMoreArticleCards()
       break
     case 'artBatchCatMenu':
       if (articleLibState.selectedIds.size) openArticleCategoryMenu('', eventCover, true)
       break
     case 'artBatchSetCat': {
       const targetCat = decodeURIComponent(parts.slice(1).join(':'))
-      await setDocsCategory([...articleLibState.selectedIds], targetCat)
+      await setDocsCategory([...articleLibState.selectedIds], targetCat, { clearMovedSelection: true })
       break
     }
     case 'artBatchDeleteConfirm': {
@@ -685,8 +710,9 @@ async function act(action, eventCover) {
         if (doc && doc.id === id) deletedActive = true
       }
       articleLibState.selectedIds.clear()
+      articleLibState.lastAnchorId = ''
       if (deletedActive) {
-        const first = (await request(dbStore().getAll()))[0]
+        const first = await dbFirstDoc()
         openDoc(first || makeDoc(-1), !first)
       }
       await docs(true)
@@ -804,6 +830,10 @@ async function act(action, eventCover) {
       notify('已恢复皮肤默认背景')
       break
     case 'open':
+      if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey) && $('dialog')?.classList.contains('articles')) {
+        toggleArticleSelection(val, { shiftKey: Boolean(ev.shiftKey), enterSelectMode: true })
+        break
+      }
       if (articleLibState.query.trim()) pushSearchHistory('articles', articleLibState.query.trim())
       openDoc(await request(dbStore().get(val)))
       break
@@ -821,7 +851,7 @@ async function act(action, eventCover) {
       await request(dbStore('readwrite').delete(val))
       if (typeof window.onDocDeleted === 'function') window.onDocDeleted(val)
       if (doc.id === val) {
-        const first = (await request(dbStore().getAll()))[0]
+        const first = await dbFirstDoc()
         openDoc(first || makeDoc(-1), !first)
       }
       await docs(true)
@@ -926,7 +956,7 @@ document.addEventListener('click', (e) => {
     return
   }
   const el = e.target.closest('[data-do]')
-  if (el) act(el.dataset.do, el).catch(() => notify('操作失败，请检查本地存储'))
+  if (el) act(el.dataset.do, el, e).catch(() => notify('操作失败，请检查本地存储'))
   if (e.target === $('finderOverlay')) {
     closeFilePicker()
     return
@@ -1061,7 +1091,13 @@ document.addEventListener('input', (e) => {
     typing = el
   }
   current()[k] = val
-  drawPaper()
+  if (!window._rangeRafId) {
+    window._rangeRafId = requestAnimationFrame(() => {
+      window._rangeRafId = 0
+      if (typeof updateBlockDom === 'function') updateBlockDom(index)
+      else drawPaper()
+    })
+  }
   save()
 })
 document.addEventListener('change', (e) => {
@@ -1141,6 +1177,17 @@ document.addEventListener('keydown', (e) => {
       return
     }
   }
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === 'a' &&
+    !e.target.matches('input,textarea,select') &&
+    isLayerOpen($('overlay')) &&
+    $('dialog')?.classList.contains('articles')
+  ) {
+    e.preventDefault()
+    act('artSelectAll')
+    return
+  }
   if (e.target.matches('input,textarea,select') || isLayerOpen($('overlay')) || isLayerOpen($('finderOverlay')))
     return
   if (e.ctrlKey || e.metaKey) {
@@ -1169,6 +1216,9 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && dirty) flushDraft()
 })
+window.addEventListener('pagehide', () => {
+  if (dirty) flushDraft()
+})
 async function start() {
   if (isTouchToolbarEnv()) {
     document.body.classList.add('touchEditor')
@@ -1181,7 +1231,7 @@ async function start() {
   open.onupgradeneeded = () => open.result.createObjectStore('docs', { keyPath: 'id' })
   db = await request(open)
   const last = localStorage.active && (await request(dbStore().get(localStorage.active)))
-  const d = last || (await request(dbStore().getAll()))[0]
+  const d = last || (await dbFirstDoc())
   openDoc(d || makeDoc(0), !d)
   window.Yejian?.autoUpdate?.(packVersion)
 }

@@ -466,6 +466,14 @@ function extraSamples(k) {
     .join('')
 }
 const ARTICLE_CAT_COLORS = ['#2d5b94', '#278477', '#bc6948', '#946097', '#c24f69', '#2c4c70', '#1976d2', '#e86a33']
+const UPLOADED_CATEGORY = '已上传'
+const ARTICLE_PAGE_SIZE = 36
+const ARTICLE_THUMB_CACHE_MAX = 120
+const articleThumbCache = new Map()
+let articleThumbQueueRunning = false
+let articleThumbObserver = null
+let articleLoadMoreObserver = null
+
 const articleLibState = {
   activeCat: '__all__',
   query: '',
@@ -473,9 +481,201 @@ const articleLibState = {
   searchTokens: [],
   selectMode: false,
   selectedIds: new Set(),
+  lastAnchorId: '',
   addingCat: false,
   editingCat: '',
   listCache: [],
+  renderLimit: ARTICLE_PAGE_SIZE,
+}
+
+function isUploadedCategory(name) {
+  return String(name || '').trim() === UPLOADED_CATEGORY
+}
+
+function isDocUploaded(d) {
+  return Boolean(d && (d.uploaded || isUploadedCategory(d.category)))
+}
+
+function releaseArticleLibraryCache() {
+  if (articleThumbObserver) {
+    articleThumbObserver.disconnect()
+    articleThumbObserver = null
+  }
+  if (articleLoadMoreObserver) {
+    articleLoadMoreObserver.disconnect()
+    articleLoadMoreObserver = null
+  }
+  articleLibState.listCache = []
+  articleLibState.renderLimit = ARTICLE_PAGE_SIZE
+  articleLibState.lastAnchorId = ''
+}
+
+function summarizeDocForLibrary(d) {
+  for (const skin of d.savedSkins || []) bySkin.set(skin.id, skin)
+  for (const item of d.savedArt || []) if (item?.motif && item?.art) registerCustomArt(item.motif, item.art)
+  const blocks = Array.isArray(d.blocks) ? d.blocks : []
+  const photo = blocks.find(hasPhoto)
+  const rawPhotoSrc = photo ? (photo.src || (photo.kind === 'grid' && photo.variant === 3 ? photo.src2 : '') || '') : ''
+  const isHeavyDataPhoto = Boolean(rawPhotoSrc && rawPhotoSrc.startsWith('data:') && rawPhotoSrc.length > 24000)
+  const snippet = blocks
+    .filter((b) => b.kind === 'text' || b.kind === 'quote')
+    .map((b) => b.text)
+    .join(' ')
+    .trim()
+    .slice(0, 88)
+  const bodyText = blocks
+    .flatMap((b) => (b.rows ? b.rows.flat() : [b.text, b.other]))
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 2400)
+  const h = blocks.find((b) => b.kind === 'title')
+  const heading = h
+    ? {
+        kind: 'title',
+        variant: h.variant || 0,
+        text: String(h.text || '').slice(0, 64),
+        number: h.number || '01',
+        color: h.color || '',
+        align: h.align || 'left',
+        size: 17,
+        leading: h.leading || 1.5,
+        spacing: h.spacing || 1,
+        bold: Boolean(h.bold),
+        italic: Boolean(h.italic),
+        under: Boolean(h.under),
+        skin: h.skin,
+        ownAccent: h.ownAccent,
+        art: h.art,
+        label: h.label,
+      }
+    : null
+  const cat = String(d.category || '').trim()
+  const uploaded = Boolean(d.uploaded || cat === UPLOADED_CATEGORY)
+  return {
+    id: d.id,
+    title: String(d.title || ''),
+    category: cat,
+    uploaded,
+    uploadedAt: Number(d.uploadedAt || 0),
+    lastMediaId: String(d.lastMediaId || ''),
+    theme: d.theme || '#2d5b94',
+    skin: d.skin || '',
+    updated: Number(d.updated || 0),
+    blockCount: blocks.length,
+    hasPhoto: Boolean(photo),
+    thumbSrc: isHeavyDataPhoto ? '' : rawPhotoSrc,
+    needsThumb: isHeavyDataPhoto,
+    snippet,
+    heading,
+    titleSearch: (String(d.title || '') + ' ' + cat).toLowerCase(),
+    bodySearch: bodyText.toLowerCase(),
+  }
+}
+
+function capThumbCache() {
+  while (articleThumbCache.size > ARTICLE_THUMB_CACHE_MAX) {
+    const oldest = articleThumbCache.keys().next().value
+    if (oldest === undefined) break
+    articleThumbCache.delete(oldest)
+  }
+}
+
+async function hydrateThumbElement(imgEl) {
+  if (!imgEl || !imgEl.isConnected || imgEl.dataset.thumbDone === '1') return
+  const docId = imgEl.dataset.thumbDoc
+  const stamp = imgEl.dataset.thumbStamp || '0'
+  if (!docId) return
+  const cacheKey = docId + ':' + stamp
+  if (articleThumbCache.has(cacheKey)) {
+    imgEl.src = articleThumbCache.get(cacheKey)
+    imgEl.dataset.thumbDone = '1'
+    imgEl.classList.add('is-loaded')
+    return
+  }
+  try {
+    const full = await request(dbStore().get(docId))
+    if (!full || !imgEl.isConnected) return
+    const raw = typeof firstDocPhoto === 'function' ? firstDocPhoto(full) : ''
+    if (!raw) return
+    const thumb = typeof makeThumbDataUrl === 'function' ? await makeThumbDataUrl(raw, 360) : raw
+    articleThumbCache.set(cacheKey, thumb)
+    capThumbCache()
+    if (imgEl.isConnected) {
+      imgEl.src = thumb
+      imgEl.dataset.thumbDone = '1'
+      imgEl.classList.add('is-loaded')
+    }
+  } catch {
+    // ignore thumbnail error
+  }
+}
+
+const pendingThumbEls = []
+async function drainThumbQueue() {
+  if (articleThumbQueueRunning) return
+  articleThumbQueueRunning = true
+  try {
+    while (pendingThumbEls.length) {
+      const el = pendingThumbEls.shift()
+      if (!el || !el.isConnected || el.dataset.thumbDone === '1') continue
+      await hydrateThumbElement(el)
+      await new Promise((r) => setTimeout(r, 0))
+    }
+  } finally {
+    articleThumbQueueRunning = false
+  }
+}
+
+function enqueueThumbElement(el) {
+  if (!el || el.dataset.thumbDone === '1' || el.dataset.thumbQueued === '1') return
+  el.dataset.thumbQueued = '1'
+  pendingThumbEls.push(el)
+  drainThumbQueue()
+}
+
+function bindArticleGridObservers() {
+  if (articleThumbObserver) {
+    articleThumbObserver.disconnect()
+    articleThumbObserver = null
+  }
+  if (articleLoadMoreObserver) {
+    articleLoadMoreObserver.disconnect()
+    articleLoadMoreObserver = null
+  }
+  const mainEl = $('dialog')?.querySelector('.articlesMain')
+  const grid = $('cardGrid')
+  if (!grid) return
+  const thumbImgs = grid.querySelectorAll('img[data-thumb-doc]:not([data-thumb-done="1"])')
+  if (thumbImgs.length) {
+    if (window.IntersectionObserver) {
+      articleThumbObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              articleThumbObserver?.unobserve(entry.target)
+              enqueueThumbElement(entry.target)
+            }
+          }
+        },
+        { root: mainEl || null, rootMargin: '220px 0px' },
+      )
+      thumbImgs.forEach((img) => articleThumbObserver.observe(img))
+    } else {
+      thumbImgs.forEach((img) => enqueueThumbElement(img))
+    }
+  }
+  const sentinel = $('artLoadMoreSentinel')
+  if (sentinel && window.IntersectionObserver) {
+    articleLoadMoreObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          loadMoreArticleCards()
+        }
+      },
+      { root: mainEl || null, rootMargin: '260px 0px' },
+    )
+    articleLoadMoreObserver.observe(sentinel)
+  }
 }
 
 function articleSearchScopes() {
@@ -511,19 +711,23 @@ function toggleArticleSearchToken(key) {
   const defs = {
     hasPhoto: { key: 'hasPhoto', label: '含配图', icon: 'image' },
     textOnly: { key: 'textOnly', label: '纯文字', icon: 'text' },
+    uploaded: { key: 'uploaded', label: '已上传', icon: 'check' },
+    notUploaded: { key: 'notUploaded', label: '未上传', icon: 'docFile' },
   }
   if (!defs[key]) return
   const exists = articleLibState.searchTokens.some((t) => t.key === key)
   if (exists) {
     articleLibState.searchTokens = articleLibState.searchTokens.filter((t) => t.key !== key)
   } else {
-    const opposite = key === 'hasPhoto' ? 'textOnly' : 'hasPhoto'
-    articleLibState.searchTokens = articleLibState.searchTokens.filter((t) => t.key !== opposite)
+    const opposites = { hasPhoto: 'textOnly', textOnly: 'hasPhoto', uploaded: 'notUploaded', notUploaded: 'uploaded' }
+    const opp = opposites[key]
+    articleLibState.searchTokens = articleLibState.searchTokens.filter((t) => t.key !== opp)
     articleLibState.searchTokens.push(defs[key])
   }
 }
 
 function catColorFor(name) {
+  if (isUploadedCategory(name)) return '#23a55a'
   let h = 0
   const s = String(name || '')
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
@@ -538,7 +742,7 @@ function getStoredArticleCategories() {
       const out = []
       for (const item of raw) {
         const name = String(item || '').trim().slice(0, 24)
-        if (name && !seen.has(name)) {
+        if (name && !isUploadedCategory(name) && !seen.has(name)) {
           seen.add(name)
           out.push(name)
         }
@@ -554,7 +758,7 @@ function saveArticleCategories(cats, silentDesktop = false) {
   const clean = []
   for (const c of cats || []) {
     const name = String(c || '').trim().slice(0, 24)
-    if (name && !seen.has(name)) {
+    if (name && !isUploadedCategory(name) && !seen.has(name)) {
       seen.add(name)
       clean.push(name)
     }
@@ -572,7 +776,7 @@ function getMergedArticleCategories(list = articleLibState.listCache) {
   let changed = false
   for (const d of list || []) {
     const c = String(d?.category || '').trim().slice(0, 24)
-    if (c && !seen.has(c)) {
+    if (c && !isUploadedCategory(c) && !seen.has(c)) {
       seen.add(c)
       base.push(c)
       changed = true
@@ -590,35 +794,37 @@ function getFilteredArticleList(overrideScope) {
   const tokens = articleLibState.searchTokens || []
   const needPhoto = tokens.some((t) => t.key === 'hasPhoto')
   const needTextOnly = tokens.some((t) => t.key === 'textOnly')
+  const needUploaded = tokens.some((t) => t.key === 'uploaded')
+  const needNotUploaded = tokens.some((t) => t.key === 'notUploaded')
   return list.filter((d) => {
     const dc = String(d.category || '').trim()
+    const uploaded = isDocUploaded(d)
     if (scope !== 'global') {
       if (cat === '__uncat__' && dc) return false
-      if (cat !== '__all__' && cat !== '__uncat__' && dc !== cat) return false
+      if (cat === UPLOADED_CATEGORY && !uploaded) return false
+      if (cat !== '__all__' && cat !== '__uncat__' && cat !== UPLOADED_CATEGORY && dc !== cat) return false
     }
-    if (needPhoto && !(d.blocks || []).some(hasPhoto)) return false
-    if (needTextOnly && (d.blocks || []).some(hasPhoto)) return false
+    if (needPhoto && !d.hasPhoto) return false
+    if (needTextOnly && d.hasPhoto) return false
+    if (needUploaded && !uploaded) return false
+    if (needNotUploaded && uploaded) return false
     if (!kw) return true
     if (scope === 'title') {
-      return [d.title, dc].join(' ').toLowerCase().includes(kw)
+      return d.titleSearch.includes(kw)
     }
     if (scope === 'body') {
-      return (d.blocks || [])
-        .flatMap((b) => [b.text, b.other])
-        .join(' ')
-        .toLowerCase()
-        .includes(kw)
+      return d.bodySearch.includes(kw)
     }
-    return [d.title, dc, ...(d.blocks || []).flatMap((b) => [b.text, b.other])]
-      .join(' ')
-      .toLowerCase()
-      .includes(kw)
+    return d.titleSearch.includes(kw) || d.bodySearch.includes(kw)
   })
 }
 
 function renderArticleGridEmptyHtml() {
   const hasFilter = Boolean(articleLibState.query.trim() || articleLibState.searchTokens.length)
   if (!hasFilter) {
+    if (articleLibState.activeCat === UPLOADED_CATEGORY) {
+      return '<p class="artCatEmpty">暂无已上传文章。单篇或批量上传到公众号草稿箱后，文章会自动归档到这里。</p>'
+    }
     return '<p class="artCatEmpty">此分类暂无文章，可点击右上角「新建文章」或从其他分类移入。</p>'
   }
   const canBroaden = articleLibState.activeCat !== '__all__' && articleLibState.searchScope !== 'global'
@@ -645,11 +851,177 @@ function renderArticleGridEmptyHtml() {
   )
 }
 
+function buildBatchBarHtml(filtered = getFilteredArticleList()) {
+  const selCount = articleLibState.selectedIds.size
+  const showBatch = articleLibState.selectMode || selCount > 0
+  if (!showBatch) return ''
+  const inViewCount = filtered.reduce((n, d) => n + (articleLibState.selectedIds.has(d.id) ? 1 : 0), 0)
+  const otherCount = Math.max(0, selCount - inViewCount)
+  const allFilteredChecked = filtered.length > 0 && inViewCount === filtered.length
+  return (
+    '<div class="batchBar" role="toolbar" aria-label="批量操作">' +
+    '<div class="batchCountWrap">' +
+    '<span class="batchCount">已选 <b>' +
+    selCount +
+    '</b> 篇</span>' +
+    (otherCount > 0
+      ? '<small class="batchCrossHint">含其他分类 ' + otherCount + ' 篇</small>'
+      : '<small class="batchCrossHint">按住 Shift 可连选 · Ctrl+A 全选</small>') +
+    '</div>' +
+    '<div class="batchBtns">' +
+    '<button type="button" class="bubble" data-do="' +
+    (allFilteredChecked ? 'artSelectNone' : 'artSelectAll') +
+    '"' +
+    (filtered.length ? '' : ' disabled') +
+    '>' +
+    icon(allFilteredChecked ? 'square' : 'checkSquare') +
+    '<span>' +
+    (allFilteredChecked ? '取消本栏' : '全选本栏') +
+    '</span></button>' +
+    '<button type="button" class="bubble" data-do="artSelectInvert"' +
+    (filtered.length ? '' : ' disabled') +
+    '><span>反选</span></button>' +
+    (selCount > 0
+      ? '<button type="button" class="bubble" data-do="artSelectClear"><span>清空</span></button>'
+      : '') +
+    '<button type="button" class="bubble" data-do="artBatchCatMenu"' +
+    (selCount ? '' : ' disabled') +
+    '>' +
+    icon('tag') +
+    '<span>移至分类</span></button>' +
+    '<button type="button" class="primary" data-do="batchSyncStart"' +
+    (selCount ? '' : ' disabled') +
+    '>' +
+    icon('send') +
+    '<span>批量同步公众号' +
+    (selCount ? ' (' + selCount + ')' : '') +
+    '</span></button>' +
+    '<button type="button" class="bubble danger" data-do="artBatchDeleteConfirm"' +
+    (selCount ? '' : ' disabled') +
+    '>' +
+    icon('del') +
+    '<span>删除</span></button>' +
+    '<button type="button" class="bubble batchDoneBtn" data-do="artExitSelectMode" title="退出多选 (Esc)">' +
+    icon('close') +
+    '<span>退出</span></button>' +
+    '</div></div>'
+  )
+}
+
+function buildArticleGridMarkup(filtered) {
+  if (!filtered.length) return renderArticleGridEmptyHtml()
+  const limit = Math.max(ARTICLE_PAGE_SIZE, articleLibState.renderLimit || ARTICLE_PAGE_SIZE)
+  const visible = filtered.slice(0, limit)
+  const remaining = filtered.length - visible.length
+  const moreHtml =
+    remaining > 0
+      ? '<div class="artLoadMoreRow" id="artLoadMoreSentinel">' +
+        '<button type="button" class="bubble" data-do="artLoadMore">加载更多（剩余 ' +
+        remaining +
+        ' 篇）</button></div>'
+      : ''
+  return visible.map(articleCard).join('') + moreHtml
+}
+
+function loadMoreArticleCards() {
+  const filtered = getFilteredArticleList()
+  const prevLimit = articleLibState.renderLimit || ARTICLE_PAGE_SIZE
+  if (prevLimit >= filtered.length) return
+  articleLibState.renderLimit = prevLimit + ARTICLE_PAGE_SIZE
+  const grid = $('cardGrid')
+  if (!grid) return
+  const oldSentinel = $('artLoadMoreSentinel')
+  if (oldSentinel) oldSentinel.remove()
+  const nextSlice = filtered.slice(prevLimit, articleLibState.renderLimit)
+  const remaining = filtered.length - articleLibState.renderLimit
+  const fragHtml =
+    nextSlice.map(articleCard).join('') +
+    (remaining > 0
+      ? '<div class="artLoadMoreRow" id="artLoadMoreSentinel">' +
+        '<button type="button" class="bubble" data-do="artLoadMore">加载更多（剩余 ' +
+        remaining +
+        ' 篇）</button></div>'
+      : '')
+  grid.insertAdjacentHTML('beforeend', fragHtml)
+  bindArticleGridObservers()
+}
+
+function syncArticleSelectionUi() {
+  const filtered = getFilteredArticleList()
+  const selCount = articleLibState.selectedIds.size
+  const showBatch = articleLibState.selectMode || selCount > 0
+  const host = $('artBatchBarHost')
+  if (host) host.innerHTML = buildBatchBarHtml(filtered)
+  const toggleBtn = $('artSelectModeBtn')
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('active', articleLibState.selectMode)
+    const span = toggleBtn.querySelector('span')
+    if (span) span.textContent = articleLibState.selectMode ? '完成多选' : '多选 / 批量同步'
+  }
+  const grid = $('cardGrid')
+  if (grid) {
+    grid.classList.toggle('is-selecting', showBatch)
+    grid.querySelectorAll('.doc[data-doc-id]').forEach((card) => {
+      const id = card.dataset.docId
+      const checked = articleLibState.selectedIds.has(id)
+      card.classList.toggle('is-checked', checked)
+      const chk = card.querySelector('.docCheckBtn')
+      if (chk) {
+        chk.classList.toggle('checked', checked)
+        chk.setAttribute('aria-pressed', checked ? 'true' : 'false')
+        chk.setAttribute('aria-label', checked ? '取消勾选' : '勾选文章')
+        chk.title = checked ? '取消勾选（按住 Shift 可连选）' : '勾选文章（按住 Shift 可连选）'
+      }
+      const openBtn = card.querySelector('.openCard')
+      if (openBtn) {
+        openBtn.dataset.do = articleLibState.selectMode ? 'artToggleSelect:' + id : 'open:' + id
+      }
+    })
+  }
+}
+
+function toggleArticleSelection(id, { shiftKey = false, enterSelectMode = false } = {}) {
+  if (!id) return
+  if (enterSelectMode) articleLibState.selectMode = true
+  const filtered = getFilteredArticleList()
+  if (shiftKey && articleLibState.lastAnchorId && articleLibState.lastAnchorId !== id) {
+    const aIdx = filtered.findIndex((d) => d.id === articleLibState.lastAnchorId)
+    const bIdx = filtered.findIndex((d) => d.id === id)
+    if (aIdx >= 0 && bIdx >= 0) {
+      const start = Math.min(aIdx, bIdx)
+      const end = Math.max(aIdx, bIdx)
+      const shouldSelect = !articleLibState.selectedIds.has(id)
+      for (let i = start; i <= end; i++) {
+        if (shouldSelect) articleLibState.selectedIds.add(filtered[i].id)
+        else articleLibState.selectedIds.delete(filtered[i].id)
+      }
+      articleLibState.lastAnchorId = id
+      if (articleLibState.selectedIds.size > 0) articleLibState.selectMode = true
+      syncArticleSelectionUi()
+      return
+    }
+  }
+  if (articleLibState.selectedIds.has(id)) articleLibState.selectedIds.delete(id)
+  else articleLibState.selectedIds.add(id)
+  articleLibState.lastAnchorId = id
+  if (articleLibState.selectedIds.size > 0) articleLibState.selectMode = true
+  syncArticleSelectionUi()
+}
+
+function exitArticleSelectMode() {
+  articleLibState.selectMode = false
+  articleLibState.selectedIds.clear()
+  articleLibState.lastAnchorId = ''
+  syncArticleSelectionUi()
+}
+
 function updateArticleSearchResults() {
+  articleLibState.renderLimit = ARTICLE_PAGE_SIZE
   const grid = $('cardGrid')
   const nextFiltered = getFilteredArticleList()
   if (grid) {
-    grid.innerHTML = nextFiltered.map(articleCard).join('') || renderArticleGridEmptyHtml()
+    grid.innerHTML = buildArticleGridMarkup(nextFiltered)
+    bindArticleGridObservers()
   }
   const badge = $('findDocBadge')
   if (badge) {
@@ -657,19 +1029,10 @@ function updateArticleSearchResults() {
     badge.textContent = active ? nextFiltered.length + ' 篇' : ''
     badge.hidden = !active
   }
+  syncArticleSelectionUi()
 }
 
 function articleCard(d) {
-  for (const skin of d.savedSkins || []) bySkin.set(skin.id, skin)
-  for (const item of d.savedArt || []) if (item?.motif && item?.art) registerCustomArt(item.motif, item.art)
-  const photo = d.blocks.find(hasPhoto)
-  const snippet = d.blocks
-    .filter((b) => b.kind === 'text' || b.kind === 'quote')
-    .map((b) => b.text)
-    .join(' ')
-    .trim()
-    .slice(0, 88)
-  const heading = d.blocks.find((b) => b.kind === 'title')
   const time = new Date(d.updated).toLocaleString('zh-CN', {
     month: 'numeric',
     day: 'numeric',
@@ -677,29 +1040,56 @@ function articleCard(d) {
     minute: '2-digit',
     hour12: false,
   })
-  const thumb = photo
-    ? '<img loading="lazy" src="' + esc(photo.src) + '" alt="">'
-    : '<div class="typeThumb" style="--accent:' +
+  let thumb = ''
+  if (d.hasPhoto) {
+    const cacheKey = d.id + ':' + d.updated
+    const cachedThumb = d.needsThumb ? articleThumbCache.get(cacheKey) : d.thumbSrc
+    if (cachedThumb) {
+      thumb = '<img loading="lazy" decoding="async" class="is-loaded" src="' + esc(cachedThumb) + '" alt="">'
+    } else if (d.needsThumb) {
+      thumb =
+        '<img loading="lazy" decoding="async" class="lazyThumb" data-thumb-doc="' +
+        esc(d.id) +
+        '" data-thumb-stamp="' +
+        esc(String(d.updated || 0)) +
+        '" alt="">'
+    } else {
+      thumb = '<img loading="lazy" decoding="async" class="is-loaded" src="' + esc(d.thumbSrc) + '" alt="">'
+    }
+  } else {
+    thumb =
+      '<div class="typeThumb" style="--accent:' +
       d.theme +
       '">' +
-      (heading ? render({ ...heading, size: 17 }, d.theme) : esc((d.title || '未命名文章').slice(0, 18))) +
+      (d.heading ? render(d.heading, d.theme) : esc((d.title || '未命名文章').slice(0, 18))) +
       '</div>'
+  }
   const checked = articleLibState.selectedIds.has(d.id)
   const catName = String(d.category || '').trim()
+  const uploaded = isDocUploaded(d)
   const openAction = articleLibState.selectMode ? 'artToggleSelect:' + d.id : 'open:' + d.id
+  const catBadgeHtml = uploaded
+    ? '<span class="docCatPill is-uploaded">' + icon('check') + '<span>已上传</span></span>'
+    : catName
+      ? '<span class="docCatPill">' + esc(catName) + '</span>'
+      : ''
   return (
     '<div class="doc ' +
     (d.id === doc.id ? 'here ' : '') +
     (checked ? 'is-checked' : '') +
+    '" data-doc-id="' +
+    esc(d.id) +
     '">' +
     '<button type="button" class="docCheckBtn ' +
     (checked ? 'checked' : '') +
     '" data-do="artToggleSelect:' +
     esc(d.id) +
+    '" aria-pressed="' +
+    (checked ? 'true' : 'false') +
     '" aria-label="' +
     (checked ? '取消勾选' : '勾选文章') +
     '" title="' +
-    (checked ? '取消勾选' : '勾选用于批量同步或分类') +
+    (checked ? '取消勾选（按住 Shift 可连选）' : '勾选文章（按住 Shift 可连选）') +
     '">' +
     icon('check') +
     '</button>' +
@@ -708,15 +1098,15 @@ function articleCard(d) {
     '"><div class="cover">' +
     thumb +
     (d.id === doc.id ? '<small>编辑中</small>' : '') +
-    (catName ? '<span class="docCatPill">' + esc(catName) + '</span>' : '') +
+    catBadgeHtml +
     '</div><b>' +
     esc(d.title || '未命名文章') +
     '</b><p>' +
-    esc(snippet || '暂无摘要') +
+    esc(d.snippet || '暂无摘要') +
     '</p><footer>' +
     time +
     ' · ' +
-    d.blocks.length +
+    d.blockCount +
     ' 个组件</footer></button>' +
     '<div class="cardOps">' +
     mini('artCatMenu:' + d.id, 'tag', catName ? '分类：' + catName : '设置分类', 'cardCopy') +
@@ -733,6 +1123,7 @@ function renderArticlesDialogBody() {
   if (
     articleLibState.activeCat !== '__all__' &&
     articleLibState.activeCat !== '__uncat__' &&
+    articleLibState.activeCat !== UPLOADED_CATEGORY &&
     !cats.includes(articleLibState.activeCat)
   ) {
     articleLibState.activeCat = '__all__'
@@ -743,10 +1134,11 @@ function renderArticlesDialogBody() {
   }
 
   const uncatCount = list.filter((d) => !String(d.category || '').trim()).length
+  const uploadedCount = list.filter((d) => isDocUploaded(d)).length
   const catCounts = new Map()
   for (const d of list) {
     const c = String(d.category || '').trim()
-    if (c) catCounts.set(c, (catCounts.get(c) || 0) + 1)
+    if (c && !isUploadedCategory(c)) catCounts.set(c, (catCounts.get(c) || 0) + 1)
   }
 
   const addFormHtml = articleLibState.addingCat
@@ -828,6 +1220,17 @@ function renderArticlesDialogBody() {
     '<span class="artCatName">未分类</span><span class="artCatCount">' +
     uncatCount +
     '</span></button></div>' +
+    '<div class="artCatRow ' +
+    (articleLibState.activeCat === UPLOADED_CATEGORY ? 'is-active' : '') +
+    '"><button type="button" class="artCatBtn is-uploaded-cat ' +
+    (articleLibState.activeCat === UPLOADED_CATEGORY ? 'is-active' : '') +
+    '" data-do="artCatSelect:' +
+    encodeURIComponent(UPLOADED_CATEGORY) +
+    '">' +
+    icon('send') +
+    '<span class="artCatName">已上传</span><span class="artCatCount is-uploaded">' +
+    uploadedCount +
+    '</span></button></div>' +
     '</div>' +
     '<div class="artCatHead"><span>自定义分类</span>' +
     '<button type="button" class="artCatAddBtn" data-do="artCatStartAdd">' +
@@ -844,43 +1247,11 @@ function renderArticlesDialogBody() {
   }
   const filtered = getFilteredArticleList()
   const selCount = articleLibState.selectedIds.size
-  const allFilteredChecked = filtered.length > 0 && filtered.every((d) => articleLibState.selectedIds.has(d.id))
   const showBatch = articleLibState.selectMode || selCount > 0
   const hasSearchFilter = Boolean(articleLibState.query.trim() || articleLibState.searchTokens.length)
 
-  const batchBarHtml = showBatch
-    ? '<div class="batchBar">' +
-      '<span class="batchCount">已选 ' +
-      selCount +
-      ' 篇</span>' +
-      '<button type="button" class="bubble" data-do="' +
-      (allFilteredChecked ? 'artSelectNone' : 'artSelectAll') +
-      '">' +
-      icon(allFilteredChecked ? 'square' : 'checkSquare') +
-      '<span>' +
-      (allFilteredChecked ? '取消全选' : '全选本栏') +
-      '</span></button>' +
-      '<button type="button" class="bubble" data-do="artBatchCatMenu"' +
-      (selCount ? '' : ' disabled') +
-      '>' +
-      icon('tag') +
-      '<span>移至分类</span></button>' +
-      '<button type="button" class="primary" data-do="batchSyncStart"' +
-      (selCount ? '' : ' disabled') +
-      '>' +
-      icon('send') +
-      '<span>批量同步公众号' +
-      (selCount ? ' (' + selCount + ')' : '') +
-      '</span></button>' +
-      '<button type="button" class="bubble danger" data-do="artBatchDeleteConfirm"' +
-      (selCount ? '' : ' disabled') +
-      '>' +
-      icon('del') +
-      '<span>删除</span></button>' +
-      '</div>'
-    : ''
-
-  const gridHtml = filtered.map(articleCard).join('') || renderArticleGridEmptyHtml()
+  const batchBarHtml = buildBatchBarHtml(filtered)
+  const gridHtml = buildArticleGridMarkup(filtered)
 
   const searchHtml = higSearchFieldHtml({
     id: 'findDoc',
@@ -904,7 +1275,7 @@ function renderArticlesDialogBody() {
     '" id="articlesTools">' +
     searchHtml +
     '<div class="libraryToolsOps">' +
-    '<button type="button" class="bubble ' +
+    '<button type="button" id="artSelectModeBtn" class="bubble ' +
     (articleLibState.selectMode ? 'active' : '') +
     '" data-do="artToggleSelectMode">' +
     icon('checkSquare') +
@@ -913,7 +1284,9 @@ function renderArticlesDialogBody() {
     '</span></button>' +
     btn('newInCurrentCat', 'add', '新建文章', 'primary') +
     '</div></div>' +
+    '<div id="artBatchBarHost" class="batchBarHost">' +
     batchBarHtml +
+    '</div>' +
     '<div class="cardGrid ' +
     (showBatch ? 'is-selecting' : '') +
     '" id="cardGrid">' +
@@ -925,7 +1298,9 @@ function renderArticlesDialogBody() {
       ? '文章库 <small>共 ' + list.length + ' 篇</small>'
       : articleLibState.activeCat === '__uncat__'
         ? '文章库 <small>未分类 · ' + uncatCount + ' 篇</small>'
-        : '文章库 <small>' + esc(articleLibState.activeCat) + ' · ' + (catCounts.get(articleLibState.activeCat) || 0) + ' 篇</small>'
+        : articleLibState.activeCat === UPLOADED_CATEGORY
+          ? '文章库 <small>已上传 · ' + uploadedCount + ' 篇</small>'
+          : '文章库 <small>' + esc(articleLibState.activeCat) + ' · ' + (catCounts.get(articleLibState.activeCat) || 0) + ' 篇</small>'
 
   const prevMainScroll = $('dialog')?.querySelector('.articlesMain')?.scrollTop || 0
   const prevSideScroll = $('dialog')?.querySelector('.articlesSidebar')?.scrollTop || 0
@@ -935,6 +1310,7 @@ function renderArticlesDialogBody() {
   const sideEl = $('dialog')?.querySelector('.articlesSidebar')
   if (mainEl && prevMainScroll) mainEl.scrollTop = prevMainScroll
   if (sideEl && prevSideScroll) sideEl.scrollTop = prevSideScroll
+  bindArticleGridObservers()
 
   const artSearchCtrl = bindHigSearch({
     wrap: 'findDocSearch',
@@ -976,9 +1352,13 @@ function renderArticlesDialogBody() {
     getSuggestions() {
       const hasPhotoOn = articleLibState.searchTokens.some((t) => t.key === 'hasPhoto')
       const textOnlyOn = articleLibState.searchTokens.some((t) => t.key === 'textOnly')
+      const uploadedOn = articleLibState.searchTokens.some((t) => t.key === 'uploaded')
+      const notUploadedOn = articleLibState.searchTokens.some((t) => t.key === 'notUploaded')
       const quick = [
         { type: 'token', value: 'hasPhoto', label: '含配图', icon: 'image', active: hasPhotoOn },
         { type: 'token', value: 'textOnly', label: '纯文字', icon: 'text', active: textOnlyOn },
+        { type: 'token', value: 'uploaded', label: '已上传', icon: 'check', active: uploadedOn },
+        { type: 'token', value: 'notUploaded', label: '未上传', icon: 'docFile', active: notUploadedOn },
       ]
       return { quickTitle: '条件筛选', quick }
     },
@@ -1019,13 +1399,20 @@ function renderArticlesDialogBody() {
 
 async function docs(preserveState = false) {
   if (dirty) flushDraft()
-  articleLibState.listCache = (await request(dbStore().getAll())).sort((a, b) => b.updated - a.updated)
+  const summaries = []
+  await dbForEachDoc((d) => {
+    if (d && d.id) summaries.push(summarizeDocForLibrary(d))
+  })
+  summaries.sort((a, b) => b.updated - a.updated)
+  articleLibState.listCache = summaries
+  articleLibState.renderLimit = ARTICLE_PAGE_SIZE
   if (!preserveState) {
     articleLibState.query = ''
     articleLibState.searchScope = 'all'
     articleLibState.searchTokens = []
     articleLibState.selectMode = false
     articleLibState.selectedIds.clear()
+    articleLibState.lastAnchorId = ''
     articleLibState.addingCat = false
     articleLibState.editingCat = ''
   }
@@ -1035,7 +1422,8 @@ async function docs(preserveState = false) {
 function saveNewArticleCategory() {
   const name = ($('artNewCatInput')?.value || '').trim().slice(0, 24)
   if (!name) return notify('请输入分类名称')
-  if (name === '全部文章' || name === '未分类') return notify('不能使用系统保留分类名')
+  if (name === '全部文章' || name === '未分类' || name === UPLOADED_CATEGORY)
+    return notify('不能使用系统保留分类名')
   const cats = getMergedArticleCategories()
   if (cats.includes(name)) {
     articleLibState.addingCat = false
@@ -1054,7 +1442,8 @@ function saveNewArticleCategory() {
 async function saveRenamedArticleCategory(oldName) {
   const nextName = ($('artRenameCatInput')?.value || '').trim().slice(0, 24)
   if (!nextName) return notify('分类名称不能为空')
-  if (nextName === '全部文章' || nextName === '未分类') return notify('不能使用系统保留分类名')
+  if (nextName === '全部文章' || nextName === '未分类' || nextName === UPLOADED_CATEGORY)
+    return notify('不能使用系统保留分类名')
   if (nextName === oldName) {
     articleLibState.editingCat = ''
     renderArticlesDialogBody()
@@ -1065,14 +1454,17 @@ async function saveRenamedArticleCategory(oldName) {
   if (idx >= 0) cats.splice(idx, 1, nextName)
   else cats.push(nextName)
   saveArticleCategories(cats)
-  const all = await request(dbStore().getAll())
-  for (const item of all) {
-    if (String(item.category || '').trim() === oldName) {
-      item.category = nextName
-      await request(dbStore('readwrite').put(item))
-      if (doc && doc.id === item.id) doc.category = nextName
-      if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
-    }
+  const matchingIds = []
+  await dbForEachDoc((item) => {
+    if (String(item?.category || '').trim() === oldName) matchingIds.push(item.id)
+  })
+  for (const id of matchingIds) {
+    const item = await request(dbStore().get(id))
+    if (!item) continue
+    item.category = nextName
+    await request(dbStore('readwrite').put(item))
+    if (doc && doc.id === item.id) doc.category = nextName
+    if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
   }
   if (articleLibState.activeCat === oldName) articleLibState.activeCat = nextName
   articleLibState.editingCat = ''
@@ -1083,56 +1475,106 @@ async function saveRenamedArticleCategory(oldName) {
 async function deleteArticleCategory(catName) {
   const cats = getMergedArticleCategories().filter((c) => c !== catName)
   saveArticleCategories(cats)
-  const all = await request(dbStore().getAll())
+  const matchingIds = []
+  await dbForEachDoc((item) => {
+    if (String(item?.category || '').trim() === catName) matchingIds.push(item.id)
+  })
   let moved = 0
-  for (const item of all) {
-    if (String(item.category || '').trim() === catName) {
-      item.category = ''
-      await request(dbStore('readwrite').put(item))
-      if (doc && doc.id === item.id) doc.category = ''
-      if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
-      moved++
-    }
+  for (const id of matchingIds) {
+    const item = await request(dbStore().get(id))
+    if (!item) continue
+    item.category = ''
+    await request(dbStore('readwrite').put(item))
+    if (doc && doc.id === item.id) doc.category = ''
+    if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
+    moved++
   }
   if (articleLibState.activeCat === catName) articleLibState.activeCat = '__all__'
   await docs(true)
   notify('已删除分类「' + catName + '」' + (moved ? '，' + moved + ' 篇文章已移入未分类' : ''))
 }
 
-async function setDocsCategory(docIds, catName) {
+async function setDocsCategory(docIds, catName, { clearMovedSelection = false } = {}) {
   const cleanCat = String(catName || '').trim().slice(0, 24)
-  if (cleanCat) {
+  if (cleanCat && !isUploadedCategory(cleanCat)) {
     const cats = getMergedArticleCategories()
     if (!cats.includes(cleanCat)) {
       cats.push(cleanCat)
       saveArticleCategories(cats)
     }
   }
-  const idSet = new Set(docIds)
-  const all = await request(dbStore().getAll())
-  const updated = []
-  const tx = db.transaction('docs', 'readwrite')
-  const store = tx.objectStore('docs')
-  for (const item of all) {
-    if (!idSet.has(item.id)) continue
+  const uniqueIds = [...new Set((docIds || []).filter(Boolean))]
+  let movedCount = 0
+  for (const id of uniqueIds) {
+    const item = await request(dbStore().get(id))
+    if (!item) continue
     item.category = cleanCat
-    store.put(item)
-    if (doc && doc.id === item.id) doc.category = cleanCat
-    updated.push(item)
-  }
-  await new Promise((ok, no) => {
-    tx.oncomplete = () => ok()
-    tx.onerror = () => no(tx.error)
-  })
-  for (const item of updated) {
+    if (isUploadedCategory(cleanCat)) {
+      item.uploaded = true
+      if (!item.uploadedAt) item.uploadedAt = Date.now()
+    } else if (item.uploaded) {
+      item.uploaded = false
+    }
+    await request(dbStore('readwrite').put(item))
+    if (doc && doc.id === item.id) {
+      doc.category = item.category
+      doc.uploaded = item.uploaded
+      if (item.uploadedAt) doc.uploadedAt = item.uploadedAt
+    }
     if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
+    if (clearMovedSelection) articleLibState.selectedIds.delete(id)
+    movedCount++
+  }
+  if (clearMovedSelection && articleLibState.selectedIds.size === 0) {
+    articleLibState.selectMode = false
+    articleLibState.lastAnchorId = ''
   }
   await docs(true)
   notify(
-    updated.length > 1
-      ? '已将 ' + updated.length + ' 篇文章移至「' + (cleanCat || '未分类') + '」'
+    movedCount > 1
+      ? '已将 ' + movedCount + ' 篇文章移至「' + (cleanCat || '未分类') + '」'
       : '已归入「' + (cleanCat || '未分类') + '」',
   )
+}
+
+async function archiveDocsAsUploaded(entries) {
+  const list = Array.isArray(entries) ? entries : [entries]
+  const archivedIds = []
+  for (const entry of list) {
+    const id = typeof entry === 'string' ? entry : entry?.id
+    const mediaId = typeof entry === 'object' && entry ? String(entry.mediaId || '') : ''
+    if (!id) continue
+    let item = null
+    if (doc && doc.id === id) {
+      item = doc
+    } else if (db) {
+      item = await request(dbStore().get(id))
+    }
+    if (!item) continue
+    const now = Date.now()
+    item.category = UPLOADED_CATEGORY
+    item.uploaded = true
+    item.uploadedAt = now
+    if (mediaId) item.lastMediaId = mediaId
+    if (db) await request(dbStore('readwrite').put(item))
+    if (doc && doc.id === item.id) {
+      doc.category = UPLOADED_CATEGORY
+      doc.uploaded = true
+      doc.uploadedAt = now
+      if (mediaId) doc.lastMediaId = mediaId
+    }
+    if (typeof window.onDocMutated === 'function') window.onDocMutated(item)
+    articleLibState.selectedIds.delete(id)
+    const cached = articleLibState.listCache.find((x) => x.id === id)
+    if (cached) {
+      cached.category = UPLOADED_CATEGORY
+      cached.uploaded = true
+      cached.uploadedAt = now
+      if (mediaId) cached.lastMediaId = mediaId
+    }
+    archivedIds.push(id)
+  }
+  return archivedIds
 }
 
 function openArticleCategoryMenu(docId, anchor, isBatch = false) {
@@ -1152,6 +1594,13 @@ function openArticleCategoryMenu(docId, anchor, isBatch = false) {
     icon('docFile') +
     '<span>未分类</span>' +
     (!isBatch && !currentCat ? icon('check') : '') +
+    '</button>' +
+    '<button type="button" role="menuitem" class="menuItem ' +
+    (!isBatch && isUploadedCategory(currentCat) ? 'active' : '') +
+    '" data-do="' +
+    esc(actionPrefix + encodeURIComponent(UPLOADED_CATEGORY)) +
+    '"><i class="menuDot" style="background:#23a55a"></i><span>已上传</span>' +
+    (!isBatch && isUploadedCategory(currentCat) ? icon('check') : '') +
     '</button>'
   if (cats.length) {
     body += '<div class="menuSep"></div>'
@@ -1178,9 +1627,12 @@ function openArticleCategoryMenu(docId, anchor, isBatch = false) {
     '<button type="button" class="menuAction" data-do="artCatStartAdd">' +
     icon('add') +
     '<span>新建分类…</span></button>'
-  openMenu(anchor, { body, footer, minWidth: 210, offsetY: 6 })
+  openMenu(anchor, { body, footer, minWidth: 216, offsetY: 6 })
 }
 
+window.UPLOADED_CATEGORY = UPLOADED_CATEGORY
+window.archiveDocsAsUploaded = archiveDocsAsUploaded
+window.releaseArticleLibraryCache = releaseArticleLibraryCache
 window.getStoredArticleCategories = getStoredArticleCategories
 window.saveArticleCategories = saveArticleCategories
 

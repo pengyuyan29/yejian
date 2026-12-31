@@ -24,8 +24,9 @@ use crate::prefs::{
     read_prefs, resolve_bg_file, save_custom_bg_data_url, write_prefs, Preferences,
 };
 use crate::store::{
-    clear_mcp_logs, delete_article, ensure_initial_articles, get_articles_dir, get_data_dir,
-    get_port, list_mcp_clients, migrate_articles_dir, read_state, save_article, set_active_article,
+    clear_mcp_logs, delete_article, ensure_initial_article_metas, ensure_initial_articles,
+    get_article, get_articles_dir, get_data_dir, get_port, list_mcp_clients, migrate_articles_dir,
+    read_state, save_article, set_active_article,
 };
 use crate::updater::{check_github_update, download_and_launch_update, UpdateInfo, APP_VERSION};
 use axum::extract::{DefaultBodyLimit, Query, Request, State as AxumState};
@@ -138,6 +139,19 @@ fn cmd_get_docs() -> Value {
     let docs = ensure_initial_articles();
     let st = read_state();
     json!({ "docs": docs, "activeDocId": st.active_doc_id, "revision": st.revision })
+}
+
+#[tauri::command]
+fn cmd_list_doc_metas() -> Value {
+    let metas = ensure_initial_article_metas();
+    let st = read_state();
+    json!({ "metas": metas, "activeDocId": st.active_doc_id, "revision": st.revision })
+}
+
+#[tauri::command]
+fn cmd_get_doc(id: String) -> Result<Value, String> {
+    let doc = get_article(&id).ok_or_else(|| format!("未找到文章: {id}"))?;
+    Ok(json!({ "ok": true, "doc": doc }))
 }
 
 #[tauri::command]
@@ -966,6 +980,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             cmd_get_docs,
+            cmd_list_doc_metas,
+            cmd_get_doc,
             cmd_save_doc,
             cmd_delete_doc,
             cmd_set_active,

@@ -303,6 +303,69 @@ pub fn list_articles() -> Vec<Value> {
     docs
 }
 
+pub fn list_article_metas() -> Vec<Value> {
+    let (_, articles_dir, _, _) = ensure_dirs();
+    let mut metas = Vec::new();
+    if let Ok(rd) = fs::read_dir(&articles_dir) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            if let Ok(raw) = fs::read_to_string(&p) {
+                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                    if let Some(id) = val.get("id").and_then(|v| v.as_str()) {
+                        if val.get("blocks").and_then(|v| v.as_array()).is_some() {
+                            metas.push(json!({
+                                "id": id,
+                                "updated": val.get("updated").and_then(|v| v.as_i64()).unwrap_or(0),
+                                "title": val.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+                                "category": val.get("category").and_then(|v| v.as_str()).unwrap_or(""),
+                                "uploaded": val.get("uploaded").and_then(|v| v.as_bool()).unwrap_or(false),
+                                "uploadedAt": val.get("uploadedAt").and_then(|v| v.as_i64()).unwrap_or(0),
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    metas.sort_by(|a, b| {
+        let ua = a.get("updated").and_then(|v| v.as_i64()).unwrap_or(0);
+        let ub = b.get("updated").and_then(|v| v.as_i64()).unwrap_or(0);
+        ub.cmp(&ua)
+    });
+    metas
+}
+
+pub fn ensure_initial_article_metas() -> Vec<Value> {
+    let mut metas = list_article_metas();
+    if metas.is_empty() {
+        let sample = default_sample_doc();
+        if let Ok(saved) = save_article(sample, true) {
+            metas.push(json!({
+                "id": saved.get("id").and_then(|v| v.as_str()).unwrap_or(""),
+                "updated": saved.get("updated").and_then(|v| v.as_i64()).unwrap_or(0),
+                "title": saved.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+                "category": saved.get("category").and_then(|v| v.as_str()).unwrap_or(""),
+                "uploaded": saved.get("uploaded").and_then(|v| v.as_bool()).unwrap_or(false),
+                "uploadedAt": saved.get("uploadedAt").and_then(|v| v.as_i64()).unwrap_or(0),
+            }));
+        }
+    }
+    let st = read_state();
+    let active_exists = !st.active_doc_id.is_empty()
+        && metas
+            .iter()
+            .any(|d| d.get("id").and_then(|v| v.as_str()) == Some(st.active_doc_id.as_str()));
+    if !active_exists {
+        if let Some(first_id) = metas.first().and_then(|d| d.get("id")).and_then(|v| v.as_str()) {
+            write_state(|s| s.active_doc_id = first_id.to_string());
+        }
+    }
+    metas
+}
+
 pub fn ensure_initial_articles() -> Vec<Value> {
     let mut docs = list_articles();
     if docs.is_empty() {
@@ -658,6 +721,8 @@ pub fn summarize_article(d: &Value, active_id: &str) -> Value {
         "id": id,
         "title": if title.is_empty() { "未命名文章" } else { title },
         "category": d.get("category").and_then(|v| v.as_str()).unwrap_or(""),
+        "uploaded": d.get("uploaded").and_then(|v| v.as_bool()).unwrap_or(false),
+        "uploadedAt": d.get("uploadedAt").and_then(|v| v.as_i64()).unwrap_or(0),
         "theme": d.get("theme").and_then(|v| v.as_str()).unwrap_or("#2d5b94"),
         "skin": d.get("skin").cloned().unwrap_or(Value::Null),
         "updated": d.get("updated").and_then(|v| v.as_i64()).unwrap_or(0),

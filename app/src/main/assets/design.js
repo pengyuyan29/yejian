@@ -383,7 +383,7 @@ function render(b, c, edit = false, flow = 'single') {
     soft = c + '12'
   const img = (key) =>
     '<img ' +
-    (edit ? 'data-image="' + key + '" ' : '') +
+    (edit ? 'data-image="' + key + '" decoding="async" ' : 'decoding="async" ') +
     'style="display:block;width:100%;height:auto;border-radius:' +
     b.radius +
     'px" alt="" src="' +
